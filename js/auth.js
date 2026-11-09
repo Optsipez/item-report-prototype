@@ -154,6 +154,7 @@ const PRIMARY_VIEWS = [
   { label: 'Stock Dashboard',  desc: 'Sales, stock cover and what needs attention', hash: 'dashboard', roles: ['buyer', 'manager', 'ceo', 'admin'] },
   { label: 'SIM PIM Summary',  desc: 'Stock and orders in months of sales',          hash: 'simpim',    roles: ['buyer', 'manager', 'ceo', 'admin'] },
   { label: 'Sales Dashboard',  desc: 'Sales, COGS and margin by department',         hash: 'sales',     roles: ['buyer', 'manager', 'ceo', 'admin'] },
+  { label: 'Compare',          desc: 'PUDA vs PUDA, vendor vs vendor, store vs store', hash: 'compare',   roles: ['buyer', 'manager', 'ceo', 'admin'] },
   { label: 'All Products',    desc: 'Every item with its stock, sales and pricing', hash: 'products',  roles: ['buyer', 'manager', 'ceo', 'admin'] },
   { label: 'Trip Requirement', desc: 'Plan the next order with a vendor',            hash: 'trip',      roles: ['buyer', 'manager', 'ceo', 'admin'] },
   { label: 'Item Lookup',      desc: 'Everything about a single item',               hash: 'lookup',    roles: ['buyer', 'manager', 'ceo', 'admin'] },
@@ -233,6 +234,7 @@ function fillPrimaryStats(){
       podata: n(pos) + ' open',
       simpim: n(PO_LINES.length) + ' PO lines costed',
       sales: 'Like for like, year on year',
+      compare: 'Any 6, any months',
       foot: (typeof dashAsOfText === 'function' ? dashAsOfText() : 'Figures as of ' + DATA_AS_OF),
     };
   }

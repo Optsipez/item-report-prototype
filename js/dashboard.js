@@ -1805,21 +1805,21 @@ function cmpExport(){
 }
 function cmpWire(root){
   const $ = id => root.querySelector('#' + id);
-  const set = (k, v) => { cmp[k] = v; renderSales(); };
-  dashWireScopeBar(root, renderSales, CMP_SLOT);
-  $('cmpDim').addEventListener('change', e => { cmp.dim = e.target.value; cmp.picks = []; cmp.auto = true; renderSales(); });
+  const set = (k, v) => { cmp[k] = v; renderCompare(); };
+  dashWireScopeBar(root, renderCompare, CMP_SLOT);
+  $('cmpDim').addEventListener('change', e => { cmp.dim = e.target.value; cmp.picks = []; cmp.auto = true; renderCompare(); });
   $('cmpMeasure').addEventListener('change', e => set('measure', e.target.value));
-  $('cmpVs').addEventListener('change', e => { cmp.vs = e.target.value; if(!cmp.vs && cmp.show === 'growth') cmp.show = 'value'; renderSales(); });
-  $('cmpFrom').addEventListener('change', e => { cmp.from = Number(e.target.value); if(cmp.to < cmp.from) cmp.to = cmp.from; renderSales(); });
-  $('cmpTo').addEventListener('change', e => { cmp.to = Number(e.target.value); if(cmp.from > cmp.to) cmp.from = cmp.to; renderSales(); });
+  $('cmpVs').addEventListener('change', e => { cmp.vs = e.target.value; if(!cmp.vs && cmp.show === 'growth') cmp.show = 'value'; renderCompare(); });
+  $('cmpFrom').addEventListener('change', e => { cmp.from = Number(e.target.value); if(cmp.to < cmp.from) cmp.to = cmp.from; renderCompare(); });
+  $('cmpTo').addEventListener('change', e => { cmp.to = Number(e.target.value); if(cmp.from > cmp.to) cmp.from = cmp.to; renderCompare(); });
   root.querySelectorAll('#cmpShow button').forEach(b => b.addEventListener('click', () => set('show', b.dataset.v)));
   root.querySelectorAll('#cmpGrain button').forEach(b => b.addEventListener('click', () => set('grain', b.dataset.v)));
   root.querySelectorAll('#cmpQuick button').forEach(b => b.addEventListener('click', () => {
     const P = salesPeriod(), q = b.dataset.q;
     [cmp.from, cmp.to] = q === 'ytd' ? [P.y0, P.done] : q === '12' ? [Math.max(0, P.done - 11), P.done] : q === 'ly' ? [P.y0 - 12, P.y0 - 1] : [0, P.done];
-    renderSales();
+    renderCompare();
   }));
-  root.querySelectorAll('.cmp-chip').forEach(c => c.addEventListener('click', () => { cmp.picks = cmp.picks.filter(p => p.v !== c.dataset.v); cmp.auto = false; renderSales(); }));
+  root.querySelectorAll('.cmp-chip').forEach(c => c.addEventListener('click', () => { cmp.picks = cmp.picks.filter(p => p.v !== c.dataset.v); cmp.auto = false; renderCompare(); }));
   const add = $('cmpAdd');
   if(add) add.addEventListener('change', () => {
     const D = cmpData(), t = add.value.trim().toLowerCase();
@@ -1829,21 +1829,30 @@ function cmpWire(root){
     const used = cmp.picks.map(p => p.slot);
     cmp.picks.push({ v, slot: CMP_COLORS.findIndex((_, i) => !used.includes(i)) });
     cmp.auto = false;
-    renderSales();
+    renderCompare();
     const again = root.querySelector('#cmpAdd');
     if(again) again.focus();
   });
-  $('cmpTop').addEventListener('click', () => { cmp.auto = true; renderSales(); });
+  $('cmpTop').addEventListener('click', () => { cmp.auto = true; renderCompare(); });
   const clear = $('cmpClear');
-  if(clear) clear.addEventListener('click', () => { cmp.picks = []; cmp.auto = false; renderSales(); });
+  if(clear) clear.addEventListener('click', () => { cmp.picks = []; cmp.auto = false; renderCompare(); });
   const exp = $('cmpExport');
   if(exp) exp.addEventListener('click', () => withExportPassword(cmpExport));
+}
+// Compare's own page (#compare, top menu and home box)
+function renderCompare(){
+  const root = document.getElementById('compareRoot');
+  if(!root) return;
+  root.innerHTML = '<div class="dash-hero"><div class="dash-title-block"><h1 class="dash-title">Compare</h1>' +
+    '<p class="dash-meta">Anything against anything, over any months<span class="dash-meta-dot">·</span><span class="dash-asof">' + dashEsc(dashAsOfText()) + '</span></p></div></div>' + cmpHtml();
+  if(!root.dataset.tips){ root.dataset.tips = '1'; salesWireTips(root); }
+  cmpWire(root);
 }
 function renderSales(){
   const root = document.getElementById('salesRoot');
   if(!root) return;
   const P = salesPeriod();
-  const tabs = [['summary', SALES_SCOPES[salesScope].label + ' Summary'], ['stock', 'Sales & Stock'], ['stores', 'Stores Month on Month'], ['compare', 'Compare']];
+  const tabs = [['summary', SALES_SCOPES[salesScope].label + ' Summary'], ['stock', 'Sales & Stock'], ['stores', 'Stores Month on Month']];
   const avgPer = dashMonthLabel(P.done - salesAvgMonths + 1) + ' – ' + dashMonthLabel(P.done);
   const extra = salesTab === 'stock'
     ? '<div class="sales-ctl"><span>Average</span><div class="dash-seg" id="salesAvgSeg">' + [3, 6, 9, 12].map(m => '<button type="button" data-m="' + m + '" class="' + (m === salesAvgMonths ? 'on' : '') + '">' + m + 'M</button>').join('') + '</div></div><span class="band-period-note">Average over ' + dashEsc(avgPer) + ', complete months only</span>'
@@ -1854,14 +1863,13 @@ function renderSales(){
     '<div class="dash-hero"><div class="dash-title-block"><h1 class="dash-title">Sales Dashboard</h1>' +
       '<p class="dash-meta">Sales, margin and stock reports<span class="dash-meta-dot">·</span><span class="dash-asof">' + dashEsc(dashAsOfText()) + '</span></p></div></div>' +
     '<div class="tabs sales-tabs" id="salesTabs">' + tabs.map(([k, l]) => '<button type="button" data-t="' + k + '" class="tab-btn' + (k === salesTab ? ' active' : '') + '">' + dashEsc(l) + '</button>').join('') + '</div>' +
-    (salesTab === 'compare' ? '' : '<div class="band-period sales-controls"><label>January to<select id="salesTo">' + MONTHS.slice(0, P.lastTo + 1).map((m, i) => '<option value="' + i + '"' + (i === P.to ? ' selected' : '') + '>' + m + '</option>').join('') + '</select></label>' +
-    extra + '<span class="band-period-note">L-4-L: the same months in both years, every store</span></div>') +
-    (salesTab === 'stock' ? salesStockHtml() : salesTab === 'stores' ? salesStoresHtml() : salesTab === 'compare' ? cmpHtml() : salesSummaryHtml());
+    '<div class="band-period sales-controls"><label>January to<select id="salesTo">' + MONTHS.slice(0, P.lastTo + 1).map((m, i) => '<option value="' + i + '"' + (i === P.to ? ' selected' : '') + '>' + m + '</option>').join('') + '</select></label>' +
+    extra + '<span class="band-period-note">L-4-L: the same months in both years, every store</span></div>' +
+    (salesTab === 'stock' ? salesStockHtml() : salesTab === 'stores' ? salesStoresHtml() : salesSummaryHtml());
   salesApplyBlocks(root);
   if(!root.dataset.tips){ root.dataset.tips = '1'; salesWireTips(root); }
   root.querySelectorAll('#salesBlocks button').forEach(b => b.addEventListener('click', () => { const n = b.dataset.b; if(salesHiddenBlocks.has(n)) salesHiddenBlocks.delete(n); else salesHiddenBlocks.add(n); renderSales(); }));
-  if(salesTab === 'compare') cmpWire(root);
-  else root.querySelector('#salesTo').addEventListener('change', e => { salesToMonth = Number(e.target.value); renderSales(); });
+  root.querySelector('#salesTo').addEventListener('change', e => { salesToMonth = Number(e.target.value); renderSales(); });
   root.querySelectorAll('#salesTabs button').forEach(b => b.addEventListener('click', () => { salesTab = b.dataset.t; renderSales(); }));
   root.querySelectorAll('#salesScopeSeg button').forEach(b => b.addEventListener('click', () => { salesScope = b.dataset.s; renderSales(); }));
   root.querySelectorAll('#salesAvgSeg button').forEach(b => b.addEventListener('click', () => { salesAvgMonths = Number(b.dataset.m); renderSales(); }));

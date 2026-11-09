@@ -682,9 +682,11 @@ const navSim = document.getElementById('navSim');
 const viewSim = document.getElementById('viewSim');
 const navSales = document.getElementById('navSales');
 const viewSales = document.getElementById('viewSales');
+const navCompare = document.getElementById('navCompare');
+const viewCompare = document.getElementById('viewCompare');
 
 function setView(view){
-  const isLookup = view === 'lookup', isDash = view === 'dashboard', isAll = view === 'all', isTrip = view === 'trip', isPO = view === 'po', isPOData = view === 'podata', isSim = view === 'simpim', isSales = view === 'sales';
+  const isLookup = view === 'lookup', isDash = view === 'dashboard', isAll = view === 'all', isTrip = view === 'trip', isPO = view === 'po', isPOData = view === 'podata', isSim = view === 'simpim', isSales = view === 'sales', isCompare = view === 'compare';
   navDash.classList.toggle('active', isDash);
   navLookup.classList.toggle('active', isLookup);
   navAll.classList.toggle('active', isAll);
@@ -692,6 +694,7 @@ function setView(view){
   navPOData.classList.toggle('active', isPOData);
   navSim.classList.toggle('active', isSim);
   navSales.classList.toggle('active', isSales);
+  navCompare.classList.toggle('active', isCompare);
   railLookup.classList.toggle('active', isLookup);
   railAll.classList.toggle('active', isAll);
   viewDash.classList.toggle('active', isDash);
@@ -702,16 +705,17 @@ function setView(view){
   viewPOData.classList.toggle('active', isPOData);
   viewSim.classList.toggle('active', isSim);
   viewSales.classList.toggle('active', isSales);
+  viewCompare.classList.toggle('active', isCompare);
   // The dashboard (and Trip Requirement / PO Detail / PO Data, same
   // single-column layout) is full-width: no filter rail, no rail-sized
   // left margin.
-  document.body.classList.toggle('view-dashboard', isDash || isTrip || isPO || isPOData || isSim || isSales);
+  document.body.classList.toggle('view-dashboard', isDash || isTrip || isPO || isPOData || isSim || isSales || isCompare);
   // .main's left padding is trimmed to 22px (not the usual 32px) specifically
   // for the grid's frozen columns (see the comment on .main in styles.css) —
   // Item Lookup has no such column to align with, so that tight padding just
   // read as its title/text crowding the rail's edge. .flush restores the
   // fuller padding for this view only, leaving the grid's alignment alone.
-  document.querySelector('.main').classList.toggle('flush', isLookup || isDash || isTrip || isPO || isPOData || isSim || isSales);
+  document.querySelector('.main').classList.toggle('flush', isLookup || isDash || isTrip || isPO || isPOData || isSim || isSales || isCompare);
   if(isAll) renderGrid();
   if(isTrip) renderTrip();
   if(typeof syncTopbarWidth === 'function') syncTopbarWidth();
@@ -777,6 +781,7 @@ function routeFromHash(){
   if(h === 'podata') return { view: 'podata' };
   if(h === 'simpim') return { view: 'simpim' };
   if(h === 'sales') return { view: 'sales' };
+  if(h === 'compare') return { view: 'compare' };
   // No hash = a fresh visit or a just-signed-in user: land on the dashboard.
   if(h === '' || h === 'dashboard') return { view: 'dashboard' };
   return { view: 'all' };
@@ -816,6 +821,10 @@ function applyRoute(route){
   } else if(route.view === 'sales'){
     if(typeof renderSales === 'function') renderSales();
     setView('sales');
+    window.scrollTo({ top: 0, left: 0 });
+  } else if(route.view === 'compare'){
+    if(typeof renderCompare === 'function') renderCompare();
+    setView('compare');
     window.scrollTo({ top: 0, left: 0 });
   } else {
     setView('all');                       // rebuilds the grid
@@ -858,6 +867,7 @@ navTrip.addEventListener('click', () => navigate('trip'));
 navPOData.addEventListener('click', () => navigate('podata'));
 navSim.addEventListener('click', () => navigate('simpim'));
 navSales.addEventListener('click', () => navigate('sales'));
+navCompare.addEventListener('click', () => navigate('compare'));
 document.querySelector('.topbar .brand').addEventListener('click', () => navigate('dashboard'));
 
 /* ============================================================
