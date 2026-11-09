@@ -1541,11 +1541,309 @@ function salesSummaryHtml(){
     '<section class="dash-card wide tone-pos dash-bands"><h3>Sales by month <span>' + dashEsc(per) + ' ' + C.cy + ' and ' + (C.cy - 1) + ', then full year ' + (C.cy - 1) + '</span></h3>' + summaryTable('Month', byMonth) + '</section>' +
     monthly(C.cy, 'mCur', partial) + monthly(C.cy - 1, 'mPrev', -1);
 }
+/* ---------- Compare: up to 6 of anything against each other, over any months ----------
+   Compare PUDA v PUDA, vendor v vendor, store v store and so on, inside the Show
+   me filters, on any measure, against an earlier period.
+     Item sales (SALES_VALUES) hold no store and the store sales (SALES_DEPT_ROWS)
+     hold no item or units, so Store takes only the Category, Department and KAF/WOS
+     filters, and has no Units, Discount % or Avg price.
+     Sales are monthly on file: there is no day-level data. Per day = the period's
+     figure / its days (the running month counts only to SALES_AS_OF).
+     Margin leaves consignment sales out, as on the other wide reports; values keep them. */
+const CMP_DIMS = [
+  ['puda', 'PUDA', it => it['PUDA Desc']], ['dept', 'Department', it => it['Department Desc']], ['cat', 'Category', it => it['Category']],
+  ['group', 'Group', it => it['Group Desc']], ['vendor', 'Vendor', it => it['Vendor Code']], ['plan', 'Plan Code (CPC)', it => dashPlan(it)],
+  ['range', 'Range', it => it['Range Name']], ['life', 'Lifestyle', it => it['Lifestyle']], ['event', 'Event', it => it['Event']], ['pp', 'Price Point', it => it['Price Point']],
+  ['item', 'Item', it => it['Item Code']], ['band', 'Discount band', null], ['store', 'Store', null],
+];
+const CMP_MEASURES = [
+  ['net', 'Net Sales'], ['qty', 'Units'], ['cost', 'COGS'], ['rsp', 'RSP Sales'], ['gm', 'Margin AED'],
+  ['mPct', 'Margin %', true], ['disc', 'Discount %', true], ['asp', 'Avg price', true],
+];   // third value: a ratio, so it can't be added up, shared or put per day
+const CMP_SHOW = [['value', 'Actual'], ['perday', 'Per day'], ['running', 'Running total'], ['share', 'Share of all'], ['growth', 'Growth']];
+const CMP_VS = [['', 'Nothing'], ['ly', 'Same months last year'], ['2y', 'Same months 2 years back'], ['prev', 'The period just before']];
+const CMP_MAX = 6, CMP_F = ['qty', 'cost', 'rsp', 'net', 'disc', 'cCost', 'cNet'], CMP_GROWTH_CLIP = 300;
+const CMP_COLORS = ['--cmp-1', '--cmp-2', '--cmp-3', '--cmp-4', '--cmp-5', '--cmp-6'];
+let cmp = { dim: 'puda', picks: [], auto: true, measure: 'net', show: 'value', from: null, to: null, grain: 'm', vs: 'ly', scope: { ...DASH_SCOPE_DEFAULTS }, amb: null };
+const CMP_SLOT = { get: () => cmp.scope, set: s => { cmp.scope = s; }, getAmb: () => cmp.amb, setAmb: a => { cmp.amb = a; } };
+const cmpMeasure = () => CMP_MEASURES.find(m => m[0] === cmp.measure);
+const cmpMonths = () => SALES_LAST_MONTH + 1;
+const cmpPartial = () => SALES_AS_OF >= dashMonthEnd(SALES_LAST_MONTH) ? -1 : SALES_LAST_MONTH;
+const cmpDays = m => m === cmpPartial() ? Number(SALES_AS_OF.slice(8, 10)) : new Date(Date.UTC(2024 + Math.floor(m / 12), m % 12 + 1, 0)).getUTCDate();
+// value -> 7 numbers a month, for the whole filter (remembered: this is the slow part)
+let cmpCache = { key: '', data: null };
+function cmpData(){
+  const key = cmp.dim + JSON.stringify(cmp.scope);
+  if(cmpCache.key === key) return cmpCache.data;
+  const M = cmpMonths(), N = CMP_F.length, sc = cmp.scope, vals = new Map(), all = new Float64Array(M * N), desc = {};
+  const add = (v, m, f) => {
+    if(m >= M) return;
+    let a = vals.get(v);
+    if(!a){ a = new Float64Array(M * N); vals.set(v, a); }
+    f.forEach((x, i) => { a[m * N + i] += x; all[m * N + i] += x; });
+  };
+  if(cmp.dim === 'store'){
+    SALES_DEPT_ROWS.forEach(r => {
+      const d = SALES_DEPTS[r[0]];
+      if(!inCatGroup(d[0], sc.grp) || !scopeFieldMatch(d[1], sc.cat) || !scopeFieldMatch(d[3], sc.dept)) return;
+      add(SALES_STORES[r[1]], r[2], [0, r[3], r[4], r[5], 0, r[6] || 0, r[7] || 0]);
+    });
+  } else {
+    const keyOf = (CMP_DIMS.find(d => d[0] === cmp.dim) || [])[2];
+    ITEMS.concat(SALES_ONLY_ITEMS).forEach(it => {
+      const rows = SALES_VALUES[it['Item Code']];
+      if(!rows || !dashItemInScope(it, sc)) return;
+      if(cmp.dim === 'item') desc[it['Item Code']] = it['Description'] || '';
+      const own = keyOf ? keyOf(it) || '(blank)' : null;
+      rows.forEach(s => add(own == null ? DASH_DISC_BANDS[s[1]] : own, s[0], [s[3], s[4], s[5], s[6], s[7] || 0, s[2] ? s[4] : 0, s[2] ? s[6] : 0]));
+    });
+  }
+  cmpCache = { key, data: { vals, all, desc } };
+  return cmpCache.data;
+}
+function cmpLabel(v, D){
+  if(cmp.dim === 'vendor') return canSeeVendorName() && VENDOR_CODE_TO_NAME[v] ? v + ' — ' + VENDOR_CODE_TO_NAME[v] : v;
+  if(cmp.dim === 'life') return v === '(blank)' ? v : lifestyleLabel(v);
+  if(cmp.dim === 'item') return v + (D.desc[v] ? ' — ' + D.desc[v] : '');
+  if(cmp.dim === 'store') return (SALES_STORE_NAMES.find(s => s[0] === v) || [, v])[1];
+  return v;
+}
+function cmpSum(a, ms){
+  const b = { qty: 0, cost: 0, rsp: 0, net: 0, disc: 0, cCost: 0, cNet: 0, days: 0 };
+  ms.forEach(m => { CMP_F.forEach((f, i) => { b[f] += a[m * CMP_F.length + i]; }); b.days += cmpDays(m); });
+  return b;
+}
+function cmpVal(b, k){
+  const n = b.net - b.cNet;
+  return k === 'gm' ? n - (b.cost - b.cCost)
+    : k === 'mPct' ? (n ? (n - (b.cost - b.cCost)) / n * 100 : null)
+    : k === 'disc' ? (b.rsp ? b.disc / b.rsp * 100 : null)
+    : k === 'asp' ? (b.qty ? b.net / b.qty : null)
+    : b[k];
+}
+function cmpBuckets(){
+  const out = [], partial = cmpPartial();
+  for(let m = cmp.from; m <= cmp.to; m++){
+    const y = 2024 + Math.floor(m / 12), key = cmp.grain === 'm' ? m : cmp.grain === 'q' ? y * 10 + Math.floor(m % 12 / 3) : y;
+    let b = out[out.length - 1];
+    if(!b || b.key !== key){
+      b = { key, ms: [], label: cmp.grain === 'm' ? dashMonthLabel(m) : cmp.grain === 'q' ? 'Q' + (Math.floor(m % 12 / 3) + 1) + " '" + String(y).slice(-2) : String(y) };
+      out.push(b);
+    }
+    b.ms.push(m);
+    if(m === partial) b.star = true;
+  }
+  const shift = { ly: 12, '2y': 24, prev: cmp.to - cmp.from + 1 }[cmp.vs] || 0;
+  out.forEach(b => { b.pm = shift && b.ms[0] - shift >= 0 ? b.ms.map(m => m - shift) : null; });
+  const allMs = out.flatMap(b => b.ms);
+  return { list: out, shift, allMs, allPm: shift && allMs[0] - shift >= 0 ? allMs.map(m => m - shift) : null };
+}
+// what one cell shows for this measure and Show choice
+function cmpShown(b, allB, prevB){
+  const k = cmp.measure, v = cmpVal(b, k), ratio = cmpMeasure()[2];
+  if(v == null) return null;
+  if(cmp.show === 'perday') return b.days ? v / b.days : null;
+  if(cmp.show === 'share'){ const t = cmpVal(allB, k); return t ? v / t * 100 : null; }
+  if(cmp.show === 'growth'){
+    const p = prevB ? cmpVal(prevB, k) : null;
+    return p == null ? null : ratio ? v - p : p > 0 ? (v / p - 1) * 100 : null;
+  }
+  return v;
+}
+// one row: the shown figure per period, the same for the earlier period, and over all of it
+function cmpRow(a, allA, B){
+  const running = cmp.show === 'running';
+  let run = 0, prun = 0;
+  const vals = B.list.map(b => { const v = cmpShown(cmpSum(a, b.ms), cmpSum(allA, b.ms), b.pm && cmpSum(a, b.pm)); if(!running) return v; run += v || 0; return run; });
+  const prev = B.shift && cmp.show !== 'growth' ? B.list.map(b => {
+    if(!b.pm) return null;
+    const v = cmpShown(cmpSum(a, b.pm), cmpSum(allA, b.pm), null);
+    if(!running) return v; prun += v || 0; return prun; }) : null;
+  const T = cmpSum(a, B.allMs), P = B.allPm ? cmpSum(a, B.allPm) : null;
+  const total = cmpShown(T, cmpSum(allA, B.allMs), P);
+  const prevTotal = P && cmp.show !== 'growth' ? cmpShown(P, cmpSum(allA, B.allPm), null) : null;
+  return { a, vals, prev, T, P, total, prevTotal };
+}
+function cmpFmt(v){
+  if(v == null || !isFinite(v)) return '—';
+  const ratio = cmpMeasure()[2], m = cmp.measure;
+  if(cmp.show === 'growth') return (v > 0 ? '+' : '') + v.toFixed(1) + (ratio ? ' pts' : '%');
+  if(cmp.show === 'share' || m === 'mPct' || m === 'disc') return v.toFixed(1) + '%';
+  if(m === 'asp') return v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  if(cmp.show === 'perday' && m === 'qty') return v.toFixed(1);
+  return dashInt(v);
+}
+const cmpAxisFmt = v => cmp.show === 'growth' || cmp.show === 'share' || cmp.measure === 'mPct' || cmp.measure === 'disc' ? v.toFixed(Number.isInteger(v) ? 0 : 1) + (cmp.show === 'growth' && cmpMeasure()[2] ? '' : '%')
+  : cmp.measure === 'asp' ? dashInt(v) : dashCompact(v);
+function cmpLineChart(labels, series){   // series: { name, color, vals, dash }; a null leaves a gap; huge growth is pinned to the top
+  const W = 1000, H = 420, L = 62, Rt = 14, Tp = 14, B = 26, clip = cmp.show === 'growth' && !cmpMeasure()[2];
+  const seen = series.flatMap(s => s.vals).filter(v => v != null).map(v => clip ? Math.min(v, CMP_GROWTH_CLIP) : v);
+  const pinZero = !cmpMeasure()[2] || cmp.show === 'growth';
+  let lo = seen.length ? Math.min(...seen, ...(pinZero ? [0] : [])) : 0, hi = seen.length ? Math.max(...seen, ...(pinZero ? [0] : [])) : 1;
+  if(hi === lo) hi = lo + 1;
+  const raw = (hi - lo) / 5, mag = Math.pow(10, Math.floor(Math.log10(raw))), tick = [1, 2, 2.5, 5, 10].map(k => k * mag).find(t => t >= raw);
+  const min = Math.floor(lo / tick) * tick, max = Math.ceil(hi / tick) * tick;
+  const x = i => L + (W - L - Rt) * (i + .5) / labels.length, y = v => Tp + (H - Tp - B) * (1 - (v - min) / (max - min));
+  let grid = '';
+  for(let v = min; v <= max + tick / 2; v += tick){ const z = Math.abs(v) < tick / 1e3; grid += '<line x1="' + L + '" x2="' + (W - Rt) + '" y1="' + y(v) + '" y2="' + y(v) + '" class="' + (z ? 'base' : 'grid') + '"/><text x="' + (L - 8) + '" y="' + (y(v) + 4) + '" class="ax end">' + dashEsc(z ? '0' : cmpAxisFmt(v)) + '</text>'; }
+  const every = Math.ceil(labels.length / 13);
+  const xs = labels.map((m, i) => i % every ? '' : '<text x="' + x(i) + '" y="' + (H - 7) + '" class="ax mid">' + dashEsc(m) + '</text>').join('');
+  const lines = series.map(s => {
+    let seg = [], out = '';
+    const flush = () => { if(seg.length > 1) out += '<polyline points="' + seg.join(' ') + '" class="ln" style="stroke:var(' + s.color + ')' + (s.dash ? ';stroke-dasharray:5 4;stroke-width:1.5' : '') + '"/>'; seg = []; };
+    s.vals.forEach((v, i) => {
+      if(v == null){ flush(); return; }
+      const px = x(i), py = y(clip ? Math.min(v, CMP_GROWTH_CLIP) : v);
+      seg.push(px + ',' + py);
+      if(!s.dash) out += '<circle cx="' + px + '" cy="' + py + '" r="4" class="pt" style="fill:var(' + s.color + ')"/>';
+    });
+    flush();
+    return out; }).join('');
+  const bw = (W - L - Rt) / labels.length;
+  const hits = labels.map((m, i) => '<rect x="' + (x(i) - bw / 2) + '" y="' + Tp + '" width="' + bw + '" height="' + (H - Tp - B) + '" class="hit" data-tip="' + dashEsc(m + '\n' + series.map(s => s.name + ': ' + cmpFmt(s.vals[i])).join('\n')) + '"/>').join('');
+  return '<svg class="sales-line" viewBox="0 0 ' + W + ' ' + H + '" role="img">' + grid + xs + lines + hits + '</svg>';
+}
+function cmpHtml(){
+  const P = salesPeriod(), D = cmpData(), last = cmpMonths() - 1;
+  // First visit: this year, January to the latest complete month
+  if(cmp.from == null){ cmp.from = P.y0; cmp.to = P.done; }
+  cmp.to = Math.min(cmp.to, last); cmp.from = Math.min(cmp.from, cmp.to);
+  const isStore = cmp.dim === 'store';
+  const measures = CMP_MEASURES.filter(m => !isStore || !['qty', 'disc', 'asp'].includes(m[0]));
+  if(!measures.some(m => m[0] === cmp.measure)) cmp.measure = 'net';
+  if(cmpMeasure()[2] && !['value', 'growth'].includes(cmp.show)) cmp.show = 'value';
+  if(cmp.show === 'growth' && !cmp.vs) cmp.vs = 'ly';
+  const B = cmpBuckets(), ranked = [...D.vals.keys()].map(v => [v, cmpSum(D.vals.get(v), B.allMs).net]).sort((a, b) => b[1] - a[1]);
+  // Top 5 follows the filters and months until picks are changed by hand; colours stay with the pick
+  if(cmp.auto) cmp.picks = ranked.slice(0, 5).map(([v], i) => ({ v, slot: i }));
+  const picks = cmp.picks.filter(p => D.vals.has(p.v));
+  const rows = picks.map(p => Object.assign(cmpRow(D.vals.get(p.v), D.all, B), { p, name: cmpLabel(p.v, D), color: CMP_COLORS[p.slot] }));
+  const sortKey = r => r.total == null ? -Infinity : r.total;
+  rows.sort((a, b) => sortKey(b) - sortKey(a));
+  const all = cmpRow(D.all, D.all, B), n = B.list.length, partial = B.list.some(b => b.star);
+  const dimName = CMP_DIMS.find(d => d[0] === cmp.dim)[1], mName = cmpMeasure()[1], ratio = cmpMeasure()[2];
+  const vsName = (CMP_VS.find(v => v[0] === cmp.vs) || [])[1] || '';
+  const perText = B.list[0].label + (n > 1 ? ' – ' + B.list[n - 1].label : '');
+  // Controls
+  const opt = (arr, cur) => arr.map(([v, l]) => '<option value="' + dashEsc(v) + '"' + (String(v) === String(cur) ? ' selected' : '') + '>' + dashEsc(l) + '</option>').join('');
+  const seg = (id, arr, cur, off) => '<div class="dash-seg" id="' + id + '">' + arr.map(([v, l]) => '<button type="button" data-v="' + v + '" class="' + (v === cur ? 'on' : '') + '"' + (off && off(v) ? ' disabled' : '') + '>' + dashEsc(l) + '</button>').join('') + '</div>';
+  const monthOpts = Array.from({ length: cmpMonths() }, (_, m) => [m, dashMonthLabel(m) + (m === cmpPartial() ? '*' : '')]);
+  const listVals = ranked.filter(([v]) => !picks.some(p => p.v === v)).slice(0, 3000);
+  const chips = picks.map(p => '<button type="button" class="chip cmp-chip" data-v="' + dashEsc(p.v) + '" title="Remove"><i style="background:var(' + CMP_COLORS[p.slot] + ')"></i><span class="chip-v">' + dashEsc(cmpLabel(p.v, D)) + '</span><span class="chip-x">&times;</span></button>').join('');
+  const controls = '<section class="dash-card wide sales-filter-card cmp-controls">' +
+    '<div class="band-period sales-filters"><label>Compare<select id="cmpDim">' + opt(CMP_DIMS, cmp.dim) + '</select></label>' +
+      '<label>Measure<select id="cmpMeasure">' + opt(measures, cmp.measure) + '</select></label>' +
+      '<div class="sales-ctl"><span>Show as</span>' + seg('cmpShow', CMP_SHOW, cmp.show, v => ratio && !['value', 'growth'].includes(v)) + '</div>' +
+      '<label>Against<select id="cmpVs">' + opt(CMP_VS, cmp.vs) + '</select></label></div>' +
+    '<div class="band-period sales-filters"><label>From<select id="cmpFrom">' + opt(monthOpts, cmp.from) + '</select></label><label>To<select id="cmpTo">' + opt(monthOpts, cmp.to) + '</select></label>' +
+      '<div class="sales-ctl"><span>Quick</span><div class="dash-seg" id="cmpQuick"><button type="button" data-q="ytd">This year</button><button type="button" data-q="12">Last 12M</button><button type="button" data-q="ly">Last year</button><button type="button" data-q="all">Everything</button></div></div>' +
+      '<div class="sales-ctl"><span>By</span>' + seg('cmpGrain', [['m', 'Month'], ['q', 'Quarter'], ['y', 'Year']], cmp.grain) + '</div></div>' +
+    '<div class="cmp-picks"><span class="cmp-picks-k">Comparing</span>' + (chips || '<span class="band-period-note">Nothing picked yet.</span>') +
+      (picks.length < CMP_MAX ? '<input id="cmpAdd" list="cmpAddList" placeholder="Add a ' + dashEsc(dimName) + '…" autocomplete="off"><datalist id="cmpAddList">' + listVals.map(([v]) => '<option value="' + dashEsc(cmpLabel(v, D)) + '">').join('') + '</datalist>' : '<span class="band-period-note">' + CMP_MAX + ' at most</span>') +
+      '<button type="button" class="dash-btn ghost" id="cmpTop">Top 5</button>' + (picks.length ? '<button type="button" class="dash-btn ghost" id="cmpClear">Clear</button><button type="button" class="dash-btn ghost" id="cmpExport">Export to Excel</button>' : '') + '</div></section>';
+  const bar = dashScopeBar(cmp.scope, cmp.amb, { headless: true, listPrefix: 'cmp', baseItems: ITEMS.concat(SALES_ONLY_ITEMS) });
+  const head = salesReportHead(dimName + ' vs ' + dimName, 'Pick any ' + dimName + 's and see them side by side · ' + perText + (B.shift ? ' against ' + vsName.toLowerCase() : ''));
+  if(!rows.length) return head + bar + controls + '<p class="dash-empty">' + (D.vals.size ? 'Pick something to compare, or press Top 5.' : 'No sales match these filters.') + '</p>';
+  // Tiles
+  const net = rows.reduce((s, r) => s + r.T.net, 0), allT = all.T.net;
+  const lead = rows.find(r => r.total != null) || rows[0];
+  const margin = r => { const x = r.T.net - r.T.cNet; return x > 0 ? (x - (r.T.cost - r.T.cCost)) / x * 100 : null; };
+  const bestM = [...rows].filter(r => margin(r) != null).sort((a, b) => margin(b) - margin(a))[0];
+  const change = r => r.P && r.P.net > 0 ? (r.T.net / r.P.net - 1) * 100 : null;
+  const movers = rows.filter(r => change(r) != null).sort((a, b) => change(b) - change(a));
+  const signed = v => (v > 0 ? '+' : '') + v.toFixed(1) + '%';
+  const tiles = '<div class="dash-kpis cmp-kpis">' +
+    salesKpi('Picks together', dashCompact(net), (allT ? (net / allT * 100).toFixed(1) + '% of all Net Sales in the filter' : ''), '', 'AED ' + dashInt(net)) +
+    salesKpi('Leader on ' + mName, lead.name, cmpFmt(lead.total), '', lead.name) +
+    (movers.length ? salesKpi('Fastest on Net Sales', movers[0].name, signed(change(movers[0])) + ' against ' + vsName.toLowerCase(), change(movers[0]) < 0 ? 'down' : 'up', movers[0].name) : salesKpi('Fastest on Net Sales', '—', 'Choose something under Against')) +
+    (bestM ? salesKpi('Best margin', bestM.name, margin(bestM).toFixed(1) + '%', '', bestM.name) : salesKpi('Best margin', '—', '')) + '</div>';
+  // Chart: each pick solid; the earlier period dashed in the same colour
+  const labels = B.list.map(b => b.label + (b.star ? '*' : ''));
+  const series = rows.flatMap(r => [{ name: r.name, color: r.color, vals: r.vals }].concat(r.prev ? [{ name: r.name + ' (earlier)', color: r.color, vals: r.prev, dash: true }] : []));
+  const clipped = cmp.show === 'growth' && !ratio && rows.some(r => r.vals.some(v => v > CMP_GROWTH_CLIP));
+  const showName = (CMP_SHOW.find(s => s[0] === cmp.show) || [])[1];
+  const chartSub = mName + (cmp.show === 'value' ? '' : ' · ' + showName.toLowerCase()) + (rows[0].prev ? ' · dashed: ' + vsName.toLowerCase() : '') + (clipped ? ' · above ' + CMP_GROWTH_CLIP + '% pinned to the top' : '');
+  const chart = salesChartCard(mName + ' over time', chartSub, salesLegend(rows.map(r => [r.name, r.color])) + cmpLineChart(labels, series));
+  // Ranking
+  const scale = Math.max(1e-9, ...rows.flatMap(r => [r.total, r.prevTotal]).filter(v => v != null).map(Math.abs));
+  const rBar = (v, c, dash, r, tag) => v == null ? '' : '<div class="sb-line" data-tip="' + dashEsc(r.name + '\n' + tag + ': ' + cmpFmt(v)) + '"><span class="sb-fill' + (dash ? ' cmp-earlier' : '') + '" style="width:' + (Math.abs(v) / scale * 100).toFixed(1) + '%;background:var(' + c + ')"></span><em>' + dashEsc(cmpFmt(v)) + '</em></div>';
+  const rank = salesChartCard('Who leads', perText + (rows[0].prevTotal != null ? ' · lighter: earlier' : ''), '<div class="sales-bars">' + rows.map(r => '<div class="sb-row"><span class="sb-k" title="' + dashEsc(r.name) + '">' + dashEsc(r.name) + '</span><div>' + rBar(r.total, r.color, false, r, perText) + rBar(r.prevTotal, r.color, true, r, 'Earlier') + '</div></div>').join('') + '</div>');
+  // Each pick's strongest and weakest period
+  const swing = r => { const on = r.vals.map((v, i) => [v, i]).filter(x => x[0] != null).sort((a, b) => b[0] - a[0]); return on.length ? { hi: on[0], lo: on[on.length - 1] } : null; };
+  const swings = n > 1 && cmp.show !== 'running' ? salesChartCard('Best and worst', 'each pick’s strongest and weakest ' + (cmp.grain === 'm' ? 'month' : cmp.grain === 'q' ? 'quarter' : 'year'), '<div class="cmp-swings">' + rows.map(r => { const S = swing(r); return S ? '<div><span class="sb-k" title="' + dashEsc(r.name) + '"><i class="cmp-dot" style="background:var(' + r.color + ')"></i>' + dashEsc(r.name) + '</span><span>' + dashEsc(labels[S.hi[1]]) + ' <b>' + dashEsc(cmpFmt(S.hi[0])) + '</b></span><span>' + dashEsc(labels[S.lo[1]]) + ' <b>' + dashEsc(cmpFmt(S.lo[0])) + '</b></span></div>' : ''; }).join('') + '</div>') : '';
+  // Table: darker cell = that row's stronger period; Best in = periods it topped among the picks
+  const wins = rows.map(() => 0);
+  B.list.forEach((_, i) => { let top = -1, best = -Infinity; rows.forEach((r, j) => { if(r.vals[i] != null && r.vals[i] > best){ best = r.vals[i]; top = j; } }); if(top >= 0) wins[top]++; });
+  const heat = r => { const m = Math.max(0, ...r.vals.filter(v => v != null).map(Math.abs)); return v => v == null || !m ? '' : ' style="background:color-mix(in srgb,var(--cmp-1) ' + (Math.abs(v) / m * 22).toFixed(0) + '%,transparent)"'; };
+  const num = v => '<td' + (v != null && v < 0 ? ' class="sales-neg"' : '') + '>' + cmpFmt(v) + '</td>';
+  const chg = (a, b) => a == null || b == null ? '<td class="sales-g">—</td>' : ratio ? '<td class="sales-g' + (a - b < 0 ? ' neg' : '') + '">' + (a - b > 0 ? '+' : '') + (a - b).toFixed(1) + ' pts</td>' : b > 0 ? salesGrowth(a, b) : '<td class="sales-g">—</td>';
+  const showVs = B.shift && cmp.show !== 'growth';
+  const tail = (r, w) => num(r.total) + (showVs ? num(r.prevTotal) + chg(r.total, r.prevTotal) : '') + '<td>' + salesPct(r.T.net, all.T.net, 1) + '</td><td>' + (margin(r) == null ? '—' : margin(r).toFixed(1) + '%') + '</td><td>' + (w == null ? '' : w + ' of ' + n) + '</td>';
+  const body = rows.map((r, j) => { const h = heat(r); return '<tr><td class="l"><i class="cmp-dot" style="background:var(' + r.color + ')"></i>' + dashEsc(r.name) + '</td>' + r.vals.map(v => '<td' + h(v) + (v != null && v < 0 ? ' class="sales-neg"' : '') + '>' + cmpFmt(v) + '</td>').join('') + tail(r, wins[j]) + '</tr>'; }).join('');
+  const gap = rows.length === 2 && !ratio && cmp.show !== 'growth' && cmp.show !== 'share' ? '<tr class="band-total"><td class="l">Gap: first less second</td>' + rows[0].vals.map((v, i) => num(v == null || rows[1].vals[i] == null ? null : v - rows[1].vals[i])).join('') + num(rows[0].total == null || rows[1].total == null ? null : rows[0].total - rows[1].total) + '<td colspan="' + (showVs ? 5 : 3) + '"></td></tr>' : '';
+  const allRow = '<tr class="band-total sales-grand"><td class="l"><b>All ' + dashEsc(dimName) + 's in the filter</b></td>' + all.vals.map(num).join('') + tail(all, null) + '</tr>';
+  const totalHead = cmp.show === 'running' ? 'Total' : cmp.show === 'perday' ? 'Per day' : cmp.show === 'share' ? 'Share' : cmp.show === 'growth' ? 'Growth' : 'Total';
+  const table = '<section class="dash-card wide tone-pos dash-bands"><h3>' + dashEsc(mName) + ' by ' + (cmp.grain === 'm' ? 'month' : cmp.grain === 'q' ? 'quarter' : 'year') + (cmp.show === 'value' ? '' : ' · ' + dashEsc(showName.toLowerCase())) + ' <span>darker cell: the row’s stronger period</span></h3>' +
+    '<div class="band-wrap"><table class="dash-table band-table sales-table cmp-table"><thead><tr><th class="l">' + dashEsc(dimName) + '</th>' + labels.map(l => '<th>' + dashEsc(l) + '</th>').join('') + '<th class="band-split">' + totalHead + '</th>' + (showVs ? '<th>Earlier</th><th>Change</th>' : '') + '<th>Share of Net</th><th>Margin %</th><th>Best in</th></tr></thead><tbody>' + body + gap + allRow + '</tbody></table></div>' +
+    '<p class="band-period-note sales-foot">Sales are held by month, so there is no true day-by-day: Per day is the period’s figure ÷ its days.' + (partial ? ' * ' + MONTHS[cmpPartial() % 12] + ' runs to ' + dashEsc(dashDate(SALES_AS_OF)) + ', so compare it on Per day.' : '') + ' Margin leaves consignment sales out, values keep them in.' + (isStore ? ' Store sales are held by department, so only KAF/WOS, Category and Department filters apply here.' : '') + '</p></section>';
+  cmpExportData = { dimName, mName, perText, showName, labels, rows, all, showVs, wins, margin };
+  return head + bar + controls + tiles + '<div class="sim-split cmp-split">' + chart + '<div class="sim-charts">' + rank + swings + '</div></div>' + table;
+}
+let cmpExportData = null;
+function cmpExport(){
+  const X = cmpExportData;
+  const isPct = cmp.show === 'growth' || cmp.show === 'share' || cmp.measure === 'mPct' || cmp.measure === 'disc';
+  const type = isPct ? 'pct1' : cmp.measure === 'asp' ? 'num2' : 'int', round = v => v == null || !isFinite(v) ? '' : Math.round(v * 100) / 100;
+  const line = (name, r, w) => [name, ...r.vals.map(round), round(r.total), ...(X.showVs ? [round(r.prevTotal)] : []), round(r.T.net / X.all.T.net * 100), round(X.margin(r)), w == null ? '' : w];
+  const header = [X.dimName, ...X.labels, 'Total', ...(X.showVs ? ['Earlier'] : []), 'Share of Net %', 'Margin %', 'Best in (periods)'];
+  downloadXlsx('Compare ' + X.dimName + ' ' + X.perText.replace(/[^\w ]+/g, '') + '.xlsx', 'Compare', {
+    title: X.dimName + ' vs ' + X.dimName + ' · ' + X.mName + (cmp.show === 'value' ? '' : ' · ' + X.showName), subtitle: X.perText + ' · ' + dashAsOfText(),
+    header, rows: X.rows.map((r, j) => line(r.name, r, X.wins[j])).concat([line('All in the filter', X.all, null)]),
+    widths: [34, ...X.labels.map(() => 12), 13, ...(X.showVs ? [13] : []), 13, 10, 12],
+    types: ['text', ...X.labels.map(() => type), type, ...(X.showVs ? [type] : []), 'pct1', 'pct1', 'int'],
+  });
+}
+function cmpWire(root){
+  const $ = id => root.querySelector('#' + id);
+  const set = (k, v) => { cmp[k] = v; renderSales(); };
+  dashWireScopeBar(root, renderSales, CMP_SLOT);
+  $('cmpDim').addEventListener('change', e => { cmp.dim = e.target.value; cmp.picks = []; cmp.auto = true; renderSales(); });
+  $('cmpMeasure').addEventListener('change', e => set('measure', e.target.value));
+  $('cmpVs').addEventListener('change', e => { cmp.vs = e.target.value; if(!cmp.vs && cmp.show === 'growth') cmp.show = 'value'; renderSales(); });
+  $('cmpFrom').addEventListener('change', e => { cmp.from = Number(e.target.value); if(cmp.to < cmp.from) cmp.to = cmp.from; renderSales(); });
+  $('cmpTo').addEventListener('change', e => { cmp.to = Number(e.target.value); if(cmp.from > cmp.to) cmp.from = cmp.to; renderSales(); });
+  root.querySelectorAll('#cmpShow button').forEach(b => b.addEventListener('click', () => set('show', b.dataset.v)));
+  root.querySelectorAll('#cmpGrain button').forEach(b => b.addEventListener('click', () => set('grain', b.dataset.v)));
+  root.querySelectorAll('#cmpQuick button').forEach(b => b.addEventListener('click', () => {
+    const P = salesPeriod(), q = b.dataset.q;
+    [cmp.from, cmp.to] = q === 'ytd' ? [P.y0, P.done] : q === '12' ? [Math.max(0, P.done - 11), P.done] : q === 'ly' ? [P.y0 - 12, P.y0 - 1] : [0, P.done];
+    renderSales();
+  }));
+  root.querySelectorAll('.cmp-chip').forEach(c => c.addEventListener('click', () => { cmp.picks = cmp.picks.filter(p => p.v !== c.dataset.v); cmp.auto = false; renderSales(); }));
+  const add = $('cmpAdd');
+  if(add) add.addEventListener('change', () => {
+    const D = cmpData(), t = add.value.trim().toLowerCase();
+    if(!t) return;
+    const v = [...D.vals.keys()].find(k => cmpLabel(k, D).toLowerCase() === t || String(k).toLowerCase() === t);
+    if(v == null || cmp.picks.some(p => p.v === v)){ add.value = ''; add.placeholder = 'No match, try again…'; return; }
+    const used = cmp.picks.map(p => p.slot);
+    cmp.picks.push({ v, slot: CMP_COLORS.findIndex((_, i) => !used.includes(i)) });
+    cmp.auto = false;
+    renderSales();
+    const again = root.querySelector('#cmpAdd');
+    if(again) again.focus();
+  });
+  $('cmpTop').addEventListener('click', () => { cmp.auto = true; renderSales(); });
+  const clear = $('cmpClear');
+  if(clear) clear.addEventListener('click', () => { cmp.picks = []; cmp.auto = false; renderSales(); });
+  const exp = $('cmpExport');
+  if(exp) exp.addEventListener('click', () => withExportPassword(cmpExport));
+}
 function renderSales(){
   const root = document.getElementById('salesRoot');
   if(!root) return;
   const P = salesPeriod();
-  const tabs = [['summary', SALES_SCOPES[salesScope].label + ' Summary'], ['stock', 'Sales & Stock'], ['stores', 'Stores Month on Month']];
+  const tabs = [['summary', SALES_SCOPES[salesScope].label + ' Summary'], ['stock', 'Sales & Stock'], ['stores', 'Stores Month on Month'], ['compare', 'Compare']];
   const avgPer = dashMonthLabel(P.done - salesAvgMonths + 1) + ' – ' + dashMonthLabel(P.done);
   const extra = salesTab === 'stock'
     ? '<div class="sales-ctl"><span>Average</span><div class="dash-seg" id="salesAvgSeg">' + [3, 6, 9, 12].map(m => '<button type="button" data-m="' + m + '" class="' + (m === salesAvgMonths ? 'on' : '') + '">' + m + 'M</button>').join('') + '</div></div><span class="band-period-note">Average over ' + dashEsc(avgPer) + ', complete months only</span>'
@@ -1556,13 +1854,14 @@ function renderSales(){
     '<div class="dash-hero"><div class="dash-title-block"><h1 class="dash-title">Sales Dashboard</h1>' +
       '<p class="dash-meta">Sales, margin and stock reports<span class="dash-meta-dot">·</span><span class="dash-asof">' + dashEsc(dashAsOfText()) + '</span></p></div></div>' +
     '<div class="tabs sales-tabs" id="salesTabs">' + tabs.map(([k, l]) => '<button type="button" data-t="' + k + '" class="tab-btn' + (k === salesTab ? ' active' : '') + '">' + dashEsc(l) + '</button>').join('') + '</div>' +
-    '<div class="band-period sales-controls"><label>January to<select id="salesTo">' + MONTHS.slice(0, P.lastTo + 1).map((m, i) => '<option value="' + i + '"' + (i === P.to ? ' selected' : '') + '>' + m + '</option>').join('') + '</select></label>' +
-    extra + '<span class="band-period-note">L-4-L: the same months in both years, every store</span></div>' +
-    (salesTab === 'stock' ? salesStockHtml() : salesTab === 'stores' ? salesStoresHtml() : salesSummaryHtml());
+    (salesTab === 'compare' ? '' : '<div class="band-period sales-controls"><label>January to<select id="salesTo">' + MONTHS.slice(0, P.lastTo + 1).map((m, i) => '<option value="' + i + '"' + (i === P.to ? ' selected' : '') + '>' + m + '</option>').join('') + '</select></label>' +
+    extra + '<span class="band-period-note">L-4-L: the same months in both years, every store</span></div>') +
+    (salesTab === 'stock' ? salesStockHtml() : salesTab === 'stores' ? salesStoresHtml() : salesTab === 'compare' ? cmpHtml() : salesSummaryHtml());
   salesApplyBlocks(root);
   if(!root.dataset.tips){ root.dataset.tips = '1'; salesWireTips(root); }
   root.querySelectorAll('#salesBlocks button').forEach(b => b.addEventListener('click', () => { const n = b.dataset.b; if(salesHiddenBlocks.has(n)) salesHiddenBlocks.delete(n); else salesHiddenBlocks.add(n); renderSales(); }));
-  root.querySelector('#salesTo').addEventListener('change', e => { salesToMonth = Number(e.target.value); renderSales(); });
+  if(salesTab === 'compare') cmpWire(root);
+  else root.querySelector('#salesTo').addEventListener('change', e => { salesToMonth = Number(e.target.value); renderSales(); });
   root.querySelectorAll('#salesTabs button').forEach(b => b.addEventListener('click', () => { salesTab = b.dataset.t; renderSales(); }));
   root.querySelectorAll('#salesScopeSeg button').forEach(b => b.addEventListener('click', () => { salesScope = b.dataset.s; renderSales(); }));
   root.querySelectorAll('#salesAvgSeg button').forEach(b => b.addEventListener('click', () => { salesAvgMonths = Number(b.dataset.m); renderSales(); }));

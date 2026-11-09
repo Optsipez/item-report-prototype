@@ -2213,7 +2213,26 @@ table.year-matrix tr.year-row td{animation:popIn .22s cubic-bezier(.16,1,.3,1) b
 .sales-report-head h2{margin:0;font-size:19px;font-weight:700;letter-spacing:-.01em;color:var(--ink);}
 .sales-report-head p{margin:3px 0 0;font-size:var(--fs-sm);color:var(--ink-soft);}
 #salesRoot .dash-card + .dash-card{margin-top:var(--sp-5);}
-#salesRoot{--chart-a:#a3781d;--chart-b:#0284c7;--chart-up:#047857;--chart-down:#fb7185;}
+#salesRoot{--chart-a:#a3781d;--chart-b:#0284c7;--chart-up:#047857;--chart-down:#fb7185;
+  /* Compare: passes the colour-blind check in this order */
+  --cmp-1:#a3781d;--cmp-2:#0284c7;--cmp-3:#7c3aed;--cmp-4:#047857;--cmp-5:#db2777;--cmp-6:#ea580c;}
+#salesRoot .cmp-controls .band-period{margin:0 0 var(--sp-3);}
+.cmp-picks{display:flex;flex-wrap:wrap;align-items:center;gap:8px;}
+.cmp-picks-k{font-size:var(--fs-2xs);text-transform:uppercase;letter-spacing:.05em;font-weight:600;color:var(--ink-faint);}
+.cmp-picks input{padding:6px 10px;font:inherit;font-size:var(--fs-sm);color:var(--ink);border:1px solid var(--line-strong);border-radius:var(--r-sm);width:230px;}
+.cmp-picks input:focus{outline:none;border-color:var(--primary);box-shadow:var(--ring);}
+.cmp-chip i,.cmp-dot{display:inline-block;width:10px;height:10px;border-radius:3px;flex:none;}
+.cmp-chip i{margin-right:6px;}
+.cmp-dot{margin-right:7px;}
+.cmp-kpis .dash-kpi-v{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.cmp-split .sales-legend{flex-wrap:wrap;gap:4px var(--sp-4);}
+.sb-fill.cmp-earlier{opacity:.4;}
+#salesRoot .cmp-split .dash-card{margin:0;}
+#salesRoot .cmp-split{margin-bottom:var(--sp-5);}
+.cmp-swings{display:flex;flex-direction:column;gap:8px;font-size:var(--fs-xs);color:var(--ink-soft);}
+.cmp-swings > div{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:var(--sp-3);align-items:center;}
+.cmp-swings b{color:var(--ink);font-variant-numeric:tabular-nums;}
+#salesRoot .dash-seg button:disabled{opacity:.4;cursor:not-allowed;}
 #salesRoot .sales-charts{margin-bottom:var(--sp-5);}
 #salesRoot .sales-charts .dash-card + .dash-card{margin-top:0;}
 .sales-legend{display:flex;gap:var(--sp-4);margin:0 0 var(--sp-3);font-size:var(--fs-xs);color:var(--ink-soft);}
