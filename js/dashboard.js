@@ -1217,8 +1217,11 @@ function salesPeriod(){
 function salesCompute(){
   const { cy, y0, lastTo, to } = salesPeriod();
   const blank = () => ({ cost: 0, rsp: 0, net: 0 });
-  // mCur / mPrev: COGS by month, this year and last; mCurN / mPrevN: Net Sales by month
-  const rows = SALES_DEPTS.map((d, i) => ({ i, cat: d[0], catName: d[1], code: d[2], name: d[3], cur: blank(), prev: blank(), fy: blank(), mCur: Array(12).fill(0), mPrev: Array(12).fill(0), mCurN: Array(12).fill(0), mPrevN: Array(12).fill(0) }));
+  // mCur / mPrev: COGS by month, this year and last; mCurN / mPrevN: Net Sales by month;
+  // mCurCG, mCurCN, mPrevCG, mPrevCN: the consignment part of each
+  const MK = ['mCur', 'mPrev', 'mCurN', 'mPrevN', 'mCurCG', 'mCurCN', 'mPrevCG', 'mPrevCN'];
+  const months = () => { const o = {}; MK.forEach(k => { o[k] = Array(12).fill(0); }); return o; };
+  const rows = SALES_DEPTS.map((d, i) => Object.assign({ i, cat: d[0], catName: d[1], code: d[2], name: d[3], cur: blank(), prev: blank(), fy: blank() }, months()));
   const byMonth = {};
   SALES_SCOPES[salesScope].cats.forEach(c => { byMonth[c] = MONTHS.map(name => ({ name, cur: blank(), prev: blank(), fy: blank() })); });
   const add = (b, r) => { b.cost += r[3]; b.rsp += r[4]; b.net += r[5]; };
@@ -1226,14 +1229,14 @@ function salesCompute(){
     const R = rows[r[0]], m = r[2], M = byMonth[salesCatOf(R.cat, R.name)];
     if(m >= y0 && m <= y0 + to) { add(R.cur, r); if(M) add(M[m - y0].cur, r); }
     if(m >= y0 - 12 && m <= y0 - 12 + to) { add(R.prev, r); if(M) add(M[m - y0 + 12].prev, r); }
-    if(m >= y0 - 12 && m < y0) { add(R.fy, r); R.mPrev[m - y0 + 12] += r[3]; R.mPrevN[m - y0 + 12] += r[5]; if(M) add(M[m - y0 + 12].fy, r); }
-    if(m >= y0 && m < y0 + 12) { R.mCur[m - y0] += r[3]; R.mCurN[m - y0] += r[5]; }
+    if(m >= y0 - 12 && m < y0) { add(R.fy, r); R.mPrev[m - y0 + 12] += r[3]; R.mPrevN[m - y0 + 12] += r[5]; R.mPrevCG[m - y0 + 12] += r[6] || 0; R.mPrevCN[m - y0 + 12] += r[7] || 0; if(M) add(M[m - y0 + 12].fy, r); }
+    if(m >= y0 && m < y0 + 12) { R.mCur[m - y0] += r[3]; R.mCurN[m - y0] += r[5]; R.mCurCG[m - y0] += r[6] || 0; R.mCurCN[m - y0] += r[7] || 0; }
   });
   const sumBlocks = list => {
-    const T = { cur: blank(), prev: blank(), fy: blank(), mCur: Array(12).fill(0), mPrev: Array(12).fill(0), mCurN: Array(12).fill(0), mPrevN: Array(12).fill(0) };
+    const T = Object.assign({ cur: blank(), prev: blank(), fy: blank() }, months());
     list.forEach(R => {
       ['cur', 'prev', 'fy'].forEach(k => { for(const f in T[k]) T[k][f] += R[k][f]; });
-      ['mCur', 'mPrev', 'mCurN', 'mPrevN'].forEach(k => R[k].forEach((v, m) => { T[k][m] += v; }));
+      MK.forEach(k => R[k].forEach((v, m) => { T[k][m] += v; }));
     });
     return T;
   };
@@ -1419,11 +1422,11 @@ function salesStockHtml(){
   // with a filter on Mattress or W, O, S there is no K+A+F, so the tiles and charts follow what is left
   const kafDepts = S.kaf.flatMap(g => g.list), K = kafDepts.length ? S.K : S.G, scopeName = kafDepts.length ? 'K+A+F' : 'Selected';
   const picked = [sc.cat, sc.dept, sc.group, sc.puda, sc.plan && 'CPC ' + sc.plan, sc.range, sc.life && lifestyleLabel(sc.life), sc.event].filter(Boolean).join(' · ');
-  const anySet = Object.values(sc).some(Boolean), kn = K.cur.net - K.cur.cNet, share = (a, b) => b ? a / b * 100 : 0;
+  const kn = K.cur.net - K.cur.cNet, share = (a, b) => b ? a / b * 100 : 0;
   const depts = (kafDepts.length ? kafDepts : S.other.flatMap(g => g.list)).sort((a, b) => b.cur.net - a.cur.net);
   return salesReportHead('Sales & Stock Report', 'K+A+F by category and department, with Mattress, Wall Paper, Office and Services below · ' + salesPerLabel(P) + ' against last year') +
     '<section class="dash-card wide sales-filter-card"><div class="band-period sales-filters">' +
-      pick('cat', it => it['Category'], 'Category') + pick('dept', it => it['Department Desc'], 'Department') + text('group', 'Group Desc', 'Group') + text('puda', 'PUDA Desc', 'PUDA') + pick('plan', dashPlan, 'CPC') + text('range', 'Range Name', 'Range') + pick('life', it => it['Lifestyle'], 'Lifestyle', lifestyleLabel) + pick('event', it => it['Event'], 'Event') + (anySet ? '<button type="button" class="dash-btn ghost" id="salesClear">Show everything</button>' : '') + '</div></section>' +
+      pick('cat', it => it['Category'], 'Category') + pick('dept', it => it['Department Desc'], 'Department') + text('group', 'Group Desc', 'Group') + text('puda', 'PUDA Desc', 'PUDA') + pick('plan', dashPlan, 'CPC') + text('range', 'Range Name', 'Range') + pick('life', it => it['Lifestyle'], 'Lifestyle', lifestyleLabel) + pick('event', it => it['Event'], 'Event') + '</div></section>' +
     '<div class="dash-kpis">' + salesKpi(scopeName + ' Net Sales', dashCompact(K.cur.net), salesPerLabel(P), '', 'AED ' + dashInt(K.cur.net)) + salesGrowthKpi('L-4-L Growth', K.cur.net, K.prev.net, 'on the same months last year') +
       salesKpi('Stock at cost', dashCompact(K.sC), 'SIM ' + (K.avgC > 0 ? (K.sC / K.avgC).toFixed(1) : 'x') + ' months of COGS', '', 'AED ' + dashInt(K.sC)) + salesKpi('Open POs at cost', dashCompact(K.pC), 'PIM ' + (K.avgC > 0 ? (K.pC / K.avgC).toFixed(1) : 'x') + ' months of COGS', '', 'AED ' + dashInt(K.pC)) + '</div>' +
     '<div class="dash-grid sales-charts">' +
@@ -1471,23 +1474,27 @@ function salesStoresHtml(){
 /* Net Sales, COGS, Cont % and Margin % by month, four lines per department.
      Cont Yr   the line's year against its category
      Cont %    each month's share of the line's year, on Net Sales or COGS (the toggle)
-     Margin %  (Net Sales - COGS) / Net Sales, month by month
+     Margin %  (Net Sales - COGS) / Net Sales, month by month; leaves consignment
+               sales out of both unless switched to include them
    Category / Department narrow it, as the full list runs long. */
-let salesMg = { cat: '', dept: '', on: 'net', last: false };
+const SALES_MG_DEFAULTS = { cat: '', dept: '', on: 'net', last: false, cons: false };
+let salesMg = { ...SALES_MG_DEFAULTS };
 function salesMonthlyMarginHtml(C, partial){
   const year = salesMg.last ? C.cy - 1 : C.cy, kN = salesMg.last ? 'mPrevN' : 'mCurN', kG = salesMg.last ? 'mPrev' : 'mCur';
+  const kCN = salesMg.last ? 'mPrevCN' : 'mCurCN', kCG = salesMg.last ? 'mPrevCG' : 'mCurCG';
   const mark = salesMg.last ? -1 : partial, sum = a => a.reduce((s, v) => s + v, 0);
   const cat = C.cats.find(c => c.code === salesMg.cat), cats = cat ? [cat] : C.cats;
   const dept = cats.flatMap(c => c.list).find(R => R.name === salesMg.dept);
   const onLabel = salesMg.on === 'net' ? 'Net Sales' : 'COGS';
   const lines = (name, o, base, cls) => {
     const n = o[kN], g = o[kG], on = salesMg.on === 'net' ? n : g, onYear = sum(on);
+    const mN = salesMg.cons ? n : n.map((v, m) => v - o[kCN][m]), mG = salesMg.cons ? g : g.map((v, m) => v - o[kCG][m]);
     const td = v => '<td>' + v + '</td>';
     const tr = (sub, label, yr, cells, end) => '<tr class="mg-line' + (sub ? ' mg-sub' : '') + (end ? ' mg-end' : '') + (cls ? ' ' + cls : '') + '"><td class="l">' + (sub ? dashEsc(label) : '<b>' + dashEsc(name) + '</b><small>' + dashEsc(label) + '</small>') + '</td>' + td(yr) + cells + '</tr>';
     return tr(false, 'Net Sales', salesPct(sum(n), sum(base[kN]), 0), n.map(v => td(salesMoney(v))).join('') + td('<b>' + salesMoney(sum(n)) + '</b>')) +
       tr(true, 'COGS', salesPct(sum(g), sum(base[kG]), 0), g.map(v => td(salesMoney(v))).join('') + td('<b>' + salesMoney(sum(g)) + '</b>')) +
       tr(true, 'Cont % on ' + onLabel, '', on.map(v => td(v ? salesPct(v, onYear, 1) : '–')).join('') + td(salesPct(onYear, onYear, 0))) +
-      tr(true, 'Margin %', '', n.map((v, m) => v ? salesMarginCell(v - g[m], v) : td('–')).join('') + salesMarginCell(sum(n) - sum(g), sum(n)), true);
+      tr(true, 'Margin %', '', mN.map((v, m) => v ? salesMarginCell(v - mG[m], v) : td('–')).join('') + salesMarginCell(sum(mN) - sum(mG), sum(mN)), true);
   };
   const body = dept ? lines(dept.name, dept, (cats.find(c => c.list.includes(dept)) || {}).T)
     : cats.map(c => salesSection(c.name, 16) + c.list.map(R => lines(R.name, R, c.T)).join('') + lines(c.name + ' Total', c.T, c.T, 'band-total')).join('') +
@@ -1498,10 +1505,11 @@ function salesMonthlyMarginHtml(C, partial){
     '<div class="band-period sales-filters mg-controls"><label>Category' + pick('salesMgCat', salesMg.cat, C.cats.map(c => [c.code, c.name]), 'All') + '</label>' +
       '<label>Department' + pick('salesMgDept', dept ? dept.name : '', cats.flatMap(c => c.list).map(R => [R.name, R.name]), 'All') + '</label>' +
       '<div class="sales-ctl"><span>Cont % on</span>' + seg('salesMgOn', [['net', 'Net Sales'], ['cogs', 'COGS']], salesMg.on) + '</div>' +
+      '<div class="sales-ctl"><span>Margin %</span>' + seg('salesMgCons', [['0', 'Without consignment'], ['1', 'With consignment']], salesMg.cons ? '1' : '0') + '</div>' +
       '<div class="sales-ctl"><span>Year</span>' + seg('salesMgYear', [['0', String(C.cy)], ['1', String(C.cy - 1)]], salesMg.last ? '1' : '0') + '</div></div>' +
     '<div class="band-wrap"><table class="dash-table band-table sales-table mg-table"><thead><tr><th class="l">Department</th><th>Cont Yr</th>' +
       MONTHS.map((m, i) => '<th>' + m + (i === mark ? '*' : '') + '</th>').join('') + '<th>Year</th></tr></thead><tbody>' + body + '</tbody></table></div>' +
-    '<p class="band-period-note sales-foot">Cont Yr: the line’s year against its category · Cont %: each month’s share of the year, on ' + onLabel + ' · Margin %: (Net Sales − COGS) ÷ Net Sales' +
+    '<p class="band-period-note sales-foot">Cont Yr: the line’s year against its category · Cont %: each month’s share of the year, on ' + onLabel + ' · Margin %: (Net Sales − COGS) ÷ Net Sales, ' + (salesMg.cons ? 'with consignment sales' : 'without consignment sales') + ' · Net Sales and COGS lines always include them' +
       (mark >= 0 ? ' · * ' + MONTHS[mark] + ' runs to ' + dashEsc(dashDate(SALES_AS_OF)) : '') + '.</p></section>';
 }
 function salesSummaryHtml(){
@@ -1947,6 +1955,17 @@ function renderCompare(){
   if(!root.dataset.tips){ root.dataset.tips = '1'; salesWireTips(root); }
   cmpWire(root);
 }
+// The one Clear: every filter and choice on every tab of the Sales Dashboard back to
+// its start, staying on the tab that's open.
+const salesIsClear = () => salesScope === 'KAF' && salesToMonth == null && salesAvgMonths === 3 && !salesStoreShow && !salesHiddenBlocks.size &&
+  !Object.values(salesStockScope).some(Boolean) && Object.keys(SALES_MG_DEFAULTS).every(k => salesMg[k] === SALES_MG_DEFAULTS[k]);
+function salesClearAll(){
+  salesScope = 'KAF'; salesToMonth = null; salesAvgMonths = 3; salesStoreShow = '';
+  salesHiddenBlocks.clear();
+  Object.keys(salesStockScope).forEach(k => { salesStockScope[k] = ''; });
+  salesMg = { ...SALES_MG_DEFAULTS };
+  renderSales();
+}
 function renderSales(){
   const root = document.getElementById('salesRoot');
   if(!root) return;
@@ -1960,7 +1979,8 @@ function renderSales(){
       : '<div class="sales-ctl"><span>Show</span><div class="dash-seg" id="salesScopeSeg">' + Object.keys(SALES_SCOPES).map(k => '<button type="button" data-s="' + k + '" class="' + (k === salesScope ? 'on' : '') + '">' + dashEsc(SALES_SCOPES[k].label) + '</button>').join('') + '</div></div>';
   root.innerHTML =
     '<div class="dash-hero"><div class="dash-title-block"><h1 class="dash-title">Sales Dashboard</h1>' +
-      '<p class="dash-meta">Sales, margin and stock reports<span class="dash-meta-dot">·</span><span class="dash-asof">' + dashEsc(dashAsOfText()) + '</span></p></div></div>' +
+      '<p class="dash-meta">Sales, margin and stock reports<span class="dash-meta-dot">·</span><span class="dash-asof">' + dashEsc(dashAsOfText()) + '</span></p></div>' +
+      '<button type="button" class="dash-btn ghost" id="salesClearAll"' + (salesIsClear() ? ' disabled' : '') + ' title="Reset every filter and choice on the Sales Dashboard">Clear</button></div>' +
     '<div class="tabs sales-tabs" id="salesTabs">' + tabs.map(([k, l]) => '<button type="button" data-t="' + k + '" class="tab-btn' + (k === salesTab ? ' active' : '') + '">' + dashEsc(l) + '</button>').join('') + '</div>' +
     '<div class="band-period sales-controls"><label>January to<select id="salesTo">' + MONTHS.slice(0, P.lastTo + 1).map((m, i) => '<option value="' + i + '"' + (i === P.to ? ' selected' : '') + '>' + m + '</option>').join('') + '</select></label>' +
     extra + '<span class="band-period-note">L-4-L: the same months in both years, every store</span></div>' +
@@ -1977,10 +1997,10 @@ function renderSales(){
   if(mgDept) mgDept.addEventListener('change', () => { salesMg.dept = mgDept.value; renderSales(); });
   root.querySelectorAll('#salesMgOn button').forEach(b => b.addEventListener('click', () => { salesMg.on = b.dataset.v; renderSales(); }));
   root.querySelectorAll('#salesMgYear button').forEach(b => b.addEventListener('click', () => { salesMg.last = b.dataset.v === '1'; renderSales(); }));
+  root.querySelectorAll('#salesMgCons button').forEach(b => b.addEventListener('click', () => { salesMg.cons = b.dataset.v === '1'; renderSales(); }));
+  root.querySelector('#salesClearAll').addEventListener('click', salesClearAll);
   const store = root.querySelector('#salesStore');
   if(store) store.addEventListener('change', () => { salesStoreShow = store.value; renderSales(); });
-  const clear = root.querySelector('#salesClear');
-  if(clear) clear.addEventListener('click', () => { Object.keys(salesStockScope).forEach(k => { salesStockScope[k] = ''; }); renderSales(); });
   root.querySelectorAll('.sales-filters [data-k]').forEach(el => el.addEventListener('change', () => { salesStockScope[el.dataset.k] = el.value.trim(); renderSales(); }));
 }
 function dashWireBands(root, B, scopeSuffix){
