@@ -1988,6 +1988,14 @@ function renderSales(){
     extra + '<span class="band-period-note">L-4-L: the same months in both years, every store</span></div>' +
     (salesTab === 'stock' ? salesStockHtml() : salesTab === 'stores' ? salesStoresHtml() : salesSummaryHtml());
   salesApplyBlocks(root);
+  // Every table also carries its heading down its left side, read bottom to top
+  root.querySelectorAll('section.dash-bands .band-wrap').forEach(w => {
+    const title = w.closest('section').querySelector('h3').firstChild.textContent.trim(), box = document.createElement('div');
+    box.className = 'sales-vtable';
+    box.innerHTML = '<div class="sales-vtitle" title="' + dashEsc(title) + '"><span>' + dashEsc(title) + '</span></div>';
+    w.replaceWith(box);
+    box.appendChild(w);
+  });
   if(!root.dataset.tips){ root.dataset.tips = '1'; salesWireTips(root); }
   root.querySelectorAll('#salesBlocks button').forEach(b => b.addEventListener('click', () => { const n = b.dataset.b; if(salesHiddenBlocks.has(n)) salesHiddenBlocks.delete(n); else salesHiddenBlocks.add(n); renderSales(); }));
   root.querySelector('#salesTo').addEventListener('change', e => { salesToMonth = Number(e.target.value); renderSales(); });
