@@ -2388,6 +2388,9 @@ table.year-matrix tr.year-row td{animation:popIn .22s cubic-bezier(.16,1,.3,1) b
 :is(#salesRoot,#compareRoot) .mg-controls{margin:0 0 var(--sp-4);}
 #salesClearAll:disabled{opacity:.45;cursor:default;}
 #salesRoot .sales-table.mg-table td,#salesRoot .sales-table.mg-table th{padding-left:5px;padding-right:5px;}
+/* category heading rows light yellow, each department's Net Sales line light green; Total blocks stay as they are */
+#salesRoot .sales-table.mg-table tr.sales-section td,#salesRoot .sales-table.mg-table tr.sales-section td:first-child{background:var(--primary-weak);}
+#salesRoot .sales-table.mg-table tr.mg-line:not(.mg-sub):not(.band-total) td,#salesRoot .sales-table.mg-table tr.mg-line:not(.mg-sub):not(.band-total) td:first-child{background:var(--soldby-2026);}
 #salesRoot .sales-table.mg-table td.l,#salesRoot .sales-table.mg-table th.l{padding-left:10px;}
 :is(#salesRoot,#compareRoot) .mg-table td.l small{display:block;font-size:var(--fs-2xs);font-weight:500;color:var(--ink-faint);}
 :is(#salesRoot,#compareRoot) .mg-table tr.mg-sub td.l{padding-left:22px;font-size:var(--fs-xs);color:var(--ink-soft);}
