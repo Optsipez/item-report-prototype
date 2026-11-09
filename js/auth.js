@@ -33,7 +33,7 @@ const EMPLOYEES = [
   // add/remove Buyer IDs here, same password as the ones above
   { id: '3111', name: 'Javaid', password: 'Jav@1113', role: 'manager' },
   { id: 'CEO', name: 'CEO', password: 'CEO', role: 'ceo' },
-  { id: 'admin', name: 'Admin', password: 'Admin0306', role: 'admin' },
+  // The admin's login is not here: only the server knows its password (access.php)
 ];
 
 // Asked before every Excel/PDF export (withExportPassword in app.js), same for
@@ -126,8 +126,13 @@ function saveSession(emp){
   try { sessionStorage.setItem('empSession', JSON.stringify({ id: emp.id, name: emp.name || '', role: emp.role })); } catch(e){}
 }
 function clearSession(){
-  try { sessionStorage.removeItem('empSession'); } catch(e){}
+  try { sessionStorage.removeItem('empSession'); sessionStorage.removeItem('adminPass'); } catch(e){}
+  adminPass = '';
 }
+// The server's 12-hour pass from the admin's sign-in; admin changes send it, not a password
+let adminPass = '';
+function saveAdminPass(t){ adminPass = t; try { sessionStorage.setItem('adminPass', t); } catch(e){} }
+function getAdminPass(){ if(!adminPass){ try { adminPass = sessionStorage.getItem('adminPass') || ''; } catch(e){} } return adminPass; }
 // Trusts the session for the tab's lifetime rather than re-checking
 // EMPLOYEES on every load — simplest option for a gate that's explicitly
 // not meant to be bypass-proof. An edited/removed ID takes effect on that
@@ -262,7 +267,6 @@ const accessEsc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&
 function openAccessScreen(){
   const overlay = document.getElementById('accessOverlay'), list = document.getElementById('accessList');
   const err = document.getElementById('accessError');
-  const admin = findEmployee(CURRENT_EMPLOYEE_ID);
   const people = () => {
     const added = (state.users || []).map(u => Object.assign({ added: true }, u)), gone = (state.removed || []).concat(added.map(u => u.id.toUpperCase()));
     return EMPLOYEES.filter(e => e.role !== 'admin' && !gone.includes(e.id.toUpperCase())).concat(added);
@@ -291,7 +295,7 @@ function openAccessScreen(){
   };
   const fail = msg => { err.textContent = msg; err.classList.remove('ok'); };
   const save = (body, done) => fetch(ACCESS_URL, { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(Object.assign({ password: admin ? admin.password : '' }, body)) })
+      body: JSON.stringify(Object.assign({ token: getAdminPass() }, body)) })
     .then(r => r.json()).then(j => { if(j.error) throw new Error(j.error); state = j; if(done) done(); draw(); })
     .catch(x => { list.querySelectorAll('button').forEach(b => { b.disabled = false; }); fail('Not saved: ' + (x.message || 'server error')); });
   fail(''); list.innerHTML = '<p class="login-sub">Loading…</p>'; overlay.hidden = false;
@@ -328,6 +332,20 @@ function openAccessScreen(){
     if(people().some(p => p.id.toUpperCase() === id.toUpperCase()) || id.toUpperCase() === 'ADMIN') return fail('That ID is already in use.');
     const name = f.name.value.trim();
     save({ action: 'addUser', id, name, role: f.role.value, userPassword: f.userPassword.value }, () => { addForm.reset(); note = name + ' has been added and can sign in now.'; });
+  };
+  // Change the admin's own password: needs the current one, and signs the admin in again
+  const pwForm = document.getElementById('accessAdminForm');
+  document.getElementById('accessAdminBtn').onclick = () => { pwForm.hidden = !pwForm.hidden; addForm.hidden = true; fail(''); if(!pwForm.hidden) pwForm.elements.current.focus(); };
+  document.getElementById('accessAddBtn').addEventListener('click', () => { pwForm.hidden = true; });
+  pwForm.onreset = () => { pwForm.hidden = true; };
+  pwForm.onsubmit = e => {
+    e.preventDefault();
+    const f = pwForm.elements;
+    if(f.next.value !== f.again.value) return fail('The two new passwords don’t match.');
+    fail('');
+    fetch(ACCESS_URL, { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'adminPassword', password: f.current.value, newPassword: f.next.value }) })
+      .then(r => r.json()).then(j => { if(j.error) throw new Error(j.error); clearSession(); location.reload(); })
+      .catch(x => fail('Not changed: ' + (x.message || 'server error')));
   };
   document.getElementById('accessClose').onclick = () => { overlay.hidden = true; };
 }
@@ -426,6 +444,7 @@ function enterApp(emp){
         if(!(j.changed ? j.ok === true : emp.password === pwVal)) return wrong();
         if(j.allowed === false) return showLoginOverlay(ACCESS_OFF_MSG);
         saveSession(emp);
+        saveAdminPass(j.token || '');   // only the admin's sign-in gets a pass
         recordSignIn(emp.id);
         enterApp(emp);
         checkSignInAlerts();

@@ -6,7 +6,9 @@
 // last sign-in (time, country, emirate/state) and alerts for sign-ins from
 // outside the UAE, in a file outside the web folder, so a deploy never
 // overwrites it and it can't be downloaded. Anyone without a changed password
-// still signs in with the one in js/auth.js. Written for the server's PHP 5.6.
+// still signs in with the one in js/auth.js. The admin's password is only on the
+// server (hashed, /home/a2xlmec/2xlpurchase-data/admin-pw.hash): signing in gets a
+// 12-hour pass, and the changes below need that pass. Written for the server's PHP 5.6.
 //   GET ?id=X  -> {"allowed": true|false}
 //   GET        -> {"blocked": [ids], "changed": [ids with a changed password], "last": {id: sign-in},
 //                  "users": [added users], "removed": [removed IDs]}
@@ -14,27 +16,31 @@
 //   POST {"action": "login", "id", "password"} -> {"allowed", "changed", "ok", "removed", "user"}
 //        (ok: the password matches the changed one; null when not changed.
 //         user: an added user's details, only once the password matches)
-//   POST {"password", "action": "addUser", "id", "name", "role", "userPassword"} -> admin only
-//   POST {"password", "action": "removeUser", "id"} -> admin only
+//   POST {"token", "action": "addUser", "id", "name", "role", "userPassword"} -> admin only
+//   POST {"token", "action": "removeUser", "id"} -> admin only
+//   POST {"action": "adminPassword", "password", "newPassword"} -> changes the admin's
+//        password, needs the current one; every open admin pass stops working
 //   POST {"action": "signedin", "id"}      -> records where this sign-in came from
-//   POST {"password", "id", "allowed"}     -> switches one person, admin password only
-//   POST {"password", "id", "newPassword"} -> sets one person's password, admin only;
+//   POST {"token", "id", "allowed"}     -> switches one person, admin only
+//   POST {"token", "id", "newPassword"} -> sets one person's password, admin only;
 //        "" puts them back on the password in js/auth.js
 // Places come from DB-IP's free IP to City Lite (tools/geo_build.py), kept in
 // /home/a2xlmec/2xlpurchase-geo/. IPv4 only; anything else records as unknown.
 header('Content-Type: application/json');
 header('Cache-Control: no-store');
-$ADMIN_PASSWORD = 'Admin0306';   // same as the admin login in js/auth.js
+$ADMIN_HASH = dirname(dirname(__DIR__)) . '/2xlpurchase-data/admin-pw.hash';
+$ADMIN_PASS_HOURS = 12;
 $HOME = dirname(dirname(__DIR__));
 $file = $HOME . '/2xlpurchase-access.json';
 $data = is_file($file) ? json_decode(file_get_contents($file), true) : array();
 if (!is_array($data)) $data = array();
 if (!isset($data['blocked'])) $data = array('blocked' => array_values($data));   // the old file was just the blocked list
-foreach (array('passwords', 'last', 'alerts', 'users', 'removed') as $k) if (!isset($data[$k]) || !is_array($data[$k])) $data[$k] = array();
+foreach (array('passwords', 'last', 'alerts', 'users', 'removed', 'adminPasses') as $k) if (!isset($data[$k]) || !is_array($data[$k])) $data[$k] = array();
 
 function done($code, $body) { http_response_code($code); echo json_encode($body); exit; }
 function norm($v) { return strtoupper(trim((string)$v)); }
 function summary($data) { return array('blocked' => $data['blocked'], 'changed' => array_map('strval', array_keys($data['passwords'])), 'last' => (object)$data['last'], 'users' => array_values($data['users']), 'removed' => $data['removed']); }
+function admin_ok($file, $pw) { return is_file($file) && password_verify((string)$pw, trim(file_get_contents($file))); }
 function save($file, $data) { if (file_put_contents($file, json_encode($data), LOCK_EX) === false) done(500, array('error' => 'Could not save on the server')); }
 // [country code, emirate/state] for an IPv4 address: binary search over 6-byte
 // records (first address, place number), the last one starting at or below it
@@ -58,6 +64,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   if (!is_array($in)) done(400, array('error' => 'Bad request'));
   $id = norm(isset($in['id']) ? $in['id'] : '');
   $action = isset($in['action']) ? $in['action'] : '';
+  if ($action === 'login' && $id === 'ADMIN') {
+    if (!admin_ok($ADMIN_HASH, isset($in['password']) ? $in['password'] : '')) { sleep(1); done(200, array('allowed' => true, 'changed' => true, 'ok' => false, 'removed' => false)); }
+    $token = bin2hex(openssl_random_pseudo_bytes(32));
+    foreach ($data['adminPasses'] as $h => $until) if ($until < time()) unset($data['adminPasses'][$h]);
+    $data['adminPasses'][hash('sha256', $token)] = time() + $ADMIN_PASS_HOURS * 3600;
+    save($file, $data);
+    done(200, array('allowed' => true, 'changed' => true, 'ok' => true, 'removed' => false, 'token' => $token, 'user' => array('id' => 'admin', 'name' => 'Admin', 'role' => 'admin')));
+  }
+  if ($action === 'adminPassword') {
+    $new = isset($in['newPassword']) ? (string)$in['newPassword'] : '';
+    if (!admin_ok($ADMIN_HASH, isset($in['password']) ? $in['password'] : '')) { sleep(1); done(403, array('error' => 'The current admin password is wrong')); }
+    if (strlen($new) < 8) done(400, array('error' => 'Use at least 8 characters for the new password'));
+    if (file_put_contents($ADMIN_HASH, password_hash($new, PASSWORD_DEFAULT), LOCK_EX) === false) done(500, array('error' => 'Could not save on the server'));
+    $data['adminPasses'] = array();
+    save($file, $data);
+    done(200, array('ok' => true));
+  }
   if ($action === 'login') {
     $hash = isset($data['passwords'][$id]) ? $data['passwords'][$id] : null;
     $ok = $hash === null ? null : password_verify(isset($in['password']) ? (string)$in['password'] : '', $hash);
@@ -79,7 +102,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     save($file, $data);
     done(200, array('ok' => true));
   }
-  if (!isset($in['password']) || !hash_equals($ADMIN_PASSWORD, (string)$in['password'])) done(403, array('error' => 'Wrong admin password'));
+  $pass = isset($in['token']) ? hash('sha256', (string)$in['token']) : '';
+  if ($pass === '' || !isset($data['adminPasses'][$pass]) || $data['adminPasses'][$pass] < time()) done(401, array('error' => 'Your admin sign-in has expired. Log out and sign in again.'));
   if ($id === '' || $id === 'ADMIN') done(400, array('error' => 'The admin account cannot be changed here'));
   if ($action === 'addUser') {
     $rawId = trim((string)$in['id']);

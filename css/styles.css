@@ -812,6 +812,8 @@ body.view-dashboard .main{margin-left:0;padding-left:var(--sp-7);}
 .access-btns{display:flex;gap:6px;flex:none;}
 .login-card .access-remove{width:28px;padding:6px 0;background:var(--panel);color:var(--ink-faint);border-color:var(--line-strong);font-size:15px;line-height:1;}
 .login-card .access-remove:hover{background:var(--neg-bg);color:var(--neg);border-color:var(--neg);}
+.access-tools{display:flex;gap:6px;margin:0 0 var(--sp-3);}
+.login-card .access-tools .access-add-btn{margin:0;}
 .login-card .access-add-btn{width:auto;align-self:flex-start;margin:0 0 var(--sp-3);padding:6px 12px;background:var(--panel);color:var(--ink);border-color:var(--line-strong);font-weight:500;}
 .login-card .access-add-btn:hover{background:var(--s-100);box-shadow:none;}
 .access-add{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-2) var(--sp-3);margin:0 0 var(--sp-3);padding:var(--sp-3);background:var(--s-100);border-radius:var(--r-sm);}
