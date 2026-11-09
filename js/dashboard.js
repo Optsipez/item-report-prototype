@@ -1344,7 +1344,7 @@ function salesWideHead(was, now){
      Options = items above the workbook's cut: [any other category, Accessory] */
 const SALES_OPT_CUT = { soh: [5, 15], po: [4, 4], wh: [2, 5], sr: [0, 3] };
 const SALES_STOCK_FIELDS = ['avgQ', 'avgC', 'sC', 'pC', 'wC', 'rC', 'sQ', 'pQ', 'wQ', 'rQ', 'oS', 'oP', 'oW', 'oR'];
-let salesTab = 'summary', salesAvgMonths = 3, salesStoreShow = '';
+let salesTab = 'summary', salesAvgMonths = 3, salesStoreShow = '', salesSummaryView = 'margin';
 const SALES_STOCK_BLOCKS = [['SIM / PIM', 1, 7], ['Sales this year', 8, 7], ['Sales last year', 15, 6], ['YTD', 21, 7], ['Stock Cost', 28, 6], ['Stock Qty', 34, 4], ['Options', 38, 4]];
 const salesHiddenBlocks = new Set();
 function salesApplyBlocks(root){
@@ -1538,15 +1538,23 @@ function salesSummaryHtml(){
   const summaryTable = (first, body, hasCat) => '<div class="band-wrap"><table class="dash-table band-table sales-table' + (hasCat ? ' has-cat' : '') + '"><thead><tr class="band-grp">' + (hasCat ? '<th></th>' : '') + '<th></th><th></th><th colspan="6" class="band-split">Sales L-4-L · ' + dashEsc(per) + ' ' + C.cy + '</th><th colspan="6" class="band-split">Sales L-4-L · ' + dashEsc(per) + ' ' + (C.cy - 1) + '</th><th colspan="7" class="band-split">YTD Sales · Jan–Dec ' + (C.cy - 1) + '</th></tr>' +
       '<tr>' + (hasCat ? '<th class="sales-cat">Category</th>' : '') + '<th class="l">' + first + '</th><th>L4L Growth</th>' + blockHead + blockHead + blockHead + '<th>YTD Growth</th></tr></thead><tbody>' + body + '</tbody></table></div>';
   const T = C.T;
+  // After the charts, one table at a time, switched by boxes as on the Stock Dashboard
+  const thisYear = T.mCurN.reduce((a, v) => a + v, 0), deptCount = C.cats.reduce((a, c) => a + c.list.length, 0);
+  const views = [
+    { id: 'margin', title: 'Net Sales, COGS and margin by month', value: dashCompact(thisYear), note: 'Net Sales ' + C.cy + ' so far, month by month', html: () => salesMonthlyMarginHtml(C, partial) },
+    { id: 'dept', title: 'Sales by department', value: dashInt(deptCount), note: 'departments, ' + per + ' ' + C.cy + ' against ' + (C.cy - 1), html: () => '<section class="dash-card wide tone-pos dash-bands"><h3>Sales by department <span>' + dashEsc(per) + ' ' + C.cy + ' and ' + (C.cy - 1) + ', then full year ' + (C.cy - 1) + '</span></h3>' + summaryTable('Department', summary, true) + '</section>' },
+    { id: 'month', title: 'Sales by month', value: dashInt(C.cats.length), note: (C.cats.length === 1 ? 'category' : 'categories') + ' month by month, against ' + (C.cy - 1), html: () => '<section class="dash-card wide tone-pos dash-bands"><h3>Sales by month <span>' + dashEsc(per) + ' ' + C.cy + ' and ' + (C.cy - 1) + ', then full year ' + (C.cy - 1) + '</span></h3>' + summaryTable('Month', byMonth) + '</section>' },
+  ];
   return salesReportHead(SC.label + ' Sales Summary', SC.sub + ' · ' + salesPerLabel(C) + ' against last year') +
     '<div class="dash-kpis">' + salesKpi(SC.label + ' Net Sales', dashCompact(T.cur.net), salesPerLabel(C), '', 'AED ' + dashInt(T.cur.net)) + salesGrowthKpi('L-4-L Growth', T.cur.net, T.prev.net, 'on the same months last year') +
       salesKpi('Margin', pct(T.cur.net - T.cur.cost, T.cur.net, 1), 'was ' + pct(T.prev.net - T.prev.cost, T.prev.net, 1) + ' last year') + salesGrowthKpi('YTD Growth', T.cur.net, T.fy.net, 'against all of ' + (C.cy - 1) + ', ' + dashCompact(T.fy.net) + ' Net') + '</div>' +
     '<div class="dash-grid sales-charts">' +
       salesChartCard('Net Sales by month', SC.label + ', this year vs last', salesLineChart(MONTHS, [{ name: String(C.cy), color: '--chart-a', vals: MONTHS.map((_, m) => C.cats.reduce((a, c) => a + c.months[m].cur.net, 0)) }, { name: String(C.cy - 1), color: '--chart-b', vals: MONTHS.map((_, m) => C.cats.reduce((a, c) => a + c.months[m].fy.net, 0)) }])) +
       salesChartCard('L-4-L Growth by department', per + ' ' + C.cy + ' vs ' + (C.cy - 1) + ', best first', salesGrowthBars(salesGrowthRows(C.cats.flatMap(c => c.list)))) +
-    '</div>' + salesMonthlyMarginHtml(C, partial) +
-    '<section class="dash-card wide tone-pos dash-bands"><h3>Sales by department <span>' + dashEsc(per) + ' ' + C.cy + ' and ' + (C.cy - 1) + ', then full year ' + (C.cy - 1) + '</span></h3>' + summaryTable('Department', summary, true) + '</section>' +
-    '<section class="dash-card wide tone-pos dash-bands"><h3>Sales by month <span>' + dashEsc(per) + ' ' + C.cy + ' and ' + (C.cy - 1) + ', then full year ' + (C.cy - 1) + '</span></h3>' + summaryTable('Month', byMonth) + '</section>';
+    '</div>' +
+    '<h2 class="dash-h">Tables <span class="dash-note">Click the boxes below to switch between the 3 tables.</span></h2>' +
+    '<div class="dash-tiles sales-view-tiles">' + views.map(v => '<button type="button" class="dash-tile sales-view' + (v.id === salesSummaryView ? ' on' : '') + '" data-view="' + v.id + '"><span class="dash-tile-k">' + dashEsc(v.title) + '</span><span class="dash-tile-v">' + dashEsc(v.value) + '</span><span class="dash-tile-n">' + dashEsc(v.note) + '</span></button>').join('') + '</div>' +
+    views.find(v => v.id === salesSummaryView).html();
 }
 /* ---------- Compare: up to 6 of anything against each other, over any months ----------
    Compare PUDA v PUDA, vendor v vendor, store v store and so on, inside the Show
@@ -1959,10 +1967,10 @@ function renderCompare(){
 }
 // The one Clear: every filter and choice on every tab of the Sales Dashboard back to
 // its start, staying on the tab that's open.
-const salesIsClear = () => salesScope === 'KAF' && salesToMonth == null && salesAvgMonths === 3 && !salesStoreShow && !salesHiddenBlocks.size &&
+const salesIsClear = () => salesScope === 'KAF' && salesSummaryView === 'margin' && salesToMonth == null && salesAvgMonths === 3 && !salesStoreShow && !salesHiddenBlocks.size &&
   !Object.values(salesStockScope).some(Boolean) && Object.keys(SALES_MG_DEFAULTS).every(k => salesMg[k] === SALES_MG_DEFAULTS[k]);
 function salesClearAll(){
-  salesScope = 'KAF'; salesToMonth = null; salesAvgMonths = 3; salesStoreShow = '';
+  salesScope = 'KAF'; salesSummaryView = 'margin'; salesToMonth = null; salesAvgMonths = 3; salesStoreShow = '';
   salesHiddenBlocks.clear();
   Object.keys(salesStockScope).forEach(k => { salesStockScope[k] = ''; });
   salesMg = { ...SALES_MG_DEFAULTS };
@@ -2009,6 +2017,7 @@ function renderSales(){
   root.querySelectorAll('#salesMgYear button').forEach(b => b.addEventListener('click', () => { salesMg.last = b.dataset.v === '1'; renderSales(); }));
   root.querySelectorAll('#salesMgCons button').forEach(b => b.addEventListener('click', () => { salesMg.cons = b.dataset.v === '1'; renderSales(); }));
   root.querySelector('#salesClearAll').addEventListener('click', salesClearAll);
+  root.querySelectorAll('.sales-view').forEach(b => b.addEventListener('click', () => { salesSummaryView = b.dataset.view; renderSales(); }));
   const store = root.querySelector('#salesStore');
   if(store) store.addEventListener('change', () => { salesStoreShow = store.value; renderSales(); });
   root.querySelectorAll('.sales-filters [data-k]').forEach(el => el.addEventListener('change', () => { salesStockScope[el.dataset.k] = el.value.trim(); renderSales(); }));
