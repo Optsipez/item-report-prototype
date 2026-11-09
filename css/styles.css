@@ -2380,6 +2380,14 @@ table.year-matrix tr.year-row td{animation:popIn .22s cubic-bezier(.16,1,.3,1) b
 :is(#salesRoot,#compareRoot) .sales-table th:first-child,:is(#salesRoot,#compareRoot) .sales-table td:first-child{position:sticky;left:0;z-index:1;background:var(--panel);border-right:2px solid var(--s-400);min-width:150px;}
 :is(#salesRoot,#compareRoot) .sales-table thead th:first-child{z-index:3;background:linear-gradient(180deg,var(--subhead-top),var(--subhead));}
 :is(#salesRoot,#compareRoot) .sales-table thead tr.band-grp th:first-child{background:var(--s-200);}
+/* Category then Department, both held in place when the table scrolls sideways; the Category column is light yellow */
+#salesRoot .sales-table.has-cat th:first-child,#salesRoot .sales-table.has-cat td:first-child{box-sizing:border-box;width:74px;min-width:74px;max-width:74px;white-space:normal;text-align:left;border-right:1px solid var(--s-300);padding-left:8px;padding-right:6px;}
+#salesRoot .sales-table.has-cat th:nth-child(2),#salesRoot .sales-table.has-cat td:nth-child(2){position:sticky;left:74px;z-index:1;min-width:128px;border-right:2px solid var(--s-400);}
+#salesRoot .sales-table.has-cat thead th:nth-child(2){z-index:3;background:linear-gradient(180deg,var(--subhead-top),var(--subhead));}
+#salesRoot .sales-table.has-cat thead tr.band-grp th:nth-child(2){background:var(--s-200);}
+#salesRoot .sales-table.has-cat tbody tr:not(.band-total) td:nth-child(2){background:var(--panel);}
+#salesRoot .sales-table.has-cat tbody tr:not(.band-total) td.sales-cat:first-child{background:var(--primary-weak);font-weight:600;color:var(--ink);}
+#salesRoot .sales-table.has-cat tbody tr:not([class]):hover > td:nth-child(2){background:var(--row-hover);}
 :is(#salesRoot,#compareRoot) .sales-table tbody tr:not([class]):hover > td{background:var(--row-hover);}
 :is(#salesRoot,#compareRoot) .sales-table tr.sales-section td{background:var(--s-100);font-weight:700;color:var(--ink);padding-top:8px;padding-bottom:8px;border-right:0;}
 :is(#salesRoot,#compareRoot) .sales-table tr.sales-section td:first-child{box-shadow:inset 3px 0 0 var(--primary);}
@@ -2388,9 +2396,8 @@ table.year-matrix tr.year-row td{animation:popIn .22s cubic-bezier(.16,1,.3,1) b
 :is(#salesRoot,#compareRoot) .mg-controls{margin:0 0 var(--sp-4);}
 #salesClearAll:disabled{opacity:.45;cursor:default;}
 #salesRoot .sales-table.mg-table td,#salesRoot .sales-table.mg-table th{padding-left:5px;padding-right:5px;}
-/* category heading rows light yellow, each department's Net Sales line light green; Total blocks stay as they are */
-#salesRoot .sales-table.mg-table tr.sales-section td,#salesRoot .sales-table.mg-table tr.sales-section td:first-child{background:var(--primary-weak);}
-#salesRoot .sales-table.mg-table tr.mg-line:not(.mg-sub):not(.band-total) td,#salesRoot .sales-table.mg-table tr.mg-line:not(.mg-sub):not(.band-total) td:first-child{background:var(--soldby-2026);}
+/* each department's Net Sales line light green; Total blocks stay as they are */
+#salesRoot .sales-table.mg-table tbody tr.mg-line:not(.mg-sub):not(.band-total) td:not(.sales-cat){background:var(--soldby-2026);}
 #salesRoot .sales-table.mg-table td.l,#salesRoot .sales-table.mg-table th.l{padding-left:10px;}
 :is(#salesRoot,#compareRoot) .mg-table td.l small{display:block;font-size:var(--fs-2xs);font-weight:500;color:var(--ink-faint);}
 :is(#salesRoot,#compareRoot) .mg-table tr.mg-sub td.l{padding-left:22px;font-size:var(--fs-xs);color:var(--ink-soft);}

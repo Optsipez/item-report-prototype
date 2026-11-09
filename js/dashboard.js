@@ -1486,19 +1486,20 @@ function salesMonthlyMarginHtml(C, partial){
   const cat = C.cats.find(c => c.code === salesMg.cat), cats = cat ? [cat] : C.cats;
   const dept = cats.flatMap(c => c.list).find(R => R.name === salesMg.dept);
   const onLabel = salesMg.on === 'net' ? 'Net Sales' : 'COGS';
-  const lines = (name, o, base, cls) => {
+  const lines = (catName, name, o, base, cls) => {
     const n = o[kN], g = o[kG], on = salesMg.on === 'net' ? n : g, onYear = sum(on);
     const mN = salesMg.cons ? n : n.map((v, m) => v - o[kCN][m]), mG = salesMg.cons ? g : g.map((v, m) => v - o[kCG][m]);
     const td = v => '<td>' + v + '</td>';
-    const tr = (sub, label, yr, cells, end) => '<tr class="mg-line' + (sub ? ' mg-sub' : '') + (end ? ' mg-end' : '') + (cls ? ' ' + cls : '') + '"><td class="l">' + (sub ? dashEsc(label) : '<b>' + dashEsc(name) + '</b><small>' + dashEsc(label) + '</small>') + '</td>' + td(yr) + cells + '</tr>';
+    const tr = (sub, label, yr, cells, end) => '<tr class="mg-line' + (sub ? ' mg-sub' : '') + (end ? ' mg-end' : '') + (cls ? ' ' + cls : '') + '"><td class="sales-cat">' + (sub ? '' : dashEsc(catName)) + '</td><td class="l">' + (sub ? dashEsc(label) : '<b>' + dashEsc(name) + '</b><small>' + dashEsc(label) + '</small>') + '</td>' + td(yr) + cells + '</tr>';
     return tr(false, 'Net Sales', salesPct(sum(n), sum(base[kN]), 0), n.map(v => td(salesMoney(v))).join('') + td('<b>' + salesMoney(sum(n)) + '</b>')) +
       tr(true, 'COGS', salesPct(sum(g), sum(base[kG]), 0), g.map(v => td(salesMoney(v))).join('') + td('<b>' + salesMoney(sum(g)) + '</b>')) +
       tr(true, 'Cont % on ' + onLabel, '', on.map(v => td(v ? salesPct(v, onYear, 1) : '–')).join('') + td(salesPct(onYear, onYear, 0))) +
       tr(true, 'Margin %', '', mN.map((v, m) => v ? salesMarginCell(v - mG[m], v) : td('–')).join('') + salesMarginCell(sum(mN) - sum(mG), sum(mN)), true);
   };
-  const body = dept ? lines(dept.name, dept, (cats.find(c => c.list.includes(dept)) || {}).T)
-    : cats.map(c => salesSection(c.name, 16) + c.list.map(R => lines(R.name, R, c.T)).join('') + lines(c.name + ' Total', c.T, c.T, 'band-total')).join('') +
-      (cat ? '' : lines(SALES_SCOPES[salesScope].label + ' Total', C.T, C.T, 'band-total sales-grand'));
+  const catOf = cats.find(c => c.list.includes(dept)) || {};
+  const body = dept ? lines(catOf.name, dept.name, dept, catOf.T)
+    : cats.map(c => c.list.map(R => lines(c.name, R.name, R, c.T)).join('') + lines(c.name, 'Total', c.T, c.T, 'band-total')).join('') +
+      (cat ? '' : lines(SALES_SCOPES[salesScope].label, 'Total', C.T, C.T, 'band-total sales-grand'));
   const pick = (id, cur, opts, all) => '<select id="' + id + '"><option value="">' + all + '</option>' + opts.map(([v, l]) => '<option value="' + dashEsc(v) + '"' + (v === cur ? ' selected' : '') + '>' + dashEsc(l) + '</option>').join('') + '</select>';
   const seg = (id, opts, cur) => '<div class="dash-seg" id="' + id + '">' + opts.map(([v, l]) => '<button type="button" data-v="' + v + '" class="' + (v === cur ? 'on' : '') + '">' + dashEsc(l) + '</button>').join('') + '</div>';
   return '<section class="dash-card wide tone-pos dash-bands"><h3>Net Sales, COGS and margin by month, ' + year + ' <span>all stores' + dashEsc(SALES_SCOPES[salesScope].note) + '</span></h3>' +
@@ -1507,7 +1508,7 @@ function salesMonthlyMarginHtml(C, partial){
       '<div class="sales-ctl"><span>Cont % on</span>' + seg('salesMgOn', [['net', 'Net Sales'], ['cogs', 'COGS']], salesMg.on) + '</div>' +
       '<div class="sales-ctl"><span>Margin %</span>' + seg('salesMgCons', [['0', 'Without consignment'], ['1', 'With consignment']], salesMg.cons ? '1' : '0') + '</div>' +
       '<div class="sales-ctl"><span>Year</span>' + seg('salesMgYear', [['0', String(C.cy)], ['1', String(C.cy - 1)]], salesMg.last ? '1' : '0') + '</div></div>' +
-    '<div class="band-wrap"><table class="dash-table band-table sales-table mg-table"><thead><tr><th class="l">Department</th><th>Cont Yr</th>' +
+    '<div class="band-wrap"><table class="dash-table band-table sales-table has-cat mg-table"><thead><tr><th class="sales-cat">Category</th><th class="l">Department</th><th>Cont Yr</th>' +
       MONTHS.map((m, i) => '<th>' + m + (i === mark ? '*' : '') + '</th>').join('') + '<th>Year</th></tr></thead><tbody>' + body + '</tbody></table></div>' +
     '<p class="band-period-note sales-foot">Cont Yr: the line’s year against its category · Cont %: each month’s share of the year, on ' + onLabel + ' · Margin %: (Net Sales − COGS) ÷ Net Sales, ' + (salesMg.cons ? 'with consignment sales' : 'without consignment sales') + ' · Net Sales and COGS lines always include them' +
       (mark >= 0 ? ' · * ' + MONTHS[mark] + ' runs to ' + dashEsc(dashDate(SALES_AS_OF)) : '') + '.</p></section>';
@@ -1519,9 +1520,10 @@ function salesSummaryHtml(){
   const rowCells = (R, base, rk) => growth(R.cur.net, R.prev.net) + block(R.cur, base.cur.net, rk && rk.cur(R)) + block(R.prev, base.prev.net, rk && rk.prev(R)) + block(R.fy, base.fy.net, rk && rk.fy(R)) + growth(R.cur.net, R.fy.net);
   const summary = C.cats.map(c => {
     const rk = { cur: ranks(c.list, 'cur'), prev: ranks(c.list, 'prev'), fy: ranks(c.list, 'fy') };
-    return salesSection(c.name, 21) + c.list.map(R => '<tr><td class="l">' + dashEsc(R.name) + '</td>' + rowCells(R, c.T, rk) + '</tr>').join('') +
-      '<tr class="band-total"><td class="l"><b>' + dashEsc(c.name) + ' Total</b></td>' + rowCells(c.T, c.T) + '</tr>';
-  }).join('') + '<tr class="band-total sales-grand"><td class="l"><b>' + scopeEsc + ' Total</b></td>' + rowCells(C.T, C.T) + '</tr>';
+    const catTd = '<td class="sales-cat">' + dashEsc(c.name) + '</td>';
+    return c.list.map(R => '<tr>' + catTd + '<td class="l">' + dashEsc(R.name) + '</td>' + rowCells(R, c.T, rk) + '</tr>').join('') +
+      '<tr class="band-total">' + catTd + '<td class="l"><b>Total</b></td>' + rowCells(c.T, c.T) + '</tr>';
+  }).join('') + '<tr class="band-total sales-grand"><td class="sales-cat">' + scopeEsc + '</td><td class="l"><b>Total</b></td>' + rowCells(C.T, C.T) + '</tr>';
   const rankBy = salesRankBy;
   const catRank = rankBy(C.cats.map(c => c.T));
   const byMonth = salesSection('Categories', 21) + C.cats.map(c => '<tr><td class="l">' + dashEsc(c.name) + '</td>' + rowCells(c.T, C.T, catRank) + '</tr>').join('') +
@@ -1533,8 +1535,8 @@ function salesSummaryHtml(){
     }).join('');
   const blockHead = '<th class="band-split">Sales Cost</th><th>RSP Sales</th><th>Net Sales</th><th>Margin %</th><th>Cont %</th><th>Rank</th>';
   const partial = C.cy === 2024 + Math.floor(SALES_LAST_MONTH / 12) && SALES_LAST_MONTH % 12 > C.lastTo ? SALES_LAST_MONTH % 12 : -1;
-  const summaryTable = (first, body) => '<div class="band-wrap"><table class="dash-table band-table sales-table"><thead><tr class="band-grp"><th></th><th></th><th colspan="6" class="band-split">Sales L-4-L · ' + dashEsc(per) + ' ' + C.cy + '</th><th colspan="6" class="band-split">Sales L-4-L · ' + dashEsc(per) + ' ' + (C.cy - 1) + '</th><th colspan="7" class="band-split">YTD Sales · Jan–Dec ' + (C.cy - 1) + '</th></tr>' +
-      '<tr><th class="l">' + first + '</th><th>L4L Growth</th>' + blockHead + blockHead + blockHead + '<th>YTD Growth</th></tr></thead><tbody>' + body + '</tbody></table></div>';
+  const summaryTable = (first, body, hasCat) => '<div class="band-wrap"><table class="dash-table band-table sales-table' + (hasCat ? ' has-cat' : '') + '"><thead><tr class="band-grp">' + (hasCat ? '<th></th>' : '') + '<th></th><th></th><th colspan="6" class="band-split">Sales L-4-L · ' + dashEsc(per) + ' ' + C.cy + '</th><th colspan="6" class="band-split">Sales L-4-L · ' + dashEsc(per) + ' ' + (C.cy - 1) + '</th><th colspan="7" class="band-split">YTD Sales · Jan–Dec ' + (C.cy - 1) + '</th></tr>' +
+      '<tr>' + (hasCat ? '<th class="sales-cat">Category</th>' : '') + '<th class="l">' + first + '</th><th>L4L Growth</th>' + blockHead + blockHead + blockHead + '<th>YTD Growth</th></tr></thead><tbody>' + body + '</tbody></table></div>';
   const T = C.T;
   return salesReportHead(SC.label + ' Sales Summary', SC.sub + ' · ' + salesPerLabel(C) + ' against last year') +
     '<div class="dash-kpis">' + salesKpi(SC.label + ' Net Sales', dashCompact(T.cur.net), salesPerLabel(C), '', 'AED ' + dashInt(T.cur.net)) + salesGrowthKpi('L-4-L Growth', T.cur.net, T.prev.net, 'on the same months last year') +
@@ -1543,7 +1545,7 @@ function salesSummaryHtml(){
       salesChartCard('Net Sales by month', SC.label + ', this year vs last', salesLineChart(MONTHS, [{ name: String(C.cy), color: '--chart-a', vals: MONTHS.map((_, m) => C.cats.reduce((a, c) => a + c.months[m].cur.net, 0)) }, { name: String(C.cy - 1), color: '--chart-b', vals: MONTHS.map((_, m) => C.cats.reduce((a, c) => a + c.months[m].fy.net, 0)) }])) +
       salesChartCard('L-4-L Growth by department', per + ' ' + C.cy + ' vs ' + (C.cy - 1) + ', best first', salesGrowthBars(salesGrowthRows(C.cats.flatMap(c => c.list)))) +
     '</div>' + salesMonthlyMarginHtml(C, partial) +
-    '<section class="dash-card wide tone-pos dash-bands"><h3>Sales by department <span>' + dashEsc(per) + ' ' + C.cy + ' and ' + (C.cy - 1) + ', then full year ' + (C.cy - 1) + '</span></h3>' + summaryTable('Department', summary) + '</section>' +
+    '<section class="dash-card wide tone-pos dash-bands"><h3>Sales by department <span>' + dashEsc(per) + ' ' + C.cy + ' and ' + (C.cy - 1) + ', then full year ' + (C.cy - 1) + '</span></h3>' + summaryTable('Department', summary, true) + '</section>' +
     '<section class="dash-card wide tone-pos dash-bands"><h3>Sales by month <span>' + dashEsc(per) + ' ' + C.cy + ' and ' + (C.cy - 1) + ', then full year ' + (C.cy - 1) + '</span></h3>' + summaryTable('Month', byMonth) + '</section>';
 }
 /* ---------- Compare: up to 6 of anything against each other, over any months ----------
