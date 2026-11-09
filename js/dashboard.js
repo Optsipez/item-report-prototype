@@ -39,6 +39,12 @@ let dashCurrentTab = null;
 // and collapse are two different axes (pinned-or-not, shown-or-not), not
 // a single either/or toggle.
 let dashHeaderCollapsed = false;
+// Landing soon: by logistics status, whatever the ETA. Goods at port or awaiting
+// GRN have ETAs already past, so a date window would hide them. Closest to the
+// warehouse first, then soonest ETA.
+const DASH_LANDING_ORDER = ['GRN Pending', 'At Port', 'In Transit', 'Released'];
+const DASH_LANDING_VIEWS = [['', 'All', DASH_LANDING_ORDER], ['port', 'GRN Pending + At Port', ['GRN Pending', 'At Port']], ['transit', 'In Transit', ['In Transit']], ['released', 'Released', ['Released']]];
+let dashLandingView = '';
 let dashReorderMode = 'cover';     // 'cover' (SM+PM) | 'recovery' (Recovery%) -- buyer's choice of lens
 let dashReorderMonths = 5;         // Cover mode's cutoff (SM+PM < this), editable in the UI
 let dashReorderRecoveryPct = 30;   // Recovery mode's cutoff (Recovery% > this), editable in the UI
@@ -391,6 +397,8 @@ function dashCompute(){
   const daysFrom = eta => Math.round((new Date(eta + 'T00:00:00') - dashAsOf()) / DAY);
   R.latePOs = pos.filter(p => p.eta < asOf).map(p => ({ ...p, late: -daysFrom(p.eta) })).sort((a, b) => b.late - a.late);
   R.soonPOs = pos.filter(p => p.eta >= asOf && daysFrom(p.eta) <= 30).map(p => ({ ...p, in: daysFrom(p.eta) })).sort((a, b) => a.in - b.in);
+  R.landingPOs = pos.map(p => ({ ...p, status: (PO_SHIP[p.po] || [])[2], in: daysFrom(p.eta) })).filter(p => DASH_LANDING_ORDER.includes(p.status))
+    .sort((a, b) => DASH_LANDING_ORDER.indexOf(a.status) - DASH_LANDING_ORDER.indexOf(b.status) || a.in - b.in);
   R.onOrderUnits = pos.reduce((a, p) => a + p.units, 0);
   R.lateUnits = R.latePOs.reduce((a, p) => a + p.units, 0);
   R.soonUnits = R.soonPOs.reduce((a, p) => a + p.units, 0);
@@ -2020,6 +2028,7 @@ function renderDashboard(){
   if(!root) return;
   if(!dashScope) dashLoadScope();
   const R = dashCompute(), W = R.W;
+  const landingStatuses = DASH_LANDING_VIEWS.find(v => v[0] === dashLandingView)[2], landing = R.landingPOs.filter(p => landingStatuses.includes(p.status));
   const showVendor = canSeeVendorName();
   const vname = c => showVendor ? (R.vendorName[c] || c) : c;
   const vcodeName = c => c + (showVendor && R.vendorName[c] ? ' — ' + R.vendorName[c] : '');
@@ -2064,11 +2073,12 @@ function renderDashboard(){
     '<div class="dash-grid">' +
       '<section class="dash-card tone-pos"><h3>Rising <span>units vs the 3 months before</span></h3>' + dashMoverTable(R.risers, true, R.risersAll.length) + '</section>' +
       '<section class="dash-card tone-neg"><h3>Falling <span>units vs the 3 months before</span></h3>' + dashMoverTable(R.fallers, false, R.fallersAll.length) + '</section>' +
-      '<section class="dash-card tone-stock"><h3>Landing soon <span>next 30 days, ' + dashInt(R.soonUnits) + ' units</span></h3>' +
-        (R.soonPOs.length ? '<div class="dash-table-scroll"><table class="dash-table"><thead><tr><th class="l po">PO</th><th class="l vend">Vendor</th><th>Units</th><th>ETA</th></tr></thead><tbody>' +
-          R.soonPOs.map(p => '<tr class="dash-pick dash-po" data-po="' + dashEsc(p.po) + '" title="Show the items on this PO"><td class="l po"><b class="mono">' + dashEsc(p.po) + '</b></td><td class="l muted">' + dashEsc(vname(p.vendor)) + '</td><td>' + dashInt(p.units) + '</td><td>' + dashEsc(dashDate(p.eta)) + ' <small>(' + p.in + ' d)</small></td></tr>').join('') + '</tbody></table></div>' +
-            '<button type="button" class="dash-btn ghost dash-more" data-list="soon">See all ' + dashInt(R.soonPOs.length) + ' POs (' + dashInt(dashPOCodes(R.soonPOs).size) + ' items) &rarr;</button>'
-          : '<p class="dash-empty">No POs due in the next 30 days.</p>') + '</section>' +
+      '<section class="dash-card tone-stock"><h3>Landing soon <span>' + dashInt(landing.reduce((a, p) => a + p.units, 0)) + ' units on ' + dashInt(landing.length) + (landing.length === 1 ? ' PO' : ' POs') + '</span></h3>' +
+        '<label class="dash-landing-pick">Status<select id="dashLandingView">' + DASH_LANDING_VIEWS.map(([k, l, st]) => '<option value="' + k + '"' + (k === dashLandingView ? ' selected' : '') + '>' + dashEsc(l) + ' (' + dashInt(R.landingPOs.filter(p => st.includes(p.status)).length) + ')</option>').join('') + '</select></label>' +
+        (landing.length ? '<div class="dash-table-scroll"><table class="dash-table"><thead><tr><th class="l po">PO</th><th class="l vend">Vendor</th><th>Units</th><th class="l dash-landing-st">Status</th><th>ETA</th></tr></thead><tbody>' +
+          landing.map(p => '<tr class="dash-pick dash-po" data-po="' + dashEsc(p.po) + '" title="Show the items on this PO"><td class="l po"><b class="mono">' + dashEsc(p.po) + '</b></td><td class="l muted">' + dashEsc(vname(p.vendor)) + '</td><td>' + dashInt(p.units) + '</td><td class="l dash-landing-st">' + dashEsc(p.status) + '</td><td>' + dashEsc(dashDate(p.eta)) + ' <small>(' + (p.in < 0 ? -p.in + ' d ago' : p.in + ' d') + ')</small></td></tr>').join('') + '</tbody></table></div>' +
+            '<button type="button" class="dash-btn ghost dash-more" data-list="soon">See all ' + dashInt(landing.length) + ' POs (' + dashInt(dashPOCodes(landing).size) + ' items) &rarr;</button>'
+          : '<p class="dash-empty">No POs with this status.</p>') + '</section>' +
       '<section class="dash-card tone-warn"><h3>POs Expired <span>status Pending, created under 15 days ago</span></h3>' +
         (R.expired.length ? '<div class="dash-table-scroll"><table class="dash-table"><thead><tr><th class="l po">PO</th><th class="l vend">Vendor</th><th>Created</th><th>Days</th><th>Units</th></tr></thead><tbody>' +
           R.expired.map(p => '<tr class="dash-pick dash-po" data-po="' + dashEsc(p.po) + '" title="Show the items on this PO"><td class="l po"><b class="mono">' + dashEsc(p.po) + '</b></td><td class="l">' + dashEsc(vcodeName(p.vendor)) + '</td><td>' + dashEsc(dashDate(p.created)) + '</td><td class="bad">' + p.age + ' d</td><td>' + dashInt(p.units) + '</td></tr>').join('') + '</tbody></table></div>' +
@@ -2080,8 +2090,9 @@ function renderDashboard(){
   // wiring
   const $ = id => document.getElementById(id);
   root.querySelectorAll('.dash-tile').forEach(b => b.addEventListener('click', () => { dashTab = b.dataset.tab; renderDashboard(); }));
+  $('dashLandingView').addEventListener('change', e => { dashLandingView = e.target.value; renderDashboard(); });
   root.querySelectorAll('.dash-po').forEach(tr => tr.addEventListener('click', () => {
-    const p = R.soonPOs.concat(R.expired).find(x => x.po === tr.dataset.po);
+    const p = R.landingPOs.concat(R.expired).find(x => x.po === tr.dataset.po);
     if(p) openGridFocus(p.po, p.codes, null);
   }));
   root.querySelectorAll('.dash-pick:not(.dash-po)').forEach(tr => tr.addEventListener('click', () => {
@@ -2094,7 +2105,7 @@ function renderDashboard(){
     const suffix = scopeParts.length ? ' – ' + scopeParts.join(' · ') : '';
     if(b.dataset.list){
       const soon = b.dataset.list === 'soon';
-      openGridFocus((soon ? 'Landing soon' : 'POs Expired') + suffix, dashPOCodes(soon ? R.soonPOs : R.expired), null);
+      openGridFocus((soon ? 'Landing soon' : 'POs Expired') + suffix, dashPOCodes(soon ? landing : R.expired), null);
       return;
     }
     const up = b.dataset.movers === 'up', list = up ? R.risersAll : R.fallersAll;

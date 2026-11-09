@@ -357,6 +357,9 @@ body.view-dashboard .main{margin-left:0;padding-left:var(--sp-7);}
    box instead of stretching the whole dashboard page. Header stays pinned
    while that happens. */
 .dash-table-scroll{max-height:460px;overflow-y:auto;}
+.dash-table td.l.dash-landing-st,.dash-table th.l.dash-landing-st{white-space:nowrap;overflow:visible;max-width:none;width:1%;}
+.dash-landing-pick{display:inline-flex;align-items:center;gap:8px;margin:0 0 var(--sp-3);font-size:var(--fs-2xs);text-transform:uppercase;letter-spacing:.05em;font-weight:600;color:var(--ink-faint);}
+.dash-landing-pick select{padding:5px 8px;font:inherit;font-size:var(--fs-sm);text-transform:none;letter-spacing:0;font-weight:500;color:var(--ink);background:var(--panel);border:1px solid var(--line-strong);border-radius:var(--r-sm);}
 .dash-table{width:100%;border-collapse:collapse;font-size:var(--fs-sm);font-variant-numeric:tabular-nums;}
 .dash-table-scroll thead th{position:sticky;top:0;background:var(--panel);z-index:1;}
 .dash-table th{font-size:var(--fs-2xs);text-transform:uppercase;letter-spacing:.05em;color:var(--ink-faint);font-weight:600;text-align:right;padding:0 6px 8px;border-bottom:1px solid var(--line-strong);}
