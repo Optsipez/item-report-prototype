@@ -1194,9 +1194,9 @@ function renderSimPim(){
    From sales-dept.js. Summary: Jan to the chosen complete month, this year vs
    last, like for like (the same months, every store), then last full year. The
    same again by month per
-   category. Below that, monthly COGS for both years on all stores.
+   category.
      Margin %  = (Net - Cost) / Net
-     Cont %    = share of the category (Net in the summaries, COGS in the monthly tables);
+     Cont %    = share of the category, on Net;
                  category total rows: share of K+A+F
      Rank      = by Net, within the category (months: within the category's months)
      L4L Growth = this year's Net / last year's Net - 1, same months and stores
@@ -1469,7 +1469,7 @@ function salesStoresHtml(){
     '<p class="band-period-note sales-foot">Margin leaves consignment sales out, all values keep them in · Months: Cont % and Rank within the store · Store totals: Cont % of all stores · YTD Growth: this year so far against all of last year, so months not reached show -100%.</p></section>';
 }
 /* Net Sales, COGS, Cont % and Margin % by month, four lines per department.
-     Cont Yr   the line's year against its category, as in Sales COGS by month
+     Cont Yr   the line's year against its category
      Cont %    each month's share of the line's year, on Net Sales or COGS (the toggle)
      Margin %  (Net Sales - COGS) / Net Sales, month by month
    Category / Department narrow it, as the full list runs long. */
@@ -1527,16 +1527,6 @@ function salesSummaryHtml(){
   const partial = C.cy === 2024 + Math.floor(SALES_LAST_MONTH / 12) && SALES_LAST_MONTH % 12 > C.lastTo ? SALES_LAST_MONTH % 12 : -1;
   const summaryTable = (first, body) => '<div class="band-wrap"><table class="dash-table band-table sales-table"><thead><tr class="band-grp"><th></th><th></th><th colspan="6" class="band-split">Sales L-4-L · ' + dashEsc(per) + ' ' + C.cy + '</th><th colspan="6" class="band-split">Sales L-4-L · ' + dashEsc(per) + ' ' + (C.cy - 1) + '</th><th colspan="7" class="band-split">YTD Sales · Jan–Dec ' + (C.cy - 1) + '</th></tr>' +
       '<tr><th class="l">' + first + '</th><th>L4L Growth</th>' + blockHead + blockHead + blockHead + '<th>YTD Growth</th></tr></thead><tbody>' + body + '</tbody></table></div>';
-  const monthly = (year, key, mark) => {
-    const yearSum = o => o[key].reduce((a, v) => a + v, 0);
-    const cells = (o, base) => '<td>' + pct(yearSum(o), base, 0) + '</td>' + o[key].map(v => '<td>' + money(v) + '</td>').join('');
-    return '<section class="dash-card wide tone-pos dash-bands"><h3>Sales COGS by month, ' + year + ' <span>all stores' + dashEsc(SC.note) + '</span></h3><div class="band-wrap"><table class="dash-table band-table sales-table"><thead><tr><th class="l">Department</th><th>Cont Yr</th>' +
-      MONTHS.map((m, i) => '<th>' + m + (i === mark ? '*' : '') + '</th>').join('') + '</tr></thead><tbody>' +
-      C.cats.map(c => salesSection(c.name, 14) + c.list.map(R => '<tr><td class="l">' + dashEsc(R.name) + '</td>' + cells(R, yearSum(c.T)) + '</tr>').join('') +
-        '<tr class="band-total"><td class="l"><b>' + dashEsc(c.name) + ' Total</b></td>' + cells(c.T, yearSum(c.T)) + '</tr>').join('') +
-      '<tr class="band-total sales-grand"><td class="l"><b>' + scopeEsc + ' Total</b></td>' + cells(C.T, yearSum(C.T)) + '</tr></tbody></table></div>' +
-      (mark >= 0 ? '<p class="band-period-note sales-foot">* ' + MONTHS[mark] + ' runs to ' + dashEsc(dashDate(SALES_AS_OF)) + '.</p>' : '') + '</section>';
-  };
   const T = C.T;
   return salesReportHead(SC.label + ' Sales Summary', SC.sub + ' · ' + salesPerLabel(C) + ' against last year') +
     '<div class="dash-kpis">' + salesKpi(SC.label + ' Net Sales', dashCompact(T.cur.net), salesPerLabel(C), '', 'AED ' + dashInt(T.cur.net)) + salesGrowthKpi('L-4-L Growth', T.cur.net, T.prev.net, 'on the same months last year') +
@@ -1546,8 +1536,7 @@ function salesSummaryHtml(){
       salesChartCard('L-4-L Growth by department', per + ' ' + C.cy + ' vs ' + (C.cy - 1) + ', best first', salesGrowthBars(salesGrowthRows(C.cats.flatMap(c => c.list)))) +
     '</div>' + salesMonthlyMarginHtml(C, partial) +
     '<section class="dash-card wide tone-pos dash-bands"><h3>Sales by department <span>' + dashEsc(per) + ' ' + C.cy + ' and ' + (C.cy - 1) + ', then full year ' + (C.cy - 1) + '</span></h3>' + summaryTable('Department', summary) + '</section>' +
-    '<section class="dash-card wide tone-pos dash-bands"><h3>Sales by month <span>' + dashEsc(per) + ' ' + C.cy + ' and ' + (C.cy - 1) + ', then full year ' + (C.cy - 1) + '</span></h3>' + summaryTable('Month', byMonth) + '</section>' +
-    monthly(C.cy, 'mCur', partial) + monthly(C.cy - 1, 'mPrev', -1);
+    '<section class="dash-card wide tone-pos dash-bands"><h3>Sales by month <span>' + dashEsc(per) + ' ' + C.cy + ' and ' + (C.cy - 1) + ', then full year ' + (C.cy - 1) + '</span></h3>' + summaryTable('Month', byMonth) + '</section>';
 }
 /* ---------- Compare: up to 6 of anything against each other, over any months ----------
    Compare PUDA v PUDA, vendor v vendor, store v store and so on, inside the Show
