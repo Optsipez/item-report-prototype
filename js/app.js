@@ -601,7 +601,12 @@ function poUnitCost(it){
   const rate = FX_TO_AED[it['Currency Code'] || it['Vendor Currency']];
   return rate ? round2(fob * rate * FOB_LANDED_FACTOR) : null;
 }
+// PO Qty from the PO lines (open POs only), so an uploaded PO file reaches All
+// Products without a new data.js
+const poQtyByItem = {};
+PO_LINES.forEach(l => { if((PO_SHIP[l[0]] || [])[2] !== 'Cancelled') poQtyByItem[l[1]] = (poQtyByItem[l[1]] || 0) + l[3]; });
 ITEMS.forEach(it => {
+  it['PO-Qty'] = poQtyByItem[it['Item Code']] || 0;
   it['PO Unit Cost'] = poUnitCost(it);
   it['PO Cost'] = it['PO Unit Cost'] === null ? null : round2(it['PO Unit Cost'] * (Number(it['PO-Qty']) || 0));
   it['SOH'] = sohValue(it);

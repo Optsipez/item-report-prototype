@@ -813,6 +813,25 @@ body.view-dashboard .main{margin-left:0;padding-left:var(--sp-7);}
 .login-card .access-pw-form button,.login-card .access-btns button{margin:0;}
 .login-card .access-pw-form button{width:auto;padding:6px 12px;}
 .login-error.ok{color:var(--pos,#15803d);}
+/* Upload PO Data (js/po-upload.js) */
+.po-up-body{overflow-y:auto;min-height:0;}
+.po-up-now{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-3);margin:0 0 var(--sp-4);padding:var(--sp-3);background:var(--s-100);border-radius:var(--r-sm);font-size:var(--fs-xs);}
+.po-up-now span{display:block;color:var(--ink-faint);font-size:var(--fs-2xs);text-transform:uppercase;letter-spacing:.05em;font-weight:600;margin-bottom:2px;}
+.po-up-now b{display:block;font-weight:600;color:var(--ink);overflow-wrap:anywhere;}
+.po-up-now small{display:block;color:var(--ink-soft);}
+.po-up-hint{margin:0 0 var(--sp-3);font-size:var(--fs-xs);color:var(--ink-soft);line-height:1.5;}
+.po-up-title{margin:0 0 var(--sp-3);font-size:var(--fs-sm);font-weight:600;color:var(--ink);overflow-wrap:anywhere;}
+.po-up-found{margin:0 0 var(--sp-4);padding-left:18px;font-size:var(--fs-sm);color:var(--ink-soft);line-height:1.7;}
+.po-up-found b{color:var(--ink);}
+.po-up-warn{margin:0 0 var(--sp-2);padding:6px 10px;font-size:var(--fs-xs);color:var(--warn);background:var(--warn-bg);border-radius:var(--r-sm);line-height:1.45;}
+.po-up-table{width:100%;border-collapse:collapse;margin:0 0 var(--sp-3);font-size:var(--fs-sm);font-variant-numeric:tabular-nums;}
+.po-up-table th{font-size:var(--fs-2xs);text-transform:uppercase;letter-spacing:.05em;color:var(--ink-faint);text-align:right;padding:4px 6px;border-bottom:1px solid var(--line-strong);}
+.po-up-table td{text-align:right;padding:6px;border-bottom:1px solid var(--line);color:var(--ink-soft);}
+.po-up-table td.l{text-align:left;}
+.po-up-table td b{color:var(--ink);}
+.po-up-actions{display:flex;flex-wrap:wrap;gap:6px;}
+.login-card .po-up-actions button{flex:1 1 auto;width:auto;margin:0;padding:10px 12px;}
+.login-card .po-up-actions button.po-up-ghost{flex:0 1 auto;background:var(--panel);color:var(--ink);border-color:var(--line-strong);}
 .access-row small.access-last{color:var(--ink-soft);}
 .access-row small.access-last.away{color:var(--neg);font-weight:600;}
 .access-credit{margin:0 0 var(--sp-3);font-size:var(--fs-2xs);color:var(--ink-faint);}

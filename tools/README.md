@@ -133,3 +133,11 @@ curl -O https://download.db-ip.com/free/dbip-city-lite-YYYY-MM.csv.gz
 python tools/geo_build.py dbip-city-lite-YYYY-MM.csv.gz /tmp/geo   # prints ranges, places and two test lookups
 scp /tmp/geo/ipv4.bin /tmp/geo/locs.json cpanel-2xl:2xlpurchase-geo/
 ```
+
+## PO uploads from the app (admin)
+
+Admin's **Upload PO Data** takes the PO Data sheet (IT) and the Logistics Status sheet (logistics), together or apart, and `po-upload.php` works out the PO lines the way `pologic.py` does. Everything is kept in `/home/a2xlmec/2xlpurchase-data/` on the server, outside the web folder and **not in git**: `po-data.js`, `po-raw.json` (the last copy of each sheet), `upload-pw.hash`, and `.prev` copies for Undo.
+
+- The app loads `po-data.php`, which serves the upload unless `js/po-data.js` has a later `DATA_AS_OF`. So a deploy can't overwrite an upload, and a newer full import takes over from it.
+- Before a full import, copy the live data down if GitHub should have it: `scp cpanel-2xl:2xlpurchase-data/po-data.js js/po-data.js`.
+- PO Qty on All Products is worked out from `PO_LINES` when the app loads. An item on a PO but not in the stock data only appears there after the next full import.

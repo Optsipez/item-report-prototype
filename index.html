@@ -358,6 +358,17 @@
   </form>
 </div>
 
+<!-- Upload PO Data (admin only) — see js/po-upload.js -->
+<div id="poUpOverlay" class="login-overlay export-pw-overlay" hidden>
+  <div class="login-card access-card">
+    <h2>Upload PO Data</h2>
+    <p class="login-sub">PO Data from IT and Logistics Status from logistics, each when it comes.</p>
+    <div id="poUpBody" class="po-up-body"></div>
+    <p id="poUpError" class="login-error"></p>
+    <div id="poUpActions" class="po-up-actions"></div>
+  </div>
+</div>
+
 <!-- User Access (admin only) — see openAccessScreen() in js/auth.js -->
 <div id="accessOverlay" class="login-overlay export-pw-overlay" hidden>
   <div class="login-card access-card">
@@ -390,7 +401,8 @@
 <script src="js/auth.js"></script>
 <script src="js/data.js"></script>
 <script src="js/branch-monthly.js"></script>
-<script src="js/po-data.js"></script>
+<script src="po-data.php"></script>
+<script>if(typeof PO_LINES === 'undefined') document.write('<script src="js/po-data.js"><\/script>');</script>
 <script src="js/lead-times.js"></script>
 <script src="js/sales-values.js"></script>
 <script src="js/sales-dept.js"></script>
@@ -398,6 +410,7 @@
 <script src="js/item-attrs.js"></script>
 <script src="js/app.js"></script>
 <script src="js/dashboard.js"></script>
+<script src="js/po-upload.js"></script>
 
 </body>
 </html>
