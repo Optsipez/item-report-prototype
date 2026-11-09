@@ -1967,9 +1967,41 @@ function renderCompare(){
 }
 // The one Clear: every filter and choice on every tab of the Sales Dashboard back to
 // its start, staying on the tab that's open.
-const salesIsClear = () => salesScope === 'KAF' && salesSummaryView === 'margin' && salesToMonth == null && salesAvgMonths === 3 && !salesStoreShow && !salesHiddenBlocks.size &&
+const salesIsClear = () => !salesFrozen && salesScope === 'KAF' && salesSummaryView === 'margin' && salesToMonth == null && salesAvgMonths === 3 && !salesStoreShow && !salesHiddenBlocks.size &&
   !Object.values(salesStockScope).some(Boolean) && Object.keys(SALES_MG_DEFAULTS).every(k => salesMg[k] === SALES_MG_DEFAULTS[k]);
+/* Freeze: the table's card is brought up under the top bar, the table fills the rest
+   of the screen, the page stops moving, and scrolling anywhere moves the table (its
+   headers are already held in place). Let go when leaving this page or unticking. */
+let salesFrozen = false;
+const salesFrozenWrap = () => document.getElementById('viewSales').classList.contains('active') ? document.querySelector('#salesRoot .sales-vtable > .band-wrap') : null;
+function salesApplyFreeze(){
+  const html = document.documentElement, wrap = salesFrozen ? salesFrozenWrap() : null;
+  if(!wrap){
+    html.classList.remove('sales-frozen');
+    document.querySelectorAll('#salesRoot .sales-vtable > .band-wrap').forEach(w => { w.style.maxHeight = ''; });
+    if(typeof syncTopbarWidth === 'function') syncTopbarWidth();
+    return;
+  }
+  // into place first: a locked page can't be moved
+  html.classList.remove('sales-frozen');
+  wrap.style.maxHeight = '';
+  window.scrollTo({ top: window.scrollY + wrap.closest('section').getBoundingClientRect().top - 64, behavior: 'instant' });   // the page scrolls smoothly otherwise
+  html.classList.add('sales-frozen');
+  if(typeof syncTopbarWidth === 'function') syncTopbarWidth();
+  wrap.style.maxHeight = Math.max(240, window.innerHeight - wrap.getBoundingClientRect().top - 14) + 'px';
+}
+window.addEventListener('hashchange', salesApplyFreeze);
+window.addEventListener('resize', salesApplyFreeze);
+window.addEventListener('wheel', e => {
+  if(!salesFrozen || !document.documentElement.classList.contains('sales-frozen') || !e.target.closest || e.target.closest('.primary-overlay,.login-overlay,.band-wrap')) return;
+  const wrap = salesFrozenWrap(), unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1;
+  if(!wrap) return;
+  e.preventDefault();
+  wrap.scrollTop += e.deltaY * unit;
+  wrap.scrollLeft += e.deltaX * unit;
+}, { passive: false });
 function salesClearAll(){
+  salesFrozen = false;
   salesScope = 'KAF'; salesSummaryView = 'margin'; salesToMonth = null; salesAvgMonths = 3; salesStoreShow = '';
   salesHiddenBlocks.clear();
   Object.keys(salesStockScope).forEach(k => { salesStockScope[k] = ''; });
@@ -2003,7 +2035,10 @@ function renderSales(){
     box.innerHTML = '<div class="sales-vtitle" title="' + dashEsc(title) + '"><span>' + dashEsc(title) + '</span></div>';
     w.replaceWith(box);
     box.appendChild(w);
+    box.insertAdjacentHTML('beforebegin', '<label class="sales-freeze"><input type="checkbox" class="sales-freeze-box"' + (salesFrozen ? ' checked' : '') + '> Freeze on this table: scrolling moves only the table, not the page</label>');
   });
+  root.querySelectorAll('.sales-freeze-box').forEach(b => b.addEventListener('change', () => { salesFrozen = b.checked; salesApplyFreeze(); }));
+  salesApplyFreeze();
   if(!root.dataset.tips){ root.dataset.tips = '1'; salesWireTips(root); }
   root.querySelectorAll('#salesBlocks button').forEach(b => b.addEventListener('click', () => { const n = b.dataset.b; if(salesHiddenBlocks.has(n)) salesHiddenBlocks.delete(n); else salesHiddenBlocks.add(n); renderSales(); }));
   root.querySelector('#salesTo').addEventListener('change', e => { salesToMonth = Number(e.target.value); renderSales(); });
