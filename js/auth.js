@@ -90,7 +90,7 @@ function checkSignInAlerts(){
     let box = document.getElementById('signInAlerts');
     if(!box){ box = document.createElement('div'); box.id = 'signInAlerts'; box.className = 'signin-alerts'; document.body.appendChild(box); }
     list.forEach(a => {
-      const emp = findEmployee(a.id), who = (emp && emp.name ? emp.name + ' (' + a.id + ')' : a.id);
+      const emp = findEmployee(a.id), nm = a.name || (emp && emp.name), who = nm ? nm + ' (' + a.id + ')' : a.id;
       const el = document.createElement('div');
       el.className = 'signin-alert'; el.setAttribute('role', 'alert');
       el.innerHTML = '<b>Sign-in from outside the UAE</b><span></span><button type="button" aria-label="Close">&times;</button>';
@@ -255,27 +255,35 @@ function hidePrimaryOverlay(){
   if(overlay) overlay.hidden = true;
 }
 
-// User Access (admin only): one Yes/No switch per person in EMPLOYEES,
-// saved straight to the server. The admin account itself can't be switched off.
+// User Access (admin only): everyone in EMPLOYEES plus anyone added here, less anyone
+// removed, each with a Yes/No switch, all saved straight to the server. The admin
+// account itself can't be switched off or removed.
+const accessEsc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 function openAccessScreen(){
   const overlay = document.getElementById('accessOverlay'), list = document.getElementById('accessList');
   const err = document.getElementById('accessError');
   const admin = findEmployee(CURRENT_EMPLOYEE_ID);
-  const people = EMPLOYEES.filter(e => e.role !== 'admin');
+  const people = () => {
+    const added = (state.users || []).map(u => Object.assign({ added: true }, u)), gone = (state.removed || []).concat(added.map(u => u.id.toUpperCase()));
+    return EMPLOYEES.filter(e => e.role !== 'admin' && !gone.includes(e.id.toUpperCase())).concat(added);
+  };
+  const nameOf = id => { const p = people().find(e => e.id === id); return (p && p.name) || id; };
   const roleLabel = r => r === 'ceo' ? 'CEO' : r === 'manager' ? 'Manager' : 'Buyer';
   // Password opens a box under that person: Save sets a new password, "Use
   // original" puts them back on the one in EMPLOYEES.
-  let state = { blocked: [], changed: [], last: {} }, pwOpen = null, note = '';
+  let state = { blocked: [], changed: [], last: {}, users: [], removed: [] }, pwOpen = null, note = '';
   const draw = () => {
     const changed = state.changed.map(String), last = state.last || {};
-    list.innerHTML = people.map(e => {
+    list.innerHTML = people().map(e => {
       const id = e.id.toUpperCase(), on = !state.blocked.includes(id), ch = changed.includes(id), L = last[id];
       const seen = L ? '<small class="access-last' + (L.country && L.country !== 'AE' ? ' away' : '') + '">Last sign-in ' + whenText(L.t) + ' · ' + placeText(L) + '</small>' : '<small class="access-last">No sign-in recorded yet</small>';
-      return '<div class="access-row"><span><b>' + (e.name || e.id) + '</b><small>' + e.id + ' · ' + roleLabel(e.role) + (ch ? ' · password changed' : '') + '</small>' + seen + '</span>' +
-        '<span class="access-btns"><button type="button" class="access-pw-btn" data-id="' + e.id + '">Password</button>' +
-        '<button type="button" class="access-switch' + (on ? ' on' : '') + '" data-id="' + e.id + '" aria-pressed="' + on + '">' + (on ? 'Yes' : 'No') + '</button></span></div>' +
-        (pwOpen === e.id ? '<form class="access-pw-form" data-id="' + e.id + '"><input type="text" class="access-pw-input" placeholder="New password for ' + (e.name || e.id) + '" autocomplete="off">' +
-          '<button type="submit">Save</button>' + (ch ? '<button type="button" class="access-pw-reset">Use original</button>' : '') + '</form>' : '');
+      const idE = accessEsc(e.id), nameE = accessEsc(e.name || e.id);
+      return '<div class="access-row"><span><b>' + nameE + '</b><small>' + idE + ' · ' + roleLabel(e.role) + (e.added ? ' · added here' : ch ? ' · password changed' : '') + '</small>' + seen + '</span>' +
+        '<span class="access-btns"><button type="button" class="access-pw-btn" data-id="' + idE + '">Password</button>' +
+        '<button type="button" class="access-switch' + (on ? ' on' : '') + '" data-id="' + idE + '" aria-pressed="' + on + '">' + (on ? 'Yes' : 'No') + '</button>' +
+        '<button type="button" class="access-remove" data-id="' + idE + '" aria-label="Remove ' + nameE + '" title="Remove ' + nameE + '">&times;</button></span></div>' +
+        (pwOpen === e.id ? '<form class="access-pw-form" data-id="' + idE + '"><input type="text" class="access-pw-input" placeholder="New password for ' + nameE + '" autocomplete="off">' +
+          '<button type="submit">Save</button>' + (ch && !e.added ? '<button type="button" class="access-pw-reset">Use original</button>' : '') + '</form>' : '');
     }).join('');
     const input = list.querySelector('.access-pw-input');
     if(input) input.focus();
@@ -290,19 +298,36 @@ function openAccessScreen(){
   fetch(ACCESS_URL, { cache: 'no-store' }).then(r => r.json()).then(j => { state = j; draw(); })
     .catch(() => { list.innerHTML = ''; fail('Can’t reach the server. User Access only works on the live site.'); });
   list.onclick = e => {
-    const sw = e.target.closest('.access-switch'), pw = e.target.closest('.access-pw-btn'), reset = e.target.closest('.access-pw-reset');
+    const sw = e.target.closest('.access-switch'), pw = e.target.closest('.access-pw-btn'), reset = e.target.closest('.access-pw-reset'), rm = e.target.closest('.access-remove');
+    if(rm){
+      const id = rm.dataset.id, nm = nameOf(id);
+      if(!confirm('Remove ' + nm + ' (' + id + ')? They will no longer be able to sign in.')) return;
+      rm.disabled = true; fail('');
+      save({ action: 'removeUser', id }, () => { pwOpen = null; note = nm + ' has been removed.'; });
+      return;
+    }
     if(pw){ pwOpen = pwOpen === pw.dataset.id ? null : pw.dataset.id; draw(); return; }
     if(!sw && !reset) return;
     (sw || reset).disabled = true; fail('');
     if(sw) save({ id: sw.dataset.id, allowed: !sw.classList.contains('on') });
-    else { const id = reset.closest('form').dataset.id; save({ id, newPassword: '' }, () => { pwOpen = null; note = (findEmployee(id) || {}).name + ' is back on the original password.'; }); }
+    else { const id = reset.closest('form').dataset.id; save({ id, newPassword: '' }, () => { pwOpen = null; note = nameOf(id) + ' is back on the original password.'; }); }
   };
   list.onsubmit = e => {
     e.preventDefault();
     const form = e.target, id = form.dataset.id, pwVal = form.querySelector('input').value;
     if(pwVal.length < 4) return fail('Use at least 4 characters.');
     form.querySelector('button[type=submit]').disabled = true;
-    save({ id, newPassword: pwVal }, () => { pwOpen = null; note = 'Password changed for ' + ((findEmployee(id) || {}).name || id) + '.'; });
+    save({ id, newPassword: pwVal }, () => { pwOpen = null; note = 'Password changed for ' + nameOf(id) + '.'; });
+  };
+  const addForm = document.getElementById('accessAddForm');
+  document.getElementById('accessAddBtn').onclick = () => { addForm.hidden = !addForm.hidden; fail(''); if(!addForm.hidden) addForm.elements.id.focus(); };
+  addForm.onreset = () => { addForm.hidden = true; };
+  addForm.onsubmit = e => {
+    e.preventDefault();
+    const f = addForm.elements, id = f.id.value.trim();
+    if(people().some(p => p.id.toUpperCase() === id.toUpperCase()) || id.toUpperCase() === 'ADMIN') return fail('That ID is already in use.');
+    const name = f.name.value.trim();
+    save({ action: 'addUser', id, name, role: f.role.value, userPassword: f.userPassword.value }, () => { addForm.reset(); note = name + ' has been added and can sign in now.'; });
   };
   document.getElementById('accessClose').onclick = () => { overlay.hidden = true; };
 }
@@ -392,10 +417,12 @@ function enterApp(emp){
       e.preventDefault();
       const idVal = document.getElementById('loginId').value;
       const pwVal = document.getElementById('loginPassword').value;
-      const emp = findEmployee(idVal);
+      const known = findEmployee(idVal), loginId = known ? known.id : idVal.trim();
       const wrong = () => showLoginOverlay('Incorrect employee ID or password.');
-      if(!emp) return wrong();
-      checkLogin(emp.id, pwVal).then(j => {
+      if(!loginId) return wrong();
+      checkLogin(loginId, pwVal).then(j => {
+        const emp = j.user || known;   // someone added in User Access is only known to the server
+        if(!emp || j.removed) return wrong();
         if(!(j.changed ? j.ok === true : emp.password === pwVal)) return wrong();
         if(j.allowed === false) return showLoginOverlay(ACCESS_OFF_MSG);
         saveSession(emp);

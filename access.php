@@ -1,16 +1,21 @@
 <?php
 // Who may sign in, with what password, and where they last signed in from:
-// the admin's User Access screen (js/auth.js). Stores the switched-off IDs,
-// any password the admin has changed (hashed, never readable), each person's
+// the admin's User Access screen (js/auth.js). Stores users the admin has added
+// or removed, the switched-off IDs, passwords the admin has set (hashed, never
+// readable; an added user's password lives here too), each person's
 // last sign-in (time, country, emirate/state) and alerts for sign-ins from
 // outside the UAE, in a file outside the web folder, so a deploy never
 // overwrites it and it can't be downloaded. Anyone without a changed password
 // still signs in with the one in js/auth.js. Written for the server's PHP 5.6.
 //   GET ?id=X  -> {"allowed": true|false}
-//   GET        -> {"blocked": [ids], "changed": [ids with a changed password], "last": {id: sign-in}}
+//   GET        -> {"blocked": [ids], "changed": [ids with a changed password], "last": {id: sign-in},
+//                  "users": [added users], "removed": [removed IDs]}
 //   GET ?alerts=N -> {"alerts": [sign-ins from outside the UAE numbered above N]}
-//   POST {"action": "login", "id", "password"} -> {"allowed", "changed", "ok"}
-//        (ok: the password matches the changed one; null when not changed)
+//   POST {"action": "login", "id", "password"} -> {"allowed", "changed", "ok", "removed", "user"}
+//        (ok: the password matches the changed one; null when not changed.
+//         user: an added user's details, only once the password matches)
+//   POST {"password", "action": "addUser", "id", "name", "role", "userPassword"} -> admin only
+//   POST {"password", "action": "removeUser", "id"} -> admin only
 //   POST {"action": "signedin", "id"}      -> records where this sign-in came from
 //   POST {"password", "id", "allowed"}     -> switches one person, admin password only
 //   POST {"password", "id", "newPassword"} -> sets one person's password, admin only;
@@ -25,11 +30,11 @@ $file = $HOME . '/2xlpurchase-access.json';
 $data = is_file($file) ? json_decode(file_get_contents($file), true) : array();
 if (!is_array($data)) $data = array();
 if (!isset($data['blocked'])) $data = array('blocked' => array_values($data));   // the old file was just the blocked list
-foreach (array('passwords', 'last', 'alerts') as $k) if (!isset($data[$k]) || !is_array($data[$k])) $data[$k] = array();
+foreach (array('passwords', 'last', 'alerts', 'users', 'removed') as $k) if (!isset($data[$k]) || !is_array($data[$k])) $data[$k] = array();
 
 function done($code, $body) { http_response_code($code); echo json_encode($body); exit; }
 function norm($v) { return strtoupper(trim((string)$v)); }
-function summary($data) { return array('blocked' => $data['blocked'], 'changed' => array_map('strval', array_keys($data['passwords'])), 'last' => (object)$data['last']); }
+function summary($data) { return array('blocked' => $data['blocked'], 'changed' => array_map('strval', array_keys($data['passwords'])), 'last' => (object)$data['last'], 'users' => array_values($data['users']), 'removed' => $data['removed']); }
 function save($file, $data) { if (file_put_contents($file, json_encode($data), LOCK_EX) === false) done(500, array('error' => 'Could not save on the server')); }
 // [country code, emirate/state] for an IPv4 address: binary search over 6-byte
 // records (first address, place number), the last one starting at or below it
@@ -55,8 +60,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   $action = isset($in['action']) ? $in['action'] : '';
   if ($action === 'login') {
     $hash = isset($data['passwords'][$id]) ? $data['passwords'][$id] : null;
-    done(200, array('allowed' => !in_array($id, $data['blocked'], true), 'changed' => $hash !== null,
-      'ok' => $hash === null ? null : password_verify(isset($in['password']) ? (string)$in['password'] : '', $hash)));
+    $ok = $hash === null ? null : password_verify(isset($in['password']) ? (string)$in['password'] : '', $hash);
+    $out = array('allowed' => !in_array($id, $data['blocked'], true) && !in_array($id, $data['removed'], true), 'changed' => $hash !== null, 'ok' => $ok, 'removed' => in_array($id, $data['removed'], true));
+    if ($ok && isset($data['users'][$id])) $out['user'] = $data['users'][$id];
+    done(200, $out);
   }
   if ($action === 'signedin') {
     if ($id === '') done(400, array('error' => 'Bad request'));
@@ -66,7 +73,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $data['last'][$id] = $last;
     if ($c !== '' && $c !== 'AE') {   // outside the UAE: an alert for Javaid / admin, the latest 50 kept
       $n = $data['alerts'] ? $data['alerts'][count($data['alerts']) - 1]['n'] + 1 : 1;
-      $data['alerts'][] = array_merge(array('n' => $n, 'id' => $id), $last);
+      $data['alerts'][] = array_merge(array('n' => $n, 'id' => $id, 'name' => isset($data['users'][$id]) ? $data['users'][$id]['name'] : ''), $last);
       $data['alerts'] = array_slice($data['alerts'], -50);
     }
     save($file, $data);
@@ -74,8 +81,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   }
   if (!isset($in['password']) || !hash_equals($ADMIN_PASSWORD, (string)$in['password'])) done(403, array('error' => 'Wrong admin password'));
   if ($id === '' || $id === 'ADMIN') done(400, array('error' => 'The admin account cannot be changed here'));
-  if (array_key_exists('newPassword', $in)) {
+  if ($action === 'addUser') {
+    $rawId = trim((string)$in['id']);
+    $name = trim(isset($in['name']) ? (string)$in['name'] : '');
+    $role = isset($in['role']) ? (string)$in['role'] : '';
+    $pw = isset($in['userPassword']) ? (string)$in['userPassword'] : '';
+    if (!preg_match('/^[A-Za-z0-9_-]{1,20}$/', $rawId)) done(400, array('error' => 'The ID can only use letters, numbers, - and _ (20 at most)'));
+    if ($name === '' || strlen($name) > 60) done(400, array('error' => 'Enter a name (60 characters at most)'));
+    if (!in_array($role, array('buyer', 'manager', 'ceo'), true)) done(400, array('error' => 'Pick a role'));
+    if (strlen($pw) < 4) done(400, array('error' => 'Use at least 4 characters for the password'));
+    if (isset($data['users'][$id])) done(409, array('error' => 'That ID is already in use'));
+    $data['users'][$id] = array('id' => $rawId, 'name' => $name, 'role' => $role);
+    $data['passwords'][$id] = password_hash($pw, PASSWORD_DEFAULT);
+    $data['removed'] = array_values(array_diff($data['removed'], array($id)));   // an ID removed earlier can come back
+  } elseif ($action === 'removeUser') {
+    unset($data['users'][$id]);
+    if (!in_array($id, $data['removed'], true)) $data['removed'][] = $id;   // also ends a session already open
+    unset($data['passwords'][$id]);
+    $data['blocked'] = array_values(array_diff($data['blocked'], array($id)));
+  } elseif (array_key_exists('newPassword', $in)) {
     $pw = (string)$in['newPassword'];
+    if ($pw === '' && isset($data['users'][$id])) done(400, array('error' => 'An added user has no original password to go back to'));
     if ($pw === '') unset($data['passwords'][$id]);
     elseif (strlen($pw) < 4) done(400, array('error' => 'Use at least 4 characters'));
     else $data['passwords'][$id] = password_hash($pw, PASSWORD_DEFAULT);
@@ -86,7 +112,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   save($file, $data);
   done(200, summary($data));
 }
-if (isset($_GET['id'])) done(200, array('allowed' => !in_array(norm($_GET['id']), $data['blocked'], true)));
+if (isset($_GET['id'])) { $id = norm($_GET['id']); done(200, array('allowed' => !in_array($id, $data['blocked'], true) && !in_array($id, $data['removed'], true))); }
 if (isset($_GET['alerts'])) {
   $since = (int)$_GET['alerts'];
   done(200, array('alerts' => array_values(array_filter($data['alerts'], function ($a) use ($since) { return $a['n'] > $since; }))));
