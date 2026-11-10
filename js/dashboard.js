@@ -48,6 +48,8 @@ let dashLandingView = '';
 let dashReorderMode = 'cover';     // 'cover' (SM+PM) | 'recovery' (Recovery%) -- buyer's choice of lens
 let dashReorderMonths = 5;         // Cover mode's cutoff (SM+PM < this), editable in the UI
 let dashReorderRecoveryPct = 30;   // Recovery mode's cutoff (Recovery% > this), editable in the UI
+let dashMoverRecoveryPct = 70;     // Rising / Falling recovery cutoff, editable in the UI
+const DASH_MOVER_MRG = 1.95;       // Rising needs this year's margin at GSM or better
 
 function dashEsc(s){
   return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -282,6 +284,34 @@ function dashDiscBand(it){
   if(d <= 0.80401) return '71-80%';
   return 'Above 80%';
 }
+// Latest GRN vs the one before it: sell-through over the 3 months starting with each
+// GRN's month (sold ÷ that GRN's qty). The latest GRN is Lrcv Date/Qty; the one before
+// is the previous month with GRN received (monthly, so known to the month). Left out:
+// no GRN-sourced Lrcv, no earlier GRN, under 3 months between them, or the latest
+// GRN's 3 months not yet complete.
+function dashGrnMove(it){
+  if(it['Lrcv Src'] !== 'GRN') return null;
+  const d = parseLrcvDate(it['Lrcv Date']), q = Number(it['Lrcv Qty']) || 0;
+  if(!d || !(q > 0)) return null;
+  const k = (y, m) => y * 12 + m, mo = i => ({ year: Math.floor(i / 12), m: i % 12 });
+  const rcv = i => { const yr = it.years[String(Math.floor(i / 12))]; return yr ? (yr.stock[i % 12] || 0) : 0; };
+  // last complete month = the one before the data date's month (not today's)
+  const asOf = new Date(DATA_AS_OF + 'T00:00'), cur = k(d.getFullYear(), d.getMonth());
+  if(cur + 2 > k(asOf.getFullYear(), asOf.getMonth()) - 1) return null;
+  let prev = cur - 3;
+  while(prev >= k(2019, 0) && !(rcv(prev) > 0)) prev--;
+  if(prev < k(2019, 0)) return null;
+  // an earlier GRN inside those 3 months would make the two windows overlap
+  if(rcv(cur - 1) > 0 || rcv(cur - 2) > 0) return null;
+  const st = (i, qty) => unitsIn(it, [mo(i), mo(i + 1), mo(i + 2)]) / qty * 100;
+  const stCur = st(cur, q), stPrev = st(prev, rcv(prev));
+  return {
+    it, cur: { date: it['Lrcv Date'], qty: q, st: stCur }, prev: { mon: mo(prev), qty: rcv(prev), st: stPrev },
+    d: stCur - stPrev,
+    recovery: recoveryPct(tripSoldSinceReceipt(it), sohValue(it), q),
+    mrg: yearSaleMargin(it['Item Code'], REPORT_MONTH.year),
+  };
+}
 function dashCompute(){
   const W = dashWindows();
   const vendorName = {};
@@ -335,7 +365,8 @@ function dashCompute(){
       R.over.push({ it, soh, cover: rate > 0 ? soh / rate : null, age: age.label, tied, price, margin: marginPct(price, cost) });
       R.overValue += tied;
     }
-    if(Math.max(s3, p3) >= 15) R.movers.push({ it, s3, p3, d: s3 - p3 });
+    const mv = dashGrnMove(it);
+    if(mv) R.movers.push(Object.assign(mv, { s3 }));
   });
   // Sales of items not in ITEMS (dropped by the stock logic): sales only.
   SALES_ONLY_ITEMS.forEach(it => {
@@ -343,7 +374,6 @@ function dashCompute(){
     const s3 = unitsIn(it, W.rate), p3 = unitsIn(it, W.prior);
     R.sold3 += s3; R.prior3 += p3;
     MONTH_WINDOW.forEach((w, i) => { R.monthTotals[i] += unitsIn(it, [w]); });
-    if(Math.max(s3, p3) >= 15) R.movers.push({ it, s3, p3, d: s3 - p3 });
   });
   // Least cover first in cover mode (most urgent), highest Recovery% first
   // in recovery mode (recovery is never null here -- the qualifying filter
@@ -368,10 +398,13 @@ function dashCompute(){
   R.reorderAtRisk = R.reorder.reduce((a, x) => a + x.atRisk, 0);
   R.oos.sort((a, b) => b.rate - a.rate);
   R.over.sort((a, b) => b.tied - a.tied);
-  R.risers = R.movers.filter(x => x.d > 0).sort((a, b) => b.d - a.d).slice(0, 5);
-  R.fallers = R.movers.filter(x => x.d < 0).sort((a, b) => a.d - b.d).slice(0, 5);
-  R.risersAll = R.movers.filter(x => x.d > 0).sort((a, b) => b.d - a.d);
-  R.fallersAll = R.movers.filter(x => x.d < 0).sort((a, b) => a.d - b.d);
+  // Rising: recovery over the cutoff, the latest GRN selling through faster than the one
+  // before, and a good margin this year (GSM, 1.95+; no margin this year = not checked).
+  // Falling: the reverse -- recovery under the cutoff and the latest GRN selling slower.
+  R.risersAll = R.movers.filter(x => x.recovery > dashMoverRecoveryPct && x.d > 0 && (x.mrg == null || x.mrg >= DASH_MOVER_MRG)).sort((a, b) => b.d - a.d);
+  R.fallersAll = R.movers.filter(x => x.recovery < dashMoverRecoveryPct && x.d < 0).sort((a, b) => a.d - b.d);
+  R.risers = R.risersAll.slice(0, 5);
+  R.fallers = R.fallersAll.slice(0, 5);
 
   // branch sales over the last 12 complete months. Includes discontinued
   // items (they're not in ITEMS so can't be scope-checked) when no
@@ -488,9 +521,17 @@ function dashActions(R){
 const dashVendorsOf = list => [...new Set(list.map(x => x.it['Vendor Code']))];
 const dashPOCodes = pos => { const s = new Set(); pos.forEach(p => p.codes.forEach(c => s.add(c))); return s; };
 function dashMoverTable(rows, up, total){
-  if(!rows.length) return '<p class="dash-empty">No big movers.</p>';
-  return '<table class="dash-table"><thead><tr><th class="l item">Item</th><th>Before</th><th>Now</th><th>Change</th></tr></thead><tbody>' +
-    rows.map(x => '<tr>' + dashItemCell(x.it) + '<td>' + dashInt(x.p3) + '</td><td>' + dashInt(x.s3) + '</td><td class="' + (up ? 'good' : 'bad') + '">' + (up ? '+' : '') + dashInt(x.d) + '</td></tr>').join('') + '</tbody></table>' +
+  if(!rows.length) return '<p class="dash-empty">No items meet these rules.</p>';
+  const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const pct = v => v == null ? '—' : dashInt(v) + '%', grn = (when, qty) => '<span style="white-space:nowrap">' + dashEsc(when) + ' <small class="muted">· ' + dashInt(qty) + '</small></span>';
+  return '<div class="dash-table-scroll"><table class="dash-table"><thead><tr><th class="l item">Item</th>' +
+    '<th title="Latest GRN: date · qty received">Latest GRN</th><th title="Sold in the 3 months from the latest GRN ÷ its qty">Sell-thru 3M</th>' +
+    '<th title="The GRN before it: month · qty received">Previous GRN</th><th title="Sold in the 3 months from the previous GRN ÷ its qty">Sell-thru 3M</th>' +
+    '<th title="Sold since the latest GRN ÷ its qty (0% while SOH is still at or above it)">Recovery</th><th title="This year’s margin factor, net sales ÷ COGS">Margin</th><th title="Units sold in the last 3 complete months">Now 3M</th></tr></thead><tbody>' +
+    rows.map(x => '<tr>' + dashItemCell(x.it) +
+      '<td>' + grn(fmtLrcvDate(x.cur.date), x.cur.qty) + '</td><td class="' + (up ? 'good' : 'bad') + '"><b>' + pct(x.cur.st) + '</b></td>' +
+      '<td>' + grn(MON[x.prev.mon.m] + ' ' + String(x.prev.mon.year).slice(2), x.prev.qty) + '</td><td>' + pct(x.prev.st) + '</td>' +
+      '<td>' + pct(x.recovery) + '</td><td>' + (x.mrg == null ? '—' : x.mrg.toFixed(2)) + '</td><td>' + dashInt(x.s3) + '</td></tr>').join('') + '</tbody></table></div>' +
     '<button type="button" class="dash-btn ghost dash-more" data-movers="' + (up ? 'up' : 'down') + '">See all ' + dashInt(total) + ' ' + (up ? 'rising' : 'falling') + ' items &rarr;</button>';
 }
 
@@ -2138,8 +2179,12 @@ function renderDashboard(){
       kpi('Late on order', dashCompact(R.lateUnits), dashInt(R.latePOs.length) + ' POs past ETA', R.lateUnits ? 'warn' : '') +
     '</div>' +
     '<div class="dash-grid">' +
-      '<section class="dash-card tone-pos"><h3>Rising <span>units vs the 3 months before</span></h3>' + dashMoverTable(R.risers, true, R.risersAll.length) + '</section>' +
-      '<section class="dash-card tone-neg"><h3>Falling <span>units vs the 3 months before</span></h3>' + dashMoverTable(R.fallers, false, R.fallersAll.length) + '</section>' +
+      '<section class="dash-card wide tone-pos"><h3>Rising <span><label class="page-jump" title="Rising needs Recovery over this; Falling, under it. Default is 70.">Recovery cutoff<input type="number" id="dashMoverRecoveryInput" min="0" step="5" value="' + dashMoverRecoveryPct + '">%</label></span></h3>' +
+        '<p class="dash-note">Recovery over ' + dashMoverRecoveryPct + '%, the latest GRN selling through faster in its first 3 months than the GRN before it, and this year’s margin 1.95 or more (not checked when there’s no margin this year). Only items with two GRNs at least 3 months apart and 3 complete months since the latest.</p>' +
+        dashMoverTable(R.risers, true, R.risersAll.length) + '</section>' +
+      '<section class="dash-card wide tone-neg"><h3>Falling <span>the reverse</span></h3>' +
+        '<p class="dash-note">Recovery under ' + dashMoverRecoveryPct + '% and the latest GRN selling through slower in its first 3 months than the GRN before it.</p>' +
+        dashMoverTable(R.fallers, false, R.fallersAll.length) + '</section>' +
       '<section class="dash-card tone-stock"><h3>Landing soon <span>' + dashInt(landing.reduce((a, p) => a + p.units, 0)) + ' units on ' + dashInt(landing.length) + (landing.length === 1 ? ' PO' : ' POs') + '</span></h3>' +
         '<label class="dash-landing-pick">Status<select id="dashLandingView">' + DASH_LANDING_VIEWS.map(([k, l, st]) => '<option value="' + k + '"' + (k === dashLandingView ? ' selected' : '') + '>' + dashEsc(l) + ' (' + dashInt(R.landingPOs.filter(p => st.includes(p.status)).length) + ')</option>').join('') + '</select></label>' +
         (landing.length ? '<div class="dash-table-scroll"><table class="dash-table"><thead><tr><th class="l po">PO</th><th class="l vend">Vendor</th><th>Units</th><th class="l dash-landing-st">Status</th><th>ETA</th></tr></thead><tbody>' +
@@ -2198,6 +2243,10 @@ function renderDashboard(){
     reorderMonthsInput.addEventListener('blur', commitReorderMonths);
     reorderMonthsInput.addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); commitReorderMonths(); } });
   }
+  const moverInput = $('dashMoverRecoveryInput');
+  const commitMover = () => { const v = Number(moverInput.value); dashMoverRecoveryPct = v >= 0 ? v : 70; renderDashboard(); };
+  moverInput.addEventListener('blur', commitMover);
+  moverInput.addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); commitMover(); } });
   const reorderRecoveryInput = $('dashReorderRecoveryInput');
   if(reorderRecoveryInput){
     const commitReorderRecovery = () => {
