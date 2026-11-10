@@ -1143,9 +1143,9 @@ body.view-dashboard .main{margin-left:0;padding-left:var(--sp-7);}
   will-change:transform;
   /* a clear strip under the filters, and a soft edge once the page scrolls, so what
      passes underneath disappears cleanly instead of looking cut off */
-  padding-bottom:var(--sp-2);transition:box-shadow .15s;
+  padding-bottom:var(--sp-3);border-bottom:1px solid transparent;transition:box-shadow .15s,border-color .15s;
 }
-html.page-scrolled .dash-sticky{box-shadow:0 10px 14px -12px rgba(15,23,42,.35);}
+html.page-scrolled .dash-sticky{border-bottom-color:var(--line-strong);box-shadow:0 14px 18px -14px rgba(15,23,42,.45);}
 
 /* header strip */
 .item-header{
