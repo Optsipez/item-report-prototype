@@ -435,17 +435,15 @@ function dashCompute(){
   R.onOrderUnits = pos.reduce((a, p) => a + p.units, 0);
   R.lateUnits = R.latePOs.reduce((a, p) => a + p.units, 0);
   R.soonUnits = R.soonPOs.reduce((a, p) => a + p.units, 0);
-  // POs Expired: status "Pending" and created less than 15 days before
-  // today (today's date, not the data date). Oldest first -- closest to the
-  // 15-day mark. Status comes from PO_SHIP; created from PO_CREATED.
+  // POs Expired (logistics' rule): still Pending -- Under Process, Short Ship, Next
+  // Booking or no logistics entry all map to Pending -- with its ETA (logistics' New
+  // ETA, else the system Arrival Date) before the 15th of the current month. By
+  // mid-month anything due earlier should already be booked. Oldest ETA first.
   const today = new Date(); today.setHours(0, 0, 0, 0);
-  R.expired = pos.map(p => {
-    const status = String((PO_SHIP[p.po] || [])[2] || '').trim().toLowerCase();
-    const created = PO_CREATED[p.po];
-    const age = created ? Math.round((today - new Date(created + 'T00:00:00')) / DAY) : null;
-    return { ...p, status, created, age };
-  }).filter(p => p.status === 'pending' && p.age != null && p.age >= 0 && p.age < 15)
-    .sort((a, b) => b.age - a.age);
+  R.expiredCutoff = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-15';
+  R.expired = pos.filter(p => String((PO_SHIP[p.po] || [])[2] || '').trim().toLowerCase() === 'pending' && p.eta < R.expiredCutoff)
+    .map(p => ({ ...p, age: Math.round((today - new Date(p.eta + 'T00:00:00')) / DAY) }))
+    .sort((a, b) => a.eta < b.eta ? -1 : a.eta > b.eta ? 1 : 0);
   return R;
 }
 
@@ -2191,11 +2189,11 @@ function renderDashboard(){
           landing.map(p => '<tr class="dash-pick dash-po" data-po="' + dashEsc(p.po) + '" title="Show the items on this PO"><td class="l po"><b class="mono">' + dashEsc(p.po) + '</b></td><td class="l muted">' + dashEsc(vname(p.vendor)) + '</td><td>' + dashInt(p.units) + '</td><td class="l dash-landing-st">' + dashEsc(p.status) + '</td><td>' + dashEsc(dashDate(p.eta)) + ' <small>(' + (p.in < 0 ? -p.in + ' d ago' : p.in + ' d') + ')</small></td></tr>').join('') + '</tbody></table></div>' +
             '<button type="button" class="dash-btn ghost dash-more" data-list="soon">See all ' + dashInt(landing.length) + ' POs (' + dashInt(dashPOCodes(landing).size) + ' items) &rarr;</button>'
           : '<p class="dash-empty">No POs with this status.</p>') + '</section>' +
-      '<section class="dash-card tone-warn"><h3>POs Expired <span>status Pending, created under 15 days ago</span></h3>' +
-        (R.expired.length ? '<div class="dash-table-scroll"><table class="dash-table"><thead><tr><th class="l po">PO</th><th class="l vend">Vendor</th><th>Created</th><th>Days</th><th>Units</th></tr></thead><tbody>' +
-          R.expired.map(p => '<tr class="dash-pick dash-po" data-po="' + dashEsc(p.po) + '" title="Show the items on this PO"><td class="l po"><b class="mono">' + dashEsc(p.po) + '</b></td><td class="l">' + dashEsc(vcodeName(p.vendor)) + '</td><td>' + dashEsc(dashDate(p.created)) + '</td><td class="bad">' + p.age + ' d</td><td>' + dashInt(p.units) + '</td></tr>').join('') + '</tbody></table></div>' +
+      '<section class="dash-card tone-warn"><h3>POs Expired <span>still Pending, ETA before ' + dashEsc(dashDate(R.expiredCutoff)) + '</span></h3>' +
+        (R.expired.length ? '<div class="dash-table-scroll"><table class="dash-table"><thead><tr><th class="l po">PO</th><th class="l vend">Vendor</th><th title="Logistics’ New ETA, else the system Arrival Date">ETA</th><th title="Days since the ETA">Days</th><th>Units</th></tr></thead><tbody>' +
+          R.expired.map(p => '<tr class="dash-pick dash-po" data-po="' + dashEsc(p.po) + '" title="Show the items on this PO"><td class="l po"><b class="mono">' + dashEsc(p.po) + '</b></td><td class="l">' + dashEsc(vcodeName(p.vendor)) + '</td><td>' + dashEsc(dashDate(p.eta)) + '</td><td class="bad">' + (p.age > 0 ? p.age + ' d ago' : 'in ' + -p.age + ' d') + '</td><td>' + dashInt(p.units) + '</td></tr>').join('') + '</tbody></table></div>' +
             '<button type="button" class="dash-btn ghost dash-more" data-list="expired">See all ' + dashInt(R.expired.length) + ' POs (' + dashInt(dashPOCodes(R.expired).size) + ' items) &rarr;</button>'
-          : '<p class="dash-empty">No pending POs created in the last 15 days.</p>') + '</section>' +
+          : '<p class="dash-empty">No Pending POs with an ETA before the 15th.</p>') + '</section>' +
       bandT.html +
     '</div>';
 
