@@ -927,7 +927,7 @@ body.view-dashboard .main{margin-left:0;padding-left:var(--sp-7);}
   margin-top:auto;width:100%;padding-top:14px;border-top:1px solid var(--pl-rule);
   font-family:'Cormorant Garamond',Georgia,serif;font-size:22px;font-weight:600;color:var(--pl-brass);
   background:linear-gradient(100deg,var(--pl-brass),var(--pl-brass-hi)) text;-webkit-background-clip:text;-webkit-text-fill-color:transparent;
-  white-space:nowrap;font-variant-numeric:lining-nums tabular-nums;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:lining-nums tabular-nums;
 }
 .primary-row-stat:empty{border-top:0;padding-top:0;}
 .primary-foot{margin:20px 0 0;font-size:13px;color:var(--pl-muted);}

@@ -240,7 +240,7 @@ function fillPrimaryStats(){
       trip: n(vendors) + ' vendors',
       podata: n(pos) + ' open',
       simpim: n(PO_LINES.length) + ' PO lines costed',
-      sales: 'Like for like, year on year',
+      sales: 'L-4-L, year on year',
       compare: 'Any 6, any months',
       foot: (typeof dashAsOfText === 'function' ? dashAsOfText() : 'Figures as of ' + DATA_AS_OF),
     };
