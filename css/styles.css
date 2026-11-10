@@ -1141,7 +1141,11 @@ body.view-dashboard .main{margin-left:0;padding-left:var(--sp-7);}
   position:sticky;top:56px;z-index:10;background:var(--canvas);display:flow-root;
   margin-top:calc(-1 * var(--sp-6));
   will-change:transform;
+  /* a clear strip under the filters, and a soft edge once the page scrolls, so what
+     passes underneath disappears cleanly instead of looking cut off */
+  padding-bottom:var(--sp-2);transition:box-shadow .15s;
 }
+html.page-scrolled .dash-sticky{box-shadow:0 10px 14px -12px rgba(15,23,42,.35);}
 
 /* header strip */
 .item-header{

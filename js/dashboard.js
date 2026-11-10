@@ -846,6 +846,8 @@ const dashChip = (attr, k, v) => '<button type="button" class="chip" ' + attr + 
 // then an array) -- Trip Requirement. Only one such bar exists, so one open
 // flag; a click anywhere outside closes it.
 let dashPlanOpen = false, dashPlanRerender = null;
+// Soft edge under the pinned dashboard header, only once the page has scrolled
+addEventListener('scroll', () => document.documentElement.classList.toggle('page-scrolled', scrollY > 0), { passive: true });
 document.addEventListener('click', e => {
   if(dashPlanOpen && !e.target.closest('.dr-ms-field')){ dashPlanOpen = false; if(dashPlanRerender) dashPlanRerender(); }
 });
