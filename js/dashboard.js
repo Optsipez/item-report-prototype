@@ -1548,13 +1548,15 @@ function salesSummaryHtml(){
   return salesReportHead(SC.label + ' Sales Summary', SC.sub + ' · ' + salesPerLabel(C) + ' against last year') +
     '<div class="dash-kpis">' + salesKpi(SC.label + ' Net Sales', dashCompact(T.cur.net), salesPerLabel(C), '', 'AED ' + dashInt(T.cur.net)) + salesGrowthKpi('L-4-L Growth', T.cur.net, T.prev.net, 'on the same months last year') +
       salesKpi('Margin', pct(T.cur.net - T.cur.cost, T.cur.net, 1), 'was ' + pct(T.prev.net - T.prev.cost, T.prev.net, 1) + ' last year') + salesGrowthKpi('YTD Growth', T.cur.net, T.fy.net, 'against all of ' + (C.cy - 1) + ', ' + dashCompact(T.fy.net) + ' Net') + '</div>' +
+    // The graphs sit above the tables, or beside them on a wide screen (CSS)
+    '<div class="sales-sum-split"><div class="sales-sum-main">' +
+    '<h2 class="dash-h">Tables <span class="dash-note">Click the boxes below to switch between the 3 tables.</span></h2>' +
+    '<div class="dash-tiles sales-view-tiles">' + views.map(v => '<button type="button" class="dash-tile sales-view' + (v.id === salesSummaryView ? ' on' : '') + '" data-view="' + v.id + '"><span class="dash-tile-k">' + dashEsc(v.title) + '</span><span class="dash-tile-v">' + dashEsc(v.value) + '</span><span class="dash-tile-n">' + dashEsc(v.note) + '</span></button>').join('') + '</div>' +
+    views.find(v => v.id === salesSummaryView).html() + '</div>' +
     '<div class="dash-grid sales-charts">' +
       salesChartCard('Net Sales by month', SC.label + ', this year vs last', salesLineChart(MONTHS, [{ name: String(C.cy), color: '--chart-a', vals: MONTHS.map((_, m) => C.cats.reduce((a, c) => a + c.months[m].cur.net, 0)) }, { name: String(C.cy - 1), color: '--chart-b', vals: MONTHS.map((_, m) => C.cats.reduce((a, c) => a + c.months[m].fy.net, 0)) }])) +
       salesChartCard('L-4-L Growth by department', per + ' ' + C.cy + ' vs ' + (C.cy - 1) + ', best first', salesGrowthBars(salesGrowthRows(C.cats.flatMap(c => c.list)))) +
-    '</div>' +
-    '<h2 class="dash-h">Tables <span class="dash-note">Click the boxes below to switch between the 3 tables.</span></h2>' +
-    '<div class="dash-tiles sales-view-tiles">' + views.map(v => '<button type="button" class="dash-tile sales-view' + (v.id === salesSummaryView ? ' on' : '') + '" data-view="' + v.id + '"><span class="dash-tile-k">' + dashEsc(v.title) + '</span><span class="dash-tile-v">' + dashEsc(v.value) + '</span><span class="dash-tile-n">' + dashEsc(v.note) + '</span></button>').join('') + '</div>' +
-    views.find(v => v.id === salesSummaryView).html();
+    '</div></div>';
 }
 /* ---------- Compare: up to 6 of anything against each other, over any months ----------
    Compare PUDA v PUDA, vendor v vendor, store v store and so on, inside the Show
