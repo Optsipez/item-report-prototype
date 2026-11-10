@@ -3218,8 +3218,8 @@ function mrgRem(m){
   if(m == null) return 'CNA';
   return m < 1 ? 'UCS' : m < 1.85 ? 'PSM' : m < 1.95 ? 'ASM' : 'GSM';
 }
-// "3.0,—" -- this year, last year; — = no sales that year
-const mrgHistory = (cur, prev) => [cur, prev].map(m => m == null ? '—' : m.toFixed(1)).join(',');
+// "3.0,x" -- this year, last year; x = no sales that year
+const mrgHistory = (cur, prev) => [cur, prev].map(m => m == null ? 'x' : m.toFixed(1)).join(',');
 function tripRows(scope){
   return ITEMS.filter(it => dashItemInScope(it, scope)).map(it => {
     const soh = sohValue(it);

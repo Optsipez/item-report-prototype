@@ -309,7 +309,7 @@ function dashGrnMove(it){
     it, cur: { date: it['Lrcv Date'], qty: q, st: stCur }, prev: { mon: mo(prev), qty: rcv(prev), st: stPrev },
     d: stCur - stPrev,
     recovery: recoveryPct(tripSoldSinceReceipt(it), sohValue(it), q),
-    mrg: yearSaleMargin(it['Item Code'], REPORT_MONTH.year),
+    mrg: yearSaleMargin(it['Item Code'], REPORT_MONTH.year), mrgPrev: yearSaleMargin(it['Item Code'], REPORT_MONTH.year - 1),
   };
 }
 function dashCompute(){
@@ -527,11 +527,11 @@ function dashMoverTable(rows, up, total){
   return '<div class="dash-table-scroll"><table class="dash-table"><thead><tr><th class="l item">Item</th>' +
     '<th title="Latest GRN: date · qty received">Latest GRN</th><th title="Sold in the 3 months from the latest GRN ÷ its qty">Sell-thru 3M</th>' +
     '<th title="The GRN before it: month · qty received">Previous GRN</th><th title="Sold in the 3 months from the previous GRN ÷ its qty">Sell-thru 3M</th>' +
-    '<th title="Sold since the latest GRN ÷ its qty (0% while SOH is still at or above it)">Recovery</th><th title="This year’s margin factor, net sales ÷ COGS">Margin</th><th title="Units sold in the last 3 complete months">Now 3M</th></tr></thead><tbody>' +
+    '<th title="Sold since the latest GRN ÷ its qty (0% while SOH is still at or above it)">Recovery</th><th title="Margin factor (net sales ÷ COGS): this year, last year. — = no sales that year. Rising checks this year only.">Margin<br><small>this yr, last yr</small></th><th title="Units sold in the last 3 complete months">Now 3M</th></tr></thead><tbody>' +
     rows.map(x => '<tr>' + dashItemCell(x.it) +
       '<td>' + grn(fmtLrcvDate(x.cur.date), x.cur.qty) + '</td><td class="' + (up ? 'good' : 'bad') + '"><b>' + pct(x.cur.st) + '</b></td>' +
       '<td>' + grn(MON[x.prev.mon.m] + ' ' + String(x.prev.mon.year).slice(2), x.prev.qty) + '</td><td>' + pct(x.prev.st) + '</td>' +
-      '<td>' + pct(x.recovery) + '</td><td>' + (x.mrg == null ? '—' : x.mrg.toFixed(2)) + '</td><td>' + dashInt(x.s3) + '</td></tr>').join('') + '</tbody></table></div>' +
+      '<td>' + pct(x.recovery) + '</td><td style="white-space:nowrap">' + [x.mrg, x.mrgPrev].map(m => m == null ? '—' : m.toFixed(2)).join(', ') + '</td><td>' + dashInt(x.s3) + '</td></tr>').join('') + '</tbody></table></div>' +
     '<button type="button" class="dash-btn ghost dash-more" data-movers="' + (up ? 'up' : 'down') + '">See all ' + dashInt(total) + ' ' + (up ? 'rising' : 'falling') + ' items &rarr;</button>';
 }
 
