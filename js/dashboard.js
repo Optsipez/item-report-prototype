@@ -1303,6 +1303,11 @@ const salesReportHead = (title, sub) => '<div class="sales-report-head"><h2>' + 
 const salesKpi = (k, v, n, tone, title) => '<div class="dash-kpi' + (tone ? ' ' + tone : '') + '"' + (title ? ' title="' + dashEsc(title) + '"' : '') + '><span class="dash-kpi-k">' + dashEsc(k) + '</span><span class="dash-kpi-v">' + dashEsc(v) + '</span><span class="dash-kpi-n">' + dashEsc(n) + '</span></div>';
 const salesGrowthKpi = (k, cur, prev, n) => { const g = prev > 0 ? (cur / prev - 1) * 100 : null;
   return salesKpi(k, g == null ? '—' : (g > 0 ? '+' : '') + g.toFixed(1) + '%', n, g == null ? '' : g < 0 ? 'down' : 'up'); };
+// Several KPIs in one box, side by side (salesKpi / salesGrowthKpi markup inside); the
+// box's top accent follows the first one's tone, each figure keeps its own colour
+const salesKpiJoin = (...parts) => { const tone = (parts[0].match(/^<div class="dash-kpi (up|down)/) || [])[1];
+  return '<div class="dash-kpi sales-kpi-join"' + (tone ? ' style="--kpi-accent:var(--' + (tone === 'up' ? 'pos' : 'neg') + ')"' : '') + '>' +
+    parts.map(p => p.replace('<div class="dash-kpi', '<div class="sales-kpi-part')).join('') + '</div>'; };
 /* Charts sit above each report's table, which stays the place for every number.
    Colours (--chart-a/-b, --chart-up/-down) pass the colour-blind palette check.
    data-tip carries the hover text, shown by salesWireTips(). */
@@ -1586,8 +1591,9 @@ function salesSummaryHtml(){
     { id: 'month', title: 'Sales by month', value: dashInt(C.cats.length), note: (C.cats.length === 1 ? 'category' : 'categories') + ' month by month, against ' + (C.cy - 1), html: () => '<section class="dash-card wide tone-pos dash-bands"><h3>Sales by month <span>' + dashEsc(per) + ' ' + C.cy + ' and ' + (C.cy - 1) + ', then full year ' + (C.cy - 1) + '</span></h3>' + summaryTable('Month', byMonth) + '</section>' },
   ];
   return salesReportHead(SC.label + ' Sales Summary', SC.sub + ' · ' + salesPerLabel(C) + ' against last year') +
-    '<div class="dash-kpis">' + salesKpi(SC.label + ' Net Sales', dashCompact(T.cur.net), salesPerLabel(C), '', 'AED ' + dashInt(T.cur.net)) + salesGrowthKpi('L-4-L Growth', T.cur.net, T.prev.net, 'on the same months last year') +
-      salesKpi('Margin', pct(T.cur.net - T.cur.cost, T.cur.net, 1), 'was ' + pct(T.prev.net - T.prev.cost, T.prev.net, 1) + ' last year') + salesGrowthKpi('YTD Growth', T.cur.net, T.fy.net, 'against all of ' + (C.cy - 1) + ', ' + dashCompact(T.fy.net) + ' Net') + '</div>' +
+    '<div class="dash-kpis">' + salesKpi(SC.label + ' Net Sales', dashCompact(T.cur.net), salesPerLabel(C), '', 'AED ' + dashInt(T.cur.net)) + salesKpiJoin(salesGrowthKpi('L-4-L Growth', T.cur.net, T.prev.net, 'on the same months last year'),
+      salesGrowthKpi('YTD Growth', T.cur.net, T.fy.net, 'against all of ' + (C.cy - 1) + ', ' + dashCompact(T.fy.net) + ' Net'),
+      salesKpi('Margin', pct(T.cur.net - T.cur.cost, T.cur.net, 1), 'was ' + pct(T.prev.net - T.prev.cost, T.prev.net, 1) + ' last year')) + '</div>' +
     // The graphs sit above the tables, or beside them on a wide screen (CSS)
     '<div class="sales-sum-split"><div class="sales-sum-main">' +
     '<h2 class="dash-h">Tables <span class="dash-note">Click the boxes below to switch between the 3 tables.</span></h2>' +
