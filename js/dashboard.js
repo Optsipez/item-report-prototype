@@ -465,9 +465,8 @@ function dashActions(R){
   if(!tabs.some(t => t.id === dashTab)) dashTab = (tabs.find(t => t.n > 0) || tabs[0]).id;
   const cur = tabs.find(t => t.id === dashTab);
   dashCurrentTab = cur;
-  // Split in two -- the tiles sit inside the dashboard's frozen header band
-  // (see .dash-sticky in renderDashboard()), but the detail card below them
-  // scrolls normally, same as any other section.
+  // Split in two -- the tiles and the detail card are placed separately
+  // by renderDashboard().
   const tilesHtml = '<div class="dash-tiles">' + tabs.map(t =>
       '<button type="button" class="dash-tile' + (t.id === dashTab ? ' on' : '') + (t.n && t.tone ? ' ' + t.tone : '') + '" data-tab="' + t.id + '">' +
         '<span class="dash-tile-k">' + t.title + '</span><span class="dash-tile-v">' + dashInt(t.n) + '</span><span class="dash-tile-n">' + dashEsc(t.sub) + '</span></button>').join('') + '</div>';
@@ -2124,9 +2123,10 @@ function renderDashboard(){
       '<div class="dash-links">' + (!dashHeaderCollapsed && (dashScopeIsSet() || dashBandPeriod.mode !== '3') ? '<button type="button" class="dash-btn ghost filters-active-btn" id="dashReset">Show everything</button>' : '') + '<a class="dash-btn ghost" href="#products">All Products &rarr;</a><a class="dash-btn ghost" href="#lookup">Item Lookup &rarr;</a>' +
         '<button type="button" class="dash-btn ghost" id="dashHeaderToggle" title="' + (dashHeaderCollapsed ? 'Show the Show me bar and Needs attention tiles' : 'Hide the Show me bar and Needs attention tiles, keep just this line') + '">' + (dashHeaderCollapsed ? 'Expand &#9662;' : 'Collapse &#9652;') + '</button>' +
       '</div></div>' +
-    (dashHeaderCollapsed ? '' : '<p class="dash-scope-note dash-note">These filters apply to the whole dashboard.</p>' + dashScopeBar(dashScope, dashVendorAmbiguous, { headless: true, noReset: true }) +
-      '<h2 class="dash-h">Needs attention <span>' + dashEsc(scopeLine) + '</span> <span class="dash-note">Click the boxes below to switch between the 4 tables.</span></h2>' + actions.tilesHtml) +
+    (dashHeaderCollapsed ? '' : '<p class="dash-scope-note dash-note">These filters apply to the whole dashboard.</p>' + dashScopeBar(dashScope, dashVendorAmbiguous, { headless: true, noReset: true })) +
     '</div>' +
+    // Only the title and filters stay pinned; Needs attention scrolls with the page
+    (dashHeaderCollapsed ? '' : '<h2 class="dash-h">Needs attention <span>' + dashEsc(scopeLine) + '</span> <span class="dash-note">Click the boxes below to switch between the 4 tables.</span></h2>' + actions.tilesHtml) +
     actions.detailHtml +
     '<h2 class="dash-h">How it’s trading <span>last 3 complete months (' + dashEsc(winLabel) + ') vs the 3 before</span></h2>' +
     '<div class="dash-kpis">' +
