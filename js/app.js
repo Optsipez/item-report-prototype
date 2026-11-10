@@ -621,6 +621,8 @@ ITEMS.forEach(it => {
   it['STK Age'] = age.label;
   it['__stkAgeSno'] = age.sno;
   if(lrcvEstimated(it)) it['Lrcv Qty'] = it['SOH'];
+  // sales margin (net sales ÷ COGS) this year, last year -- same as Rising / Falling
+  it['Mrg 2Y'] = [REPORT_MONTH.year, REPORT_MONTH.year - 1].map(y => { const m = yearSaleMargin(it['Item Code'], y); return m == null ? '—' : m.toFixed(2); }).join(', ');
 });
 /* SOH (and SM, which is derived from it) are cached on the item rather than
    recomputed on every read — but SOH now moves with the SR Qty Oman toggle,
@@ -1680,7 +1682,8 @@ const COLUMN_LAYOUT = [
       { field:'Was (Aed)', label:'Was', fmt:'money0' },
       { field:'Now (Aed)', label:'Now', fmt:'money0' },
       { field:'Disct%', label:'Disct%', fmt:'pct' },
-      { field:'MRG Factor', label:'Mrg', fmt:'x2' } ] },
+      { field:'Mrg 2Y', label:'Mrg',
+        tip:'Sales margin factor (net sales ÷ COGS): this year, last year. — = no sales that year.' } ] },
   { type:'core', field:'Nav Stock', label:'Nav Stk', sortable:true, stack:true,
     tip:'Navision Stock = Navision U-SOH + M-SOH (UAE stock on hand + Oman market stock).\nCurrently sourced from Book2.xlsx; moves to the live Navision feed later.' },
   { type:'core', field:'SOH', label:'SOH', sortable:true,
