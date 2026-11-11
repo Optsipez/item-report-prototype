@@ -2367,6 +2367,8 @@ table.year-matrix tr.year-row td{animation:popIn .22s cubic-bezier(.16,1,.3,1) b
   .sales-sum-split > .sales-charts .sales-line .ax{font-size:19px;}
   .sales-sum-split > .sales-charts .sales-line .pt{r:6px;}
   .sales-sum-split > .sales-charts .sales-line .ln{stroke-width:3;}
+  /* frozen: the page is scrolled down to the table, so the graphs stay pinned beside it */
+  html.sales-frozen .sales-sum-split > .sales-charts{position:sticky;top:64px;max-height:calc(100vh - 78px);overflow-y:auto;}
 }
 :is(#salesRoot,#compareRoot) .sales-charts .dash-card + .dash-card{margin-top:0;}
 .sales-legend{display:flex;gap:var(--sp-4);margin:0 0 var(--sp-3);font-size:var(--fs-xs);color:var(--ink-soft);}

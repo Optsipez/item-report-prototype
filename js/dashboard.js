@@ -2069,7 +2069,7 @@ function salesApplyFreeze(){
 window.addEventListener('hashchange', salesApplyFreeze);
 window.addEventListener('resize', salesApplyFreeze);
 window.addEventListener('wheel', e => {
-  if(!salesFrozen || !document.documentElement.classList.contains('sales-frozen') || !e.target.closest || e.target.closest('.primary-overlay,.login-overlay,.band-wrap')) return;
+  if(!salesFrozen || !document.documentElement.classList.contains('sales-frozen') || !e.target.closest || e.target.closest('.primary-overlay,.login-overlay,.band-wrap,.sales-sum-split > .sales-charts')) return;
   const wrap = salesFrozenWrap(), unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1;
   if(!wrap) return;
   e.preventDefault();
