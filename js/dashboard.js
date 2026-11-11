@@ -46,7 +46,11 @@ const DASH_LANDING_ORDER = ['GRN Pending', 'At Port', 'In Transit', 'Released'];
 const DASH_LANDING_VIEWS = [['', 'All', DASH_LANDING_ORDER], ['port', 'GRN Pending + At Port', ['GRN Pending', 'At Port']], ['transit', 'In Transit', ['In Transit']], ['released', 'Released', ['Released']]];
 let dashLandingView = '';
 let dashReorderMode = 'cover';     // 'cover' (SM+PM) | 'recovery' (Recovery%) -- buyer's choice of lens
-let dashReorderMonths = 5;         // Cover mode's cutoff (SM+PM < this), editable in the UI
+// Cover mode's cutoffs, each "under this many months", editable in the UI; null = no limit.
+// SIM = SM (stock cover), PIM = PM (on-order cover), TIM = SIM + PIM. Default: SIM under 5.
+const DASH_REORDER_LIM_DEFAULT = { sim: 5, pim: null, tim: null };
+let dashReorderLim = { ...DASH_REORDER_LIM_DEFAULT };
+const DASH_REORDER_LIM_NAMES = [['sim', 'SIM'], ['pim', 'PIM'], ['tim', 'TIM']];
 let dashReorderRecoveryPct = 30;   // Recovery mode's cutoff (Recovery% > this), editable in the UI
 let dashMoverRecoveryPct = 70;     // Rising / Falling recovery cutoff, editable in the UI
 const DASH_MOVER_MRG = 1.95;       // Rising needs this year's margin at GSM or better
@@ -335,7 +339,7 @@ function dashCompute(){
       // Repeat-order criteria -- buyer picks the lens (dashReorderMode):
       // 'cover': combined cover -- stock (SM) plus what's already on order
       // (PM), both in months at the item's own best-average sales pace --
-      // under dashReorderMonths (5 by default). AVG floored at 1 (not 0)
+      // checked against dashReorderLim (SIM / PIM / TIM, default SIM < 5). AVG floored at 1 (not 0)
       // so a zero-sales item with something already on order comes out as
       // a huge, correctly-disqualifying cover number instead of a divide-
       // by-zero. avg > 0 is its own separate gate: without it, an item
@@ -353,7 +357,7 @@ function dashCompute(){
       const recovery = recoveryPct(soldSinceLrcv, sohValue(it), Number(it['Lrcv Qty']) || 0);
       const qualifies = dashReorderMode === 'recovery'
         ? (recovery != null && recovery > dashReorderRecoveryPct)
-        : (avg > 0 && sm + pm < dashReorderMonths);
+        : (avg > 0 && [sm, pm, sm + pm].every((v, i) => { const lim = dashReorderLim[DASH_REORDER_LIM_NAMES[i][0]]; return lim == null || v < lim; }));
       if(qualifies){
         R.reorder.push({ it, soh, po, avg, sm, pm, recovery, atRisk: rate * price });
       }
@@ -475,7 +479,7 @@ function dashActions(R){
     { id: 'reorder', title: 'Reorder now', n: R.reorder.length, sub: R.reorderVendors.length + ' vendors \u00b7 AED ' + dashCompact(R.reorderAtRisk) + '/mo sales at risk', tone: 'warn',
       note: dashReorderMode === 'recovery'
         ? 'Selling items (Plan Codes A, K, C and P only) with Recovery % (0% if SOH ≥ Lrcv Qty, else sold since the last receipt ÷ Lrcv Qty) over ' + dashReorderRecoveryPct + '% (adjustable below; 30 is the default). Ranked by Recovery%, highest first. Buyers order per vendor; click a vendor to open its items in All Products.'
-        : 'Selling items (Plan Codes A, K, C and P only) whose combined cover — stock (SM) plus what’s already on order (PM), both in months at the item’s own best-average sales pace — is under ' + dashReorderMonths + ' months (adjustable below; 5 is the default). Ranked by combined cover, least first. Buyers order per vendor; click a vendor to open its items in All Products.',
+        : 'Selling items (Plan Codes A, K, C and P only) with ' + (DASH_REORDER_LIM_NAMES.filter(([k]) => dashReorderLim[k] != null).map(([k, n]) => n + ' under ' + dashReorderLim[k]).join(' and ').replace(/$/, ' months') .replace(/^ months$/, 'any cover')) + '. SIM = stock cover, PIM = on-order cover, TIM = SIM + PIM, all in months at the item’s own best-average sales pace. Leave a box empty for no limit (default: SIM under 5). Ranked by TIM, least first. Buyers order per vendor; click a vendor to open its items in All Products.',
       table: '<table class="dash-table"><thead><tr><th class="l item">Item</th><th>CPC</th><th class="l vend">Vendor</th><th>' + (dashReorderMode === 'recovery' ? 'Recovery%' : 'Cover') + '</th><th>Sales at risk / mo</th></tr></thead><tbody>' +
           R.reorder.map(x => '<tr>' + dashItemCell(x.it) + dashPlanCell(x.it) + '<td class="l muted">' + dashEsc(vname(x.it['Vendor Code'])) + '</td><td>' + (dashReorderMode === 'recovery' ? (x.recovery == null ? '—' : Math.round(x.recovery) + '%') : (x.sm + x.pm).toFixed(1) + ' mo') + '</td><td><b>AED ' + dashCompact(x.atRisk) + '</b></td></tr>').join('') + '</tbody></table>',
       codes: R.reorder.map(x => x.it['Item Code']), vendors: dashVendorsOf(R.reorder), sort: null },
@@ -508,7 +512,7 @@ function dashActions(R){
         '</div>' +
         (dashReorderMode === 'recovery'
           ? '<label class="page-jump" title="Items qualify when Recovery% is over this. Default is 30.">Over<input type="number" id="dashReorderRecoveryInput" min="0" step="1" value="' + dashReorderRecoveryPct + '">%</label>'
-          : '<label class="page-jump" title="Items qualify when combined SM+PM cover is under this many months. Default is 5.">Under<input type="number" id="dashReorderMonthsInput" min="0.5" step="0.5" value="' + dashReorderMonths + '">months</label>') : '') +
+          : DASH_REORDER_LIM_NAMES.map(([k, n]) => '<label class="page-jump" title="Items qualify when ' + n + ' is under this many months. Empty = no limit.">' + n + ' &lt;<input type="number" class="dash-reorder-lim" data-lim="' + k + '" min="0" step="0.5" placeholder="any" value="' + (dashReorderLim[k] == null ? '' : dashReorderLim[k]) + '"></label>').join('') + '<span class="page-jump">months</span>') : '') +
       (cur.n ? '<button type="button" class="dash-btn" id="dashOpenAll">Open ' + (cur.id === 'late' ? 'their ' + dashInt(cur.codes.length) + ' items' : 'all ' + dashInt(cur.n)) + ' in All Products &rarr;</button>' : '') +
       (cur.n && cur.vendors ? '<button type="button" class="dash-btn ghost" id="dashOpenVendors" title="Every item from the vendors on this list, not just the flagged ones">All items from these ' + dashInt(cur.vendors.length) + ' vendors &rarr;</button>' : '') + '</div>' +
       '<p class="dash-note">' + dashEsc(cur.note) + '</p>' +
@@ -2236,16 +2240,16 @@ function renderDashboard(){
     dashReorderMode = b.dataset.mode;
     renderDashboard();
   }));
-  const reorderMonthsInput = $('dashReorderMonthsInput');
-  if(reorderMonthsInput){
-    const commitReorderMonths = () => {
-      const v = Number(reorderMonthsInput.value);
-      dashReorderMonths = v > 0 ? v : 5;
+  root.querySelectorAll('.dash-reorder-lim').forEach(inp => {
+    const commit = () => {
+      const s = inp.value.trim(), v = Number(s), next = s === '' || !(v > 0) ? null : v;
+      if(next === dashReorderLim[inp.dataset.lim]) return;
+      dashReorderLim = { ...dashReorderLim, [inp.dataset.lim]: next };
       renderDashboard();
     };
-    reorderMonthsInput.addEventListener('blur', commitReorderMonths);
-    reorderMonthsInput.addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); commitReorderMonths(); } });
-  }
+    inp.addEventListener('blur', commit);
+    inp.addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); commit(); } });
+  });
   const moverInput = $('dashMoverRecoveryInput');
   const commitMover = () => { const v = Number(moverInput.value); dashMoverRecoveryPct = v >= 0 ? v : 70; renderDashboard(); };
   moverInput.addEventListener('blur', commitMover);

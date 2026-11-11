@@ -691,6 +691,9 @@ body.view-dashboard .main{margin-left:0;padding-left:var(--sp-7);}
 .dash-detail{margin-bottom:var(--sp-2);}
 .dash-detail-head{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-4);margin-bottom:var(--sp-2);}
 .dash-detail-head h3{margin:0;flex:1;}
+/* controls never break inside themselves; when there isn't room the row wraps */
+.dash-detail-head{flex-wrap:wrap;row-gap:var(--sp-2);}
+.dash-detail-head > *{white-space:nowrap;}
 .dash-seg{display:inline-flex;border:1px solid var(--line-strong);border-radius:var(--r-sm);overflow:hidden;}
 .dash-seg button{background:var(--panel);border:0;padding:6px 12px;font-size:var(--fs-sm);font-weight:600;color:var(--ink-soft);cursor:pointer;font-family:inherit;}
 .dash-seg button + button{border-left:1px solid var(--line-strong);}
