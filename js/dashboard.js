@@ -1777,8 +1777,8 @@ function cmpFmt(v){
 const cmpAxisFmt = v => cmp.show === 'growth' || cmp.show === 'share' || cmp.measure === 'mPct' || cmp.measure === 'disc' ? v.toFixed(Number.isInteger(v) ? 0 : 1) + (cmp.show === 'growth' && cmpMeasure()[2] ? '' : '%')
   : cmp.measure === 'asp' ? dashInt(v) : dashCompact(v);
 function cmpLineChart(labels, series){   // series: { name, color, vals, dash }; a null leaves a gap; huge growth is pinned to the top
-  // drawn about as wide as it shows (cards take ~430px), so a big screen gets a wider chart, not a taller one
-  const W = Math.max(1000, Math.min(2000, window.innerWidth - 430)), H = 440, L = 62, Rt = 14, Tp = 14, B = 26, clip = cmp.show === 'growth' && !cmpMeasure()[2];
+  // drawn about as wide as it shows (the list takes ~500px), so a big screen gets a wider chart, not a taller one
+  const W = Math.max(1000, Math.min(2000, window.innerWidth - 540)), H = 440, L = 62, Rt = 14, Tp = 14, B = 26, clip = cmp.show === 'growth' && !cmpMeasure()[2];
   const seen = series.flatMap(s => s.vals).filter(v => v != null).map(v => clip ? Math.min(v, CMP_GROWTH_CLIP) : v);
   const pinZero = true;   // bars always stand on 0
   let lo = seen.length ? Math.min(...seen, ...(pinZero ? [0] : [])) : 0, hi = seen.length ? Math.max(...seen, ...(pinZero ? [0] : [])) : 1;
@@ -1817,6 +1817,21 @@ const cmpSimTone = m => m == null ? '' : m > 12 ? ' bad' : m < 2 ? ' warn' : '';
 function cmpDrivers(T, P){
   const p0 = P.qty ? P.net / P.qty : T.qty ? T.net / T.qty : 0, vol = (T.qty - P.qty) * p0;
   return { change: T.net - P.net, vol, price: T.net - P.net - vol };
+}
+// A small this-against-earlier chart for one pick, on its own scale: the shape, not the size
+function cmpSpark(r, labels){
+  const n = labels.length, W = 220, H = 46, on = r.vals.concat(r.prev || []).filter(v => v != null);
+  if(n < 2 || !on.length) return '';
+  let lo = Math.min(...on), hi = Math.max(...on);
+  if(hi === lo){ hi += 1; lo -= 1; }
+  const x = i => 3 + (W - 6) * i / (n - 1), y = v => 4 + (H - 8) * (1 - (v - lo) / (hi - lo));
+  const line = (vals, cls, style) => { let seg = [], out = ''; const flush = () => { if(seg.length > 1) out += '<polyline points="' + seg.join(' ') + '" class="' + cls + '" style="' + style + '"/>'; seg = []; };
+    vals.forEach((v, i) => { if(v == null) flush(); else seg.push(x(i) + ',' + y(v)); }); flush(); return out; };
+  const last = r.vals.map((v, i) => [v, i]).filter(p => p[0] != null).pop();
+  const bw = (W - 6) / (n - 1);
+  const hits = labels.map((l, i) => '<rect x="' + (x(i) - bw / 2) + '" y="0" width="' + bw + '" height="' + H + '" class="hit" data-tip="' + dashEsc(l + '\n' + cmpFmt(r.vals[i]) + (r.prev ? '\nEarlier: ' + cmpFmt(r.prev[i]) : '')) + '"/>').join('');
+  return '<svg class="cmp-spark sales-line" viewBox="0 0 ' + W + ' ' + H + '" role="img">' + (r.prev ? line(r.prev, 'cmp-spark-was', '') : '') + line(r.vals, 'ln', 'stroke:var(' + r.color + ')') +
+    (last ? '<circle cx="' + x(last[1]) + '" cy="' + y(last[0]) + '" r="3.5" class="pt" style="fill:var(' + r.color + ')"/>' : '') + hits + '</svg>';
 }
 function cmpHtml(){
   const P = salesPeriod(), D = cmpData(), last = cmpMonths() - 1;
@@ -1897,6 +1912,7 @@ function cmpHtml(){
     return '<div class="cmp-row" data-focus="' + r.p.slot + '" style="--c:var(' + r.color + ')" title="' + dashEsc(r.name) + '">' +
       '<button type="button" class="cmp-card-x cmp-rank" data-v="' + dashEsc(r.p.v) + '" aria-label="Remove ' + dashEsc(r.name) + '"><b>' + (i + 1) + '</b><i>&times;</i></button>' +
       '<div class="cmp-row-n"><span>' + dashEsc(r.name) + '</span><small>' + (allT ? (r.T.net / allT * 100).toFixed(1) + '%' : '—') + ' share · ' + (m == null ? '—' : m.toFixed(1) + '%') + ' margin' + (hasStock ? ' · SIM <b class="sim-m' + cmpSimTone(sim) + '">' + (sim == null ? '—' : sim.toFixed(1)) + '</b>' : '') + '</small></div>' +
+      (cmpSpark(r, labels) || '<span></span>') +
       '<div class="cmp-row-v"><b>' + cmpFmt(r.total) + '</b><small class="' + (delta == null ? '' : delta < 0 ? 'down' : 'up') + '">' + (delta == null ? '' : cmpArrow(delta) + ' ' + Math.abs(delta).toFixed(1) + (ratio ? ' pts' : '%')) + '</small></div></div>';
   };
   const cards = '<section class="dash-card cmp-list"><h3>' + (cmp.auto ? 'Top ' + rows.length : 'Your picks') + ' <span>' + dashEsc(mName) + (showVs ? ' · change vs earlier' : '') + '</span></h3><div class="cmp-rows">' + rows.map(card).join('') + '</div>' + addRow + '</section>';
