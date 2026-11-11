@@ -1779,7 +1779,7 @@ const cmpAxisFmt = v => cmp.show === 'growth' || cmp.show === 'share' || cmp.mea
 function cmpLineChart(labels, series){   // series: { name, color, vals, dash }; a null leaves a gap; huge growth is pinned to the top
   const W = 1000, H = 370, L = 62, Rt = 14, Tp = 14, B = 26, clip = cmp.show === 'growth' && !cmpMeasure()[2];
   const seen = series.flatMap(s => s.vals).filter(v => v != null).map(v => clip ? Math.min(v, CMP_GROWTH_CLIP) : v);
-  const pinZero = !cmpMeasure()[2] || cmp.show === 'growth';
+  const pinZero = true;   // bars always stand on 0
   let lo = seen.length ? Math.min(...seen, ...(pinZero ? [0] : [])) : 0, hi = seen.length ? Math.max(...seen, ...(pinZero ? [0] : [])) : 1;
   if(hi === lo) hi = lo + 1;
   const raw = (hi - lo) / 5, mag = Math.pow(10, Math.floor(Math.log10(raw))), tick = [1, 2, 2.5, 5, 10].map(k => k * mag).find(t => t >= raw);
@@ -1789,18 +1789,20 @@ function cmpLineChart(labels, series){   // series: { name, color, vals, dash };
   for(let v = min; v <= max + tick / 2; v += tick){ const z = Math.abs(v) < tick / 1e3; grid += '<line x1="' + L + '" x2="' + (W - Rt) + '" y1="' + y(v) + '" y2="' + y(v) + '" class="' + (z ? 'base' : 'grid') + '"/><text x="' + (L - 8) + '" y="' + (y(v) + 4) + '" class="ax end">' + dashEsc(z ? '0' : cmpAxisFmt(v)) + '</text>'; }
   const every = Math.ceil(labels.length / 13);
   const xs = labels.map((m, i) => i % every ? '' : '<text x="' + x(i) + '" y="' + (H - 7) + '" class="ax mid">' + dashEsc(m) + '</text>').join('');
-  const lines = series.map(s => {
-    let seg = [], out = '';
-    const flush = () => { if(seg.length > 1) out += '<polyline points="' + seg.join(' ') + '" class="ln" style="stroke:var(' + s.color + ')' + (s.dash ? ';stroke-dasharray:5 4;stroke-width:1.5' : '') + '"/>'; seg = []; };
+  // Grouped bars: one per pick in each period, rising from 0 with a rounded end;
+  // an earlier-period series (dash) is drawn as a dark tick across its pick's bar
+  const bw = (W - L - Rt) / labels.length, picks = series.filter(s => !s.dash), gw = bw * .78, w = Math.max(1, gw / picks.length - 2);
+  const cy = v => y(clip ? Math.min(v, CMP_GROWTH_CLIP) : v), y0 = y(Math.max(min, Math.min(0, max)));
+  const lines = picks.map((s, j) => {
+    const bx = i => x(i) - gw / 2 + j * (w + 2) + 1, prev = series.find(e => e.dash && e.slot === s.slot);
+    let out = '';
     s.vals.forEach((v, i) => {
-      if(v == null){ flush(); return; }
-      const px = x(i), py = y(clip ? Math.min(v, CMP_GROWTH_CLIP) : v);
-      seg.push(px + ',' + py);
-      if(!s.dash) out += '<circle cx="' + px + '" cy="' + py + '" r="4" class="pt" style="fill:var(' + s.color + ')"/>';
+      if(v == null) return;
+      const top = cy(v), h = Math.abs(y0 - top), r = Math.min(4, w / 2, h), up = top <= y0, X = bx(i), e = top;
+      if(h > 0) out += '<path class="bar" style="fill:var(' + s.color + ')" d="M' + X + ',' + y0 + 'V' + (up ? e + r : e - r) + 'Q' + X + ',' + e + ' ' + (X + r) + ',' + e + 'H' + (X + w - r) + 'Q' + (X + w) + ',' + e + ' ' + (X + w) + ',' + (up ? e + r : e - r) + 'V' + y0 + 'Z"/>';
     });
-    flush();
+    if(prev) prev.vals.forEach((v, i) => { if(v != null) out += '<line class="ev" x1="' + (bx(i) - 1) + '" x2="' + (bx(i) + w + 1) + '" y1="' + cy(v) + '" y2="' + cy(v) + '"/>'; });
     return '<g class="cmp-g" data-s="' + s.slot + '">' + out + '</g>'; }).join('');
-  const bw = (W - L - Rt) / labels.length;
   const hits = labels.map((m, i) => '<rect x="' + (x(i) - bw / 2) + '" y="' + Tp + '" width="' + bw + '" height="' + (H - Tp - B) + '" class="hit" data-tip="' + dashEsc(m + '\n' + [...series].sort((a, b) => (b.vals[i] == null ? -Infinity : b.vals[i]) - (a.vals[i] == null ? -Infinity : a.vals[i])).map(s => s.name + ': ' + cmpFmt(s.vals[i])).join('\n')) + '"/>').join('');
   return '<svg class="sales-line" viewBox="0 0 ' + W + ' ' + H + '" role="img">' + grid + xs + lines + hits + '</svg>';
 }
@@ -1920,9 +1922,9 @@ function cmpHtml(){
     const series = rows.flatMap(r => [{ name: r.name, color: r.color, vals: r.vals, slot: r.p.slot }].concat(earlier ? [{ name: r.name + ' (earlier)', color: r.color, vals: r.prev, dash: true, slot: r.p.slot }] : []));
     const clipped = cmp.show === 'growth' && !ratio && rows.some(r => r.vals.some(v => v > CMP_GROWTH_CLIP));
     const head = '<div class="cmp-chart-tools">' + seg('cmpGrain', [['m', 'Month'], ['q', 'Quarter'], ['y', 'Year']], cmp.grain) + seg('cmpShow', CMP_SHOW, cmp.show, v => ratio && !['value', 'growth'].includes(v)) +
-      (showVs ? '<button type="button" class="dash-btn ghost' + (cmp.earlierLines ? ' cmp-on' : '') + '" id="cmpEarlier">Earlier period lines</button>' : '') + '</div>';
+      (showVs ? '<button type="button" class="dash-btn ghost' + (cmp.earlierLines ? ' cmp-on' : '') + '" id="cmpEarlier">Earlier period marks</button>' : '') + '</div>';
     const legend = '<div class="sales-legend">' + rows.map(r => '<span data-focus="' + r.p.slot + '"><i style="background:var(' + r.color + ')"></i>' + dashEsc(r.name) + '</span>').join('') + '</div>';
-    return salesChartCard(mName + ' over time', (earlier ? 'dashed: ' + vsLow : 'hover a card to pick out its line') + (clipped ? ' · above ' + CMP_GROWTH_CLIP + '% pinned to the top' : ''), head + legend + '<div class="cmp-chart">' + cmpLineChart(labels, series) + '</div>');
+    return salesChartCard(mName + ' over time', (earlier ? 'dark ticks: ' + vsLow : 'hover a card to pick out its bars') + (clipped ? ' · above ' + CMP_GROWTH_CLIP + '% pinned to the top' : ''), head + legend + '<div class="cmp-chart">' + cmpLineChart(labels, series) + '</div>');
   })() : '';
   // What moved it: units against avg price (needs units, so not for stores)
   const canSplit = hasEarlier && !isStore && rows.length;
