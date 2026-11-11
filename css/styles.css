@@ -2295,58 +2295,41 @@ table.year-matrix tr.year-row td{animation:popIn .22s cubic-bezier(.16,1,.3,1) b
 /* the answer in words */
 .cmp-verdict{margin:var(--sp-4) 0;max-width:1100px;font-size:15px;line-height:1.55;color:var(--ink-soft);}
 .cmp-verdict b{color:var(--ink);font-weight:600;}
-/* scorecards */
-.cmp-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(205px,1fr));gap:var(--sp-3);margin-bottom:var(--sp-4);}
-#compareRoot .cmp-cards .cmp-card{position:relative;margin:0;padding:var(--sp-3) var(--sp-4);border-top:3px solid var(--c,var(--line-strong));display:flex;flex-direction:column;min-width:0;}
-.cmp-card-x{position:absolute;top:6px;right:6px;border:0;background:none;color:var(--ink-faint);font-size:16px;line-height:1;padding:3px 5px;cursor:pointer;border-radius:var(--r-sm);}
-.cmp-card-x:hover{color:var(--ink);background:var(--s-100);}
-.cmp-card-name{font-size:var(--fs-sm);font-weight:600;color:var(--ink-soft);padding-right:16px;min-height:2.7em;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
-.cmp-card-v{font-size:25px;font-weight:700;letter-spacing:-.02em;color:var(--ink);font-variant-numeric:tabular-nums;margin-top:2px;}
-.cmp-card-d{font-size:var(--fs-xs);font-weight:600;min-height:1.5em;margin-bottom:6px;}
-.cmp-card-d span{font-weight:400;color:var(--ink-faint);}
 #compareRoot .up{color:var(--pos,#15803d);}
 #compareRoot .down{color:#dc2626;}
-.cmp-spark{margin:0 0 8px;}
-.cmp-spark .ln{stroke-width:2.5;}
-.cmp-spark-was{fill:none;stroke:var(--s-400);stroke-width:1.5;stroke-dasharray:4 3;}
-.cmp-card-foot{display:flex;justify-content:space-between;gap:6px;margin-top:auto;padding-top:8px;border-top:1px solid var(--line);font-size:var(--fs-2xs);color:var(--ink-faint);}
-.cmp-card-foot span{display:flex;flex-direction:column;gap:1px;}
-.cmp-card-foot b{font-size:var(--fs-sm);font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums;}
-.cmp-card-foot b.bad{color:#dc2626;}
-.cmp-card-foot b.warn{color:var(--warn);}
-#compareRoot .cmp-cards .cmp-add{border-top-style:dashed;gap:8px;justify-content:center;background:transparent;box-shadow:none;}
-.cmp-add-k{font-size:var(--fs-sm);font-weight:600;color:var(--ink-soft);}
-.cmp-add input{width:100%;box-sizing:border-box;padding:7px 10px;font:inherit;font-size:var(--fs-sm);color:var(--ink);background:var(--panel);border:1px solid var(--line-strong);border-radius:var(--r-sm);}
-.cmp-add input:focus{outline:none;border-color:var(--primary);box-shadow:var(--ring);}
-.cmp-add-btns{display:flex;gap:6px;}
-.cmp-add-btns .dash-btn{flex:1;}
-/* picks down the left, charts on the right */
-.cmp-layout{display:grid;grid-template-columns:310px minmax(0,1fr);gap:var(--sp-4);align-items:start;margin-bottom:var(--sp-5);}
-.cmp-layout > .cmp-cards{display:flex;flex-direction:column;gap:var(--sp-2);margin:0;}
-.cmp-main{display:flex;flex-direction:column;gap:var(--sp-4);min-width:0;}
-#compareRoot .cmp-main > .dash-card,#compareRoot .cmp-layout .dash-card + .dash-card{margin:0;}
-#compareRoot .cmp-layout .cmp-cards .cmp-card{padding:8px 12px 8px 16px;border:1px solid var(--line);border-radius:var(--r-md,10px);overflow:hidden;transition:box-shadow .12s,transform .12s;}
-#compareRoot .cmp-layout .cmp-cards .cmp-card::before{content:'';position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--c,var(--line-strong));}
-.cmp-layout .cmp-cards .cmp-card:not(.cmp-add):hover{box-shadow:var(--sh-md);transform:translateX(2px);}
-.cmp-layout .cmp-card-x{top:5px;right:5px;}
-.cmp-layout .cmp-card-name{display:flex;align-items:center;gap:8px;min-height:0;padding-right:20px;font-size:var(--fs-sm);color:var(--ink);}
-.cmp-layout .cmp-card-name span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-.cmp-rank{flex:none;display:inline-grid;place-items:center;width:19px;height:19px;border-radius:50%;background:var(--c);color:#fff;font-size:10.5px;font-weight:700;font-variant-numeric:tabular-nums;}
-.cmp-card-mid{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3);margin:2px 0 0 27px;}
-.cmp-layout .cmp-card-v{font-size:18px;margin:0;line-height:1.2;}
-.cmp-layout .cmp-card-d{margin:0;min-height:0;line-height:1.3;}
-.cmp-card-mid .cmp-spark{flex:none;width:104px;height:30px;margin:0;}
-.cmp-layout .cmp-card-foot{gap:var(--sp-3);justify-content:flex-start;padding-top:0;margin:3px 0 0 27px;border-top:0;}
-.cmp-layout .cmp-card-foot span{flex-direction:row;align-items:baseline;gap:4px;}
-.cmp-layout .cmp-card-foot b{font-size:var(--fs-xs);}
-#compareRoot .cmp-layout .cmp-cards .cmp-add{border-style:dashed;padding:12px 14px;}
-#compareRoot .cmp-layout .cmp-cards .cmp-add::before{display:none;}
-.cmp-main .cmp-drivers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-3) var(--sp-6);}
-@media (max-width:1100px){
-  .cmp-layout{grid-template-columns:minmax(0,1fr);}
-  .cmp-layout > .cmp-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));}
-}
-@media (max-width:640px){.cmp-main .cmp-drivers{grid-template-columns:minmax(0,1fr);}}
+/* the picks as one list, level with the chart; What moved runs full width under both */
+.cmp-layout{display:grid;grid-template-columns:360px minmax(0,1fr);gap:var(--sp-4);margin-bottom:var(--sp-5);}
+#compareRoot .cmp-layout > .dash-card{margin:0;min-width:0;}
+.cmp-layout > .dash-card:nth-child(n+3){grid-column:1/-1;}
+#compareRoot .cmp-list{display:flex;flex-direction:column;padding:var(--sp-4) var(--sp-4) var(--sp-3);}
+.cmp-list h3{margin-bottom:var(--sp-2);}
+.cmp-rows{flex:1;display:flex;flex-direction:column;}
+.cmp-row{flex:1;max-height:60px;position:relative;display:grid;grid-template-columns:22px minmax(0,1fr) auto;align-items:center;gap:10px;min-height:40px;padding:4px 8px 4px 10px;border-top:1px solid var(--line);border-radius:6px;transition:background .12s;}
+.cmp-row:first-child{border-top-color:transparent;}
+.cmp-row::before{content:'';position:absolute;left:0;top:7px;bottom:7px;width:3px;border-radius:2px;background:var(--c);}
+.cmp-row:hover{background:var(--s-50,#f8fafc);}
+.cmp-row:hover,.cmp-row:hover + .cmp-row{border-top-color:transparent;}
+.cmp-rank{display:grid;place-items:center;width:22px;height:22px;padding:0;border:0;border-radius:50%;background:var(--c);color:#fff;cursor:pointer;font:700 11px/1 inherit;font-variant-numeric:tabular-nums;}
+.cmp-rank i{display:none;font-style:normal;font-size:15px;font-weight:600;}
+.cmp-row:hover .cmp-rank b{display:none;}
+.cmp-row:hover .cmp-rank i{display:block;}
+.cmp-rank:hover{filter:brightness(.85);}
+.cmp-row-n,.cmp-row-v{display:flex;flex-direction:column;gap:1px;min-width:0;line-height:1.25;}
+.cmp-row-n span{font-size:var(--fs-sm);font-weight:600;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.cmp-row-n small{font-size:var(--fs-2xs);color:var(--ink-faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.cmp-row-n small b{font-weight:600;color:var(--ink-soft);}
+.cmp-row-n small b.bad{color:#dc2626;}
+.cmp-row-n small b.warn{color:var(--warn);}
+.cmp-row-v{align-items:flex-end;}
+.cmp-row-v b{font-size:15px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums;letter-spacing:-.01em;}
+.cmp-row-v small{font-size:var(--fs-2xs);font-weight:600;font-variant-numeric:tabular-nums;min-height:1.25em;}
+.cmp-list-add{display:flex;gap:6px;align-items:center;margin-top:var(--sp-2);padding-top:var(--sp-3);border-top:1px solid var(--line);}
+.cmp-list-add input{flex:1;min-width:0;padding:6px 10px;font:inherit;font-size:var(--fs-sm);color:var(--ink);background:var(--panel);border:1px solid var(--line-strong);border-radius:var(--r-sm);}
+.cmp-list-add input:focus{outline:none;border-color:var(--primary);box-shadow:var(--ring);}
+.cmp-list-add .dash-btn{padding:6px 10px;font-size:var(--fs-xs);flex:none;}
+.cmp-add-k{flex:1;font-size:var(--fs-xs);color:var(--ink-faint);}
+.cmp-layout .cmp-drivers{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:var(--sp-3) var(--sp-6);}
+@media (max-width:1100px){.cmp-layout{grid-template-columns:minmax(0,1fr);}}
 /* main chart */
 .cmp-chart-tools{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-3);margin-bottom:var(--sp-3);}
 .cmp-chart-tools .dash-seg button{padding:5px 10px;font-size:var(--fs-xs);}

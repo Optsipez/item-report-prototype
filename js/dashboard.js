@@ -1818,21 +1818,6 @@ function cmpDrivers(T, P){
   const p0 = P.qty ? P.net / P.qty : T.qty ? T.net / T.qty : 0, vol = (T.qty - P.qty) * p0;
   return { change: T.net - P.net, vol, price: T.net - P.net - vol };
 }
-// A small this-against-earlier chart for one pick, on its own scale: the shape, not the size
-function cmpSpark(r, labels){
-  const n = labels.length, W = 220, H = 46, on = r.vals.concat(r.prev || []).filter(v => v != null);
-  if(n < 2 || !on.length) return '';
-  let lo = Math.min(...on), hi = Math.max(...on);
-  if(hi === lo){ hi += 1; lo -= 1; }
-  const x = i => 3 + (W - 6) * i / (n - 1), y = v => 4 + (H - 8) * (1 - (v - lo) / (hi - lo));
-  const line = (vals, cls, style) => { let seg = [], out = ''; const flush = () => { if(seg.length > 1) out += '<polyline points="' + seg.join(' ') + '" class="' + cls + '" style="' + style + '"/>'; seg = []; };
-    vals.forEach((v, i) => { if(v == null) flush(); else seg.push(x(i) + ',' + y(v)); }); flush(); return out; };
-  const last = r.vals.map((v, i) => [v, i]).filter(p => p[0] != null).pop();
-  const bw = (W - 6) / (n - 1);
-  const hits = labels.map((l, i) => '<rect x="' + (x(i) - bw / 2) + '" y="0" width="' + bw + '" height="' + H + '" class="hit" data-tip="' + dashEsc(l + '\n' + cmpFmt(r.vals[i]) + (r.prev ? '\nEarlier: ' + cmpFmt(r.prev[i]) : '')) + '"/>').join('');
-  return '<svg class="cmp-spark sales-line" viewBox="0 0 ' + W + ' ' + H + '" role="img">' + (r.prev ? line(r.prev, 'cmp-spark-was', '') : '') + line(r.vals, 'ln', 'stroke:var(' + r.color + ')') +
-    (last ? '<circle cx="' + x(last[1]) + '" cy="' + y(last[0]) + '" r="3.5" class="pt" style="fill:var(' + r.color + ')"/>' : '') + hits + '</svg>';
-}
 function cmpHtml(){
   const P = salesPeriod(), D = cmpData(), last = cmpMonths() - 1;
   // First visit: this year, January to the latest complete month
@@ -1903,21 +1888,18 @@ function cmpHtml(){
   const verdict = say.length ? '<p class="cmp-verdict">' + say.join(' ') + '</p>' : '';
   // One scorecard per pick, biggest first, each with this period against the earlier one
   const avail = ranked.filter(([v]) => !picks.some(p => p.v === v)).slice(0, 3000);
-  const addCard = '<div class="dash-card cmp-card cmp-add">' + (picks.length < CMP_MAX ? '<span class="cmp-add-k">Add a ' + dashEsc(dimName) + '</span><input id="cmpAdd" list="cmpAddList" placeholder="Type or pick…" autocomplete="off"><datalist id="cmpAddList">' + avail.map(([v]) => '<option value="' + dashEsc(cmpLabel(v, D)) + '">').join('') + '</datalist>' : '<span class="cmp-add-k">' + CMP_MAX + ' at most: remove one to add another</span>') +
-    '<div class="cmp-add-btns"><button type="button" class="dash-btn ghost" id="cmpTop">Top ' + CMP_MAX + '</button>' + (picks.length ? '<button type="button" class="dash-btn ghost" id="cmpClear">Clear</button>' : '') + '</div></div>';
-  // A compact row card: rank and name, the figure and its change beside a sparkline, then share / margin / SIM
+  const addRow = '<div class="cmp-list-add">' + (picks.length < CMP_MAX ? '<input id="cmpAdd" list="cmpAddList" placeholder="Add a ' + dashEsc(dimName) + '…" autocomplete="off"><datalist id="cmpAddList">' + avail.map(([v]) => '<option value="' + dashEsc(cmpLabel(v, D)) + '">').join('') + '</datalist>' : '<span class="cmp-add-k">' + CMP_MAX + ' at most</span>') +
+    '<button type="button" class="dash-btn ghost" id="cmpTop">Top ' + CMP_MAX + '</button>' + (picks.length ? '<button type="button" class="dash-btn ghost" id="cmpClear">Clear</button>' : '') + '</div>';
+  // One slim row per pick, so all ten sit level with the chart; the rank turns into × on hover to remove it
   const card = (r, i) => {
     const delta = showVs && r.total != null && r.prevTotal != null ? (ratio ? r.total - r.prevTotal : r.prevTotal > 0 ? (r.total / r.prevTotal - 1) * 100 : null) : null;
     const sim = hasStock ? cmpSim(D, r.p.v) : null, m = margin(r);
-    return '<div class="dash-card cmp-card" data-focus="' + r.p.slot + '" style="--c:var(' + r.color + ')" title="' + dashEsc(r.name) + '">' +
-      '<button type="button" class="cmp-card-x" data-v="' + dashEsc(r.p.v) + '" aria-label="Remove ' + dashEsc(r.name) + '">&times;</button>' +
-      '<div class="cmp-card-name"><span class="cmp-rank">' + (i + 1) + '</span><span>' + dashEsc(r.name) + '</span></div>' +
-      '<div class="cmp-card-mid"><div><div class="cmp-card-v">' + cmpFmt(r.total) + '</div>' +
-      '<div class="cmp-card-d' + (delta == null ? '' : delta < 0 ? ' down' : ' up') + '">' + (delta == null ? '&nbsp;' : cmpArrow(delta) + ' ' + Math.abs(delta).toFixed(1) + (ratio ? ' pts' : '%') + ' <span>vs earlier</span>') + '</div></div>' +
-      cmpSpark(r, labels) + '</div>' +
-      '<div class="cmp-card-foot"><span>Share <b>' + (allT ? (r.T.net / allT * 100).toFixed(1) + '%' : '—') + '</b></span><span>Margin <b>' + (m == null ? '—' : m.toFixed(1) + '%') + '</b></span>' + (hasStock ? '<span>SIM <b class="sim-m' + cmpSimTone(sim) + '">' + (sim == null ? '—' : sim.toFixed(1)) + '</b></span>' : '') + '</div></div>';
+    return '<div class="cmp-row" data-focus="' + r.p.slot + '" style="--c:var(' + r.color + ')" title="' + dashEsc(r.name) + '">' +
+      '<button type="button" class="cmp-card-x cmp-rank" data-v="' + dashEsc(r.p.v) + '" aria-label="Remove ' + dashEsc(r.name) + '"><b>' + (i + 1) + '</b><i>&times;</i></button>' +
+      '<div class="cmp-row-n"><span>' + dashEsc(r.name) + '</span><small>' + (allT ? (r.T.net / allT * 100).toFixed(1) + '%' : '—') + ' share · ' + (m == null ? '—' : m.toFixed(1) + '%') + ' margin' + (hasStock ? ' · SIM <b class="sim-m' + cmpSimTone(sim) + '">' + (sim == null ? '—' : sim.toFixed(1)) + '</b>' : '') + '</small></div>' +
+      '<div class="cmp-row-v"><b>' + cmpFmt(r.total) + '</b><small class="' + (delta == null ? '' : delta < 0 ? 'down' : 'up') + '">' + (delta == null ? '' : cmpArrow(delta) + ' ' + Math.abs(delta).toFixed(1) + (ratio ? ' pts' : '%')) + '</small></div></div>';
   };
-  const cards = '<aside class="cmp-cards">' + rows.map(card).join('') + addCard + '</aside>';
+  const cards = '<section class="dash-card cmp-list"><h3>' + (cmp.auto ? 'Top ' + rows.length : 'Your picks') + ' <span>' + dashEsc(mName) + (showVs ? ' · change vs earlier' : '') + '</span></h3><div class="cmp-rows">' + rows.map(card).join('') + '</div>' + addRow + '</section>';
   // Main chart: one solid line per pick; the earlier period is on the cards, and here on request
   const main = rows.length ? (() => {
     const earlier = cmp.earlierLines && rows[0].prev;
@@ -1926,7 +1908,7 @@ function cmpHtml(){
     const head = '<div class="cmp-chart-tools">' + seg('cmpGrain', [['m', 'Month'], ['q', 'Quarter'], ['y', 'Year']], cmp.grain) + seg('cmpShow', CMP_SHOW, cmp.show, v => ratio && !['value', 'growth'].includes(v)) +
       (showVs ? '<button type="button" class="dash-btn ghost' + (cmp.earlierLines ? ' cmp-on' : '') + '" id="cmpEarlier">Earlier period marks</button>' : '') + '</div>';
     const legend = '<div class="sales-legend">' + rows.map(r => '<span data-focus="' + r.p.slot + '"><i style="background:var(' + r.color + ')"></i>' + dashEsc(r.name) + '</span>').join('') + '</div>';
-    return salesChartCard(mName + ' over time', (earlier ? 'dark ticks: ' + vsLow : 'hover a card to pick out its bars') + (clipped ? ' · above ' + CMP_GROWTH_CLIP + '% pinned to the top' : ''), head + legend + '<div class="cmp-chart">' + cmpLineChart(labels, series) + '</div>');
+    return salesChartCard(mName + ' over time', (earlier ? 'dark ticks: ' + vsLow : 'hover a name to pick out its bars') + (clipped ? ' · above ' + CMP_GROWTH_CLIP + '% pinned to the top' : ''), head + legend + '<div class="cmp-chart">' + cmpLineChart(labels, series) + '</div>');
   })() : '';
   // What moved it: units against avg price (needs units, so not for stores)
   const canSplit = hasEarlier && !isStore && rows.length;
@@ -1968,7 +1950,7 @@ function cmpHtml(){
     '<p class="band-period-note sales-foot">Sales are held by month, so there is no true day-by-day: Per day is the period’s figure ÷ its days.' + (partial ? ' * ' + MONTHS[cmpPartial() % 12] + ' runs to ' + dashEsc(dashDate(SALES_AS_OF)) + ', so compare it on Per day.' : '') + ' Margin leaves consignment sales out, values keep them in.' + (hasStock ? ' SIM: months of stock at the last 3 complete months’ COGS, as on SIM PIM.' : '') + (isStore ? ' Store sales are held by department, so only KAF/WOS, Category and Department filters apply here.' : '') + '</p></section>';
   cmpExportData = { dimName, mName, perText, showName, labels, rows, all, showVs, wins, margin };
   // The picks down the left, the charts on the right
-  return hero + controls + filters + verdict + '<div class="cmp-layout">' + cards + '<div class="cmp-main">' + main + drivers + '</div></div>' + movers + table;
+  return hero + controls + filters + verdict + '<div class="cmp-layout">' + cards + main + drivers + '</div>' + movers + table;
 }
 // Period buttons, from the latest complete month back
 function cmpQuick(P){
