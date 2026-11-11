@@ -2276,7 +2276,8 @@ table.year-matrix tr.year-row td{animation:popIn .22s cubic-bezier(.16,1,.3,1) b
 .sales-report-head p{margin:3px 0 0;font-size:var(--fs-sm);color:var(--ink-soft);}
 :is(#salesRoot,#compareRoot) .dash-card + .dash-card{margin-top:var(--sp-5);}
 :is(#salesRoot,#compareRoot){--chart-a:#a3781d;--chart-b:#0284c7;--chart-up:#047857;--chart-down:#fb7185;}
-#compareRoot{--cmp-1:#a3781d;--cmp-2:#0284c7;--cmp-3:#7c3aed;--cmp-4:#047857;--cmp-5:#db2777;--cmp-6:#ea580c;}   /* passes the colour-blind check in this order */
+#compareRoot{--cmp-1:#a3781d;--cmp-2:#0284c7;--cmp-3:#7c3aed;--cmp-4:#047857;--cmp-5:#db2777;--cmp-6:#ea580c;   /* 1-6 pass the colour-blind check in this order */
+  --cmp-7:#06b6d4;--cmp-8:#64748b;--cmp-9:#84cc16;--cmp-10:#1e3a8a;}   /* 7-10 lean on the rank number too */
 #compareRoot{--chart-up:#047857;--chart-down:#fb7185;}
 #compareRoot .dash-hero{margin:var(--sp-2) 0 var(--sp-3);}
 /* control bar: stays in reach while scrolling, unless the filters are open */
@@ -2319,10 +2320,34 @@ table.year-matrix tr.year-row td{animation:popIn .22s cubic-bezier(.16,1,.3,1) b
 .cmp-add input:focus{outline:none;border-color:var(--primary);box-shadow:var(--ring);}
 .cmp-add-btns{display:flex;gap:6px;}
 .cmp-add-btns .dash-btn{flex:1;}
+/* picks down the left, charts on the right */
+.cmp-layout{display:grid;grid-template-columns:310px minmax(0,1fr);gap:var(--sp-4);align-items:start;margin-bottom:var(--sp-5);}
+.cmp-layout > .cmp-cards{display:flex;flex-direction:column;gap:var(--sp-2);margin:0;}
+.cmp-main{display:flex;flex-direction:column;gap:var(--sp-4);min-width:0;}
+#compareRoot .cmp-main > .dash-card,#compareRoot .cmp-layout .dash-card + .dash-card{margin:0;}
+#compareRoot .cmp-layout .cmp-cards .cmp-card{padding:8px 12px 8px 16px;border:1px solid var(--line);border-radius:var(--r-md,10px);overflow:hidden;transition:box-shadow .12s,transform .12s;}
+#compareRoot .cmp-layout .cmp-cards .cmp-card::before{content:'';position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--c,var(--line-strong));}
+.cmp-layout .cmp-cards .cmp-card:not(.cmp-add):hover{box-shadow:var(--sh-md);transform:translateX(2px);}
+.cmp-layout .cmp-card-x{top:5px;right:5px;}
+.cmp-layout .cmp-card-name{display:flex;align-items:center;gap:8px;min-height:0;padding-right:20px;font-size:var(--fs-sm);color:var(--ink);}
+.cmp-layout .cmp-card-name span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.cmp-rank{flex:none;display:inline-grid;place-items:center;width:19px;height:19px;border-radius:50%;background:var(--c);color:#fff;font-size:10.5px;font-weight:700;font-variant-numeric:tabular-nums;}
+.cmp-card-mid{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3);margin:2px 0 0 27px;}
+.cmp-layout .cmp-card-v{font-size:18px;margin:0;line-height:1.2;}
+.cmp-layout .cmp-card-d{margin:0;min-height:0;line-height:1.3;}
+.cmp-card-mid .cmp-spark{flex:none;width:104px;height:30px;margin:0;}
+.cmp-layout .cmp-card-foot{gap:var(--sp-3);justify-content:flex-start;padding-top:0;margin:3px 0 0 27px;border-top:0;}
+.cmp-layout .cmp-card-foot span{flex-direction:row;align-items:baseline;gap:4px;}
+.cmp-layout .cmp-card-foot b{font-size:var(--fs-xs);}
+#compareRoot .cmp-layout .cmp-cards .cmp-add{border-style:dashed;padding:12px 14px;}
+#compareRoot .cmp-layout .cmp-cards .cmp-add::before{display:none;}
+.cmp-main .cmp-drivers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-3) var(--sp-6);}
+@media (max-width:1100px){
+  .cmp-layout{grid-template-columns:minmax(0,1fr);}
+  .cmp-layout > .cmp-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));}
+}
+@media (max-width:640px){.cmp-main .cmp-drivers{grid-template-columns:minmax(0,1fr);}}
 /* main chart */
-#compareRoot .cmp-split{margin-bottom:var(--sp-4);}
-#compareRoot .cmp-split .dash-card,#compareRoot > .sales-chart{margin:0 0 var(--sp-4);}
-#compareRoot .cmp-split .dash-card{margin:0;}
 .cmp-chart-tools{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-3);margin-bottom:var(--sp-3);}
 .cmp-chart-tools .dash-seg button{padding:5px 10px;font-size:var(--fs-xs);}
 .cmp-chart-tools .dash-btn{padding:5px 10px;font-size:var(--fs-xs);}

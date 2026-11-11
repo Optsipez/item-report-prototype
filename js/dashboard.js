@@ -1655,8 +1655,8 @@ const CMP_MEASURES = [
 ];   // third value: a ratio, so it can't be added up, shared or put per day
 const CMP_SHOW = [['value', 'Actual'], ['perday', 'Per day'], ['running', 'Running total'], ['share', 'Share of all'], ['growth', 'Growth']];
 const CMP_VS = [['', 'Nothing'], ['ly', 'Same months last year'], ['2y', 'Same months 2 years back'], ['prev', 'The period just before']];
-const CMP_MAX = 6, CMP_F = ['qty', 'cost', 'rsp', 'net', 'disc', 'cCost', 'cNet'], CMP_GROWTH_CLIP = 300;
-const CMP_COLORS = ['--cmp-1', '--cmp-2', '--cmp-3', '--cmp-4', '--cmp-5', '--cmp-6'];
+const CMP_MAX = 10, CMP_F = ['qty', 'cost', 'rsp', 'net', 'disc', 'cCost', 'cNet'], CMP_GROWTH_CLIP = 300;
+const CMP_COLORS = Array.from({ length: CMP_MAX }, (_, i) => '--cmp-' + (i + 1));
 let cmp = { dim: 'puda', picks: [], auto: true, measure: 'net', show: 'value', from: null, to: null, grain: 'm', vs: 'ly', scope: { ...DASH_SCOPE_DEFAULTS }, amb: null, filtersOpen: false, earlierLines: false };
 const CMP_SLOT = { get: () => cmp.scope, set: s => { cmp.scope = s; }, getAmb: () => cmp.amb, setAmb: a => { cmp.amb = a; } };
 const cmpMeasure = () => CMP_MEASURES.find(m => m[0] === cmp.measure);
@@ -1777,7 +1777,8 @@ function cmpFmt(v){
 const cmpAxisFmt = v => cmp.show === 'growth' || cmp.show === 'share' || cmp.measure === 'mPct' || cmp.measure === 'disc' ? v.toFixed(Number.isInteger(v) ? 0 : 1) + (cmp.show === 'growth' && cmpMeasure()[2] ? '' : '%')
   : cmp.measure === 'asp' ? dashInt(v) : dashCompact(v);
 function cmpLineChart(labels, series){   // series: { name, color, vals, dash }; a null leaves a gap; huge growth is pinned to the top
-  const W = 1000, H = 370, L = 62, Rt = 14, Tp = 14, B = 26, clip = cmp.show === 'growth' && !cmpMeasure()[2];
+  // drawn about as wide as it shows (cards take ~430px), so a big screen gets a wider chart, not a taller one
+  const W = Math.max(1000, Math.min(2000, window.innerWidth - 430)), H = 440, L = 62, Rt = 14, Tp = 14, B = 26, clip = cmp.show === 'growth' && !cmpMeasure()[2];
   const seen = series.flatMap(s => s.vals).filter(v => v != null).map(v => clip ? Math.min(v, CMP_GROWTH_CLIP) : v);
   const pinZero = true;   // bars always stand on 0
   let lo = seen.length ? Math.min(...seen, ...(pinZero ? [0] : [])) : 0, hi = seen.length ? Math.max(...seen, ...(pinZero ? [0] : [])) : 1;
@@ -1843,8 +1844,8 @@ function cmpHtml(){
   if(cmpMeasure()[2] && !['value', 'growth'].includes(cmp.show)) cmp.show = 'value';
   if(cmp.show === 'growth' && !cmp.vs) cmp.vs = 'ly';
   const B = cmpBuckets(), ranked = [...D.vals.keys()].map(v => [v, cmpSum(D.vals.get(v), B.allMs).net]).sort((a, b) => b[1] - a[1]);
-  // Top 5 follows the filters and months until picks are changed by hand; colours stay with the pick
-  if(cmp.auto) cmp.picks = ranked.slice(0, 5).map(([v], i) => ({ v, slot: i }));
+  // Top 10 follows the filters and months until picks are changed by hand; colours stay with the pick
+  if(cmp.auto) cmp.picks = ranked.slice(0, CMP_MAX).map(([v], i) => ({ v, slot: i }));
   const picks = cmp.picks.filter(p => D.vals.has(p.v));
   const rows = picks.map(p => Object.assign(cmpRow(D.vals.get(p.v), D.all, B), { p, name: cmpLabel(p.v, D), color: CMP_COLORS[p.slot] }));
   const sortKey = r => r.total == null ? -Infinity : r.total;
@@ -1903,19 +1904,20 @@ function cmpHtml(){
   // One scorecard per pick, biggest first, each with this period against the earlier one
   const avail = ranked.filter(([v]) => !picks.some(p => p.v === v)).slice(0, 3000);
   const addCard = '<div class="dash-card cmp-card cmp-add">' + (picks.length < CMP_MAX ? '<span class="cmp-add-k">Add a ' + dashEsc(dimName) + '</span><input id="cmpAdd" list="cmpAddList" placeholder="Type or pick…" autocomplete="off"><datalist id="cmpAddList">' + avail.map(([v]) => '<option value="' + dashEsc(cmpLabel(v, D)) + '">').join('') + '</datalist>' : '<span class="cmp-add-k">' + CMP_MAX + ' at most: remove one to add another</span>') +
-    '<div class="cmp-add-btns"><button type="button" class="dash-btn ghost" id="cmpTop">Top 5</button>' + (picks.length ? '<button type="button" class="dash-btn ghost" id="cmpClear">Clear</button>' : '') + '</div></div>';
-  const card = r => {
+    '<div class="cmp-add-btns"><button type="button" class="dash-btn ghost" id="cmpTop">Top ' + CMP_MAX + '</button>' + (picks.length ? '<button type="button" class="dash-btn ghost" id="cmpClear">Clear</button>' : '') + '</div></div>';
+  // A compact row card: rank and name, the figure and its change beside a sparkline, then share / margin / SIM
+  const card = (r, i) => {
     const delta = showVs && r.total != null && r.prevTotal != null ? (ratio ? r.total - r.prevTotal : r.prevTotal > 0 ? (r.total / r.prevTotal - 1) * 100 : null) : null;
     const sim = hasStock ? cmpSim(D, r.p.v) : null, m = margin(r);
     return '<div class="dash-card cmp-card" data-focus="' + r.p.slot + '" style="--c:var(' + r.color + ')" title="' + dashEsc(r.name) + '">' +
       '<button type="button" class="cmp-card-x" data-v="' + dashEsc(r.p.v) + '" aria-label="Remove ' + dashEsc(r.name) + '">&times;</button>' +
-      '<div class="cmp-card-name">' + dashEsc(r.name) + '</div>' +
-      '<div class="cmp-card-v">' + cmpFmt(r.total) + '</div>' +
-      '<div class="cmp-card-d' + (delta == null ? '' : delta < 0 ? ' down' : ' up') + '">' + (delta == null ? '&nbsp;' : cmpArrow(delta) + ' ' + Math.abs(delta).toFixed(1) + (ratio ? ' pts' : '%') + ' <span>against earlier</span>') + '</div>' +
-      cmpSpark(r, labels) +
-      '<div class="cmp-card-foot"><span>Share<b>' + (allT ? (r.T.net / allT * 100).toFixed(1) + '%' : '—') + '</b></span><span>Margin<b>' + (m == null ? '—' : m.toFixed(1) + '%') + '</b></span>' + (hasStock ? '<span>SIM<b class="sim-m' + cmpSimTone(sim) + '">' + (sim == null ? '—' : sim.toFixed(1)) + '</b></span>' : '') + '</div></div>';
+      '<div class="cmp-card-name"><span class="cmp-rank">' + (i + 1) + '</span><span>' + dashEsc(r.name) + '</span></div>' +
+      '<div class="cmp-card-mid"><div><div class="cmp-card-v">' + cmpFmt(r.total) + '</div>' +
+      '<div class="cmp-card-d' + (delta == null ? '' : delta < 0 ? ' down' : ' up') + '">' + (delta == null ? '&nbsp;' : cmpArrow(delta) + ' ' + Math.abs(delta).toFixed(1) + (ratio ? ' pts' : '%') + ' <span>vs earlier</span>') + '</div></div>' +
+      cmpSpark(r, labels) + '</div>' +
+      '<div class="cmp-card-foot"><span>Share <b>' + (allT ? (r.T.net / allT * 100).toFixed(1) + '%' : '—') + '</b></span><span>Margin <b>' + (m == null ? '—' : m.toFixed(1) + '%') + '</b></span>' + (hasStock ? '<span>SIM <b class="sim-m' + cmpSimTone(sim) + '">' + (sim == null ? '—' : sim.toFixed(1)) + '</b></span>' : '') + '</div></div>';
   };
-  const cards = '<div class="cmp-cards">' + rows.map(card).join('') + addCard + '</div>';
+  const cards = '<aside class="cmp-cards">' + rows.map(card).join('') + addCard + '</aside>';
   // Main chart: one solid line per pick; the earlier period is on the cards, and here on request
   const main = rows.length ? (() => {
     const earlier = cmp.earlierLines && rows[0].prev;
@@ -1965,7 +1967,8 @@ function cmpHtml(){
     '<div class="band-wrap"><table class="dash-table band-table sales-table cmp-table"><thead><tr><th class="l">' + dashEsc(dimName) + '</th>' + labels.map(l => '<th>' + dashEsc(l) + '</th>').join('') + '<th class="band-split">' + totalHead + '</th>' + (showVs ? '<th>Earlier</th><th>Change</th>' : '') + '<th>Share of Net</th><th>Margin %</th>' + (hasStock ? '<th>Stock cost</th><th>SIM</th>' : '') + '<th>Best in</th></tr></thead><tbody>' + body + gap + allRow + '</tbody></table></div>' +
     '<p class="band-period-note sales-foot">Sales are held by month, so there is no true day-by-day: Per day is the period’s figure ÷ its days.' + (partial ? ' * ' + MONTHS[cmpPartial() % 12] + ' runs to ' + dashEsc(dashDate(SALES_AS_OF)) + ', so compare it on Per day.' : '') + ' Margin leaves consignment sales out, values keep them in.' + (hasStock ? ' SIM: months of stock at the last 3 complete months’ COGS, as on SIM PIM.' : '') + (isStore ? ' Store sales are held by department, so only KAF/WOS, Category and Department filters apply here.' : '') + '</p></section>';
   cmpExportData = { dimName, mName, perText, showName, labels, rows, all, showVs, wins, margin };
-  return hero + controls + filters + verdict + cards + (drivers ? '<div class="sim-split cmp-split">' + main + drivers + '</div>' : main) + movers + table;
+  // The picks down the left, the charts on the right
+  return hero + controls + filters + verdict + '<div class="cmp-layout">' + cards + '<div class="cmp-main">' + main + drivers + '</div></div>' + movers + table;
 }
 // Period buttons, from the latest complete month back
 function cmpQuick(P){
