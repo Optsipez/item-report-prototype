@@ -328,10 +328,13 @@ body.view-dashboard .main{margin-left:0;padding-left:var(--sp-7);}
 .dash-kpi.up .dash-kpi-n{color:var(--pos);}
 .dash-kpi.down .dash-kpi-v, .dash-kpi.down .dash-kpi-n{color:var(--neg);}
 .dash-kpi.warn .dash-kpi-v{color:var(--warn);}
-/* Sales summary: L-4-L, YTD Growth and Margin together in one box */
-.dash-kpi.sales-kpi-join{grid-column:span 3;flex-direction:row;padding:0;}
-.sales-kpi-part{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;padding:var(--sp-4) var(--sp-5);}
-.sales-kpi-part + .sales-kpi-part{border-left:1px solid var(--line);}
+/* Sales summary: Net Sales with L-4-L, YTD Growth and Margin as compact lines in the same box */
+.dash-kpi.sales-kpi-join{grid-column:span 2;flex-direction:row;padding:0;}
+.sales-kpi-part{min-width:0;display:flex;flex-direction:column;gap:2px;padding:var(--sp-4) var(--sp-5);}
+.sales-kpi-subs{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:6px;padding:var(--sp-3) var(--sp-5);border-left:1px solid var(--line);}
+.sales-kpi-subs .sales-kpi-part{display:grid;grid-template-columns:96px 64px minmax(0,1fr);align-items:baseline;gap:10px;padding:0;}
+.sales-kpi-subs .dash-kpi-v{font-size:16px;text-align:right;}
+.sales-kpi-subs .dash-kpi-n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .sales-kpi-part.up .dash-kpi-n{color:var(--pos);}
 .sales-kpi-part.down .dash-kpi-v,.sales-kpi-part.down .dash-kpi-n{color:var(--neg);}
 @media (max-width:1100px){.dash-kpi.sales-kpi-join{grid-column:1/-1;}}
