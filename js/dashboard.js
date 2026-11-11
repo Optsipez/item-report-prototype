@@ -1175,7 +1175,8 @@ function simCompute(scope){
   const keyOf = level ? level[2] : it => it['Item Code'];
   const rows = {}, T = { units: 0, cost: 0, poQty: 0, poCost: 0, sUnits: 0, cogs: 0 };
   ITEMS.concat(SALES_ONLY_ITEMS).forEach(it => {
-    if(!dashItemInScope(it, scope)) return;
+    // items with no category in the master (e.g. VAR23-2) are left out
+    if(!(it['Category'] || '').trim() || !dashItemInScope(it, scope)) return;
     const k = keyOf(it) || '', r = rows[k] || (rows[k] = { k, it, units: 0, cost: 0, poQty: 0, poCost: 0, sUnits: 0, cogs: 0 });
     if(!it._salesOnly){
       const soh = Math.max(0, Number(it['SOH']) || 0), p = po[it['Item Code']];
