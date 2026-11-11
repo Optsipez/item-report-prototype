@@ -204,6 +204,8 @@ const dashNormText = s => String(s == null ? '' : s).toLowerCase().replace(/\s+/
 const DASH_TEXT_FIELD = { range: 'Range Name', group: 'Group Desc', puda: 'PUDA Desc' };
 const dashTextValues = {};
 function dashTextMatch(key, val, q){
+  // a multi-pick (SIM PIM) is a list of exact values
+  if(Array.isArray(q)) return !q.length || q.some(v => dashNormText(v) === dashNormText(val));
   if(!q) return true;
   const n = dashNormText(q), v = dashNormText(val);
   if(!dashTextValues[key]) dashTextValues[key] = new Set(ITEMS.map(i => dashNormText(i[DASH_TEXT_FIELD[key]])));
@@ -216,7 +218,8 @@ function dashItemInScope(it, scope){
   return inCatGroup(it['Catg Code'], scope.grp) &&
     scopeFieldMatch(it['Department Desc'], scope.dept) &&
     scopeFieldMatch(it['Category'], scope.cat) &&
-    (!scope.vendor || String(it['Vendor Code']).toUpperCase() === scope.vendor.toUpperCase()) &&
+    (Array.isArray(scope.vendor) ? !scope.vendor.length || scope.vendor.some(v => String(v).toUpperCase() === String(it['Vendor Code']).toUpperCase())
+      : !scope.vendor || String(it['Vendor Code']).toUpperCase() === scope.vendor.toUpperCase()) &&
     dashTextMatch('range', it['Range Name'], scope.range) &&
     dashTextMatch('group', it['Group Desc'], scope.group) &&
     dashTextMatch('puda', it['PUDA Desc'], scope.puda) &&
@@ -889,6 +892,12 @@ const dashChip = (attr, k, v) => '<button type="button" class="chip" ' + attr + 
 // then an array) -- Trip Requirement. Only one such bar exists, so one open
 // flag; a click anywhere outside closes it.
 let dashPlanOpen = false, dashPlanRerender = null;
+// opts.multi (SIM PIM): every field is a tick-box list (scope[key] an array). One
+// panel open at a time; its search text is kept across the re-render a tick causes.
+let dashMsOpen = null, dashMsQuery = '', dashMsScroll = 0, dashMsRerender = null;
+document.addEventListener('click', e => {
+  if(dashMsOpen && !e.target.closest('.dash-ms-field')){ dashMsOpen = null; dashMsQuery = ''; if(dashMsRerender) dashMsRerender(); }
+});
 // Soft edge under the pinned dashboard header, only once the page has scrolled
 addEventListener('scroll', () => document.documentElement.classList.toggle('page-scrolled', scrollY > 0), { passive: true });
 document.addEventListener('click', e => {
@@ -963,21 +972,36 @@ function dashScopeBar(scope = dashScope, amb = dashVendorAmbiguous, opts = {}){
       dashEsc(amb ? amb.raw : scope.vendor) + '" title="' + dashEsc(dashVendorAmbiguousTip(amb)) + '" placeholder="All" autocomplete="off">' +
       dashVendorOptionsHtml(amb) + '</label>' +
     '<datalist id="' + lp + 'dashVendorList">' + uniq('vendor', 'Vendor Code').map(v => '<option value="' + dashEsc(v) + '">').join('') + '</datalist>';
+  // opts.multi: a tick-box list per field; long lists get a search box in the panel
+  const vNames = canSeeVendorName();
+  const ms = (key, label, f, fmt = v => v) => {
+    const sel = [].concat(scope[key] || []).filter(Boolean), vals = uniq(key, f), open = dashMsOpen === key;
+    const sum = !sel.length ? 'All' : sel.length === 1 ? fmt(sel[0]) : sel.length + ' selected';
+    return '<label class="dash-vendor-field dr-ms-field dash-ms-field">' + label +
+      '<button type="button" class="dr-ms-btn dash-ms-btn' + (sel.length ? ' dr-ms-active' : '') + '" data-ms="' + key + '" title="' + dashEsc(sel.map(fmt).join(', ')) + '">' + dashEsc(sum) + '<span class="dr-ms-caret">▾</span></button>' +
+      (open ? '<div class="dr-ms-panel dash-ms-panel" data-ms="' + key + '">' +
+        (vals.length > 12 ? '<input type="search" class="dash-ms-search" placeholder="Search…" value="' + dashEsc(dashMsQuery) + '" autocomplete="off">' : '') +
+        (sel.length ? '<button type="button" class="dr-ms-clear dash-ms-clear">Clear</button>' : '') +
+        vals.map(v => '<label class="dr-ms-opt' + (sel.includes(v) ? ' dr-ms-checked' : '') + '"><input type="checkbox" value="' + dashEsc(v) + '"' + (sel.includes(v) ? ' checked' : '') + '><span class="dr-ms-lbl">' + dashEsc(fmt(v)) + '</span></label>').join('') +
+      '</div>' : '') + '</label>';
+  };
+  const M = opts.multi;
+  const vendorMs = M && ms('vendor', 'Vendor code', 'Vendor Code', c => vNames && VENDOR_CODE_TO_NAME[c] ? c + ' — ' + VENDOR_CODE_TO_NAME[c] : c);
   return '<div class="dash-scope dash-scope-grid' + (opts.vendorBox ? ' has-vendor-box' : '') + '">' + (opts.headless ? '' : '<div class="dash-scope-head"><span class="dash-scope-t">Show me</span>' + reset + '</div>') +
     // Range toggle spans both rows on the left; the 10 filters fill a 5 + 5 grid beside it:
     // Category, Department, Group, Vendor, PUDA on top; Plan, Range Name, Event, Lifestyle, Price Point below.
     '<div class="dash-grp-field"><span class="dash-grp-k">Display Filter</span>' + catGroupSeg('dashGrpSeg', scope.grp) + '</div>' +
-    (opts.vendorBox ? '<div class="dash-vendor-box">' + vendorField + '</div>' : '') +
-    '<label>Category<select id="dashCat">' + opt(uniq('cat', 'Category'), scope.cat) + '</select></label>' +
-    '<label>Department<select id="dashDept">' + opt(uniq('dept', 'Department Desc'), scope.dept) + '</select></label>' +
-    search('dashGroup', 'group', 'Group Desc') +
-    (opts.vendorBox ? '' : vendorField) +
-    search('dashPuda', 'puda', 'PUDA Desc') +
-    planField +
-    search('dashRange', 'range', 'Range Name') +
-    '<label>Event<select id="dashEvent">' + opt(uniq('event', 'Event'), scope.event) + '</select></label>' +
-    '<label>Lifestyle<select id="dashLife"><option value="">All</option>' + uniq('life', 'Lifestyle').map(v => '<option value="' + dashEsc(v) + '"' + (v === scope.life ? ' selected' : '') + '>' + dashEsc(lifestyleLabel(v)) + '</option>').join('') + '</select></label>' +
-    '<label>Price Point<select id="dashPP">' + opt(uniq('pp', 'Price Point'), scope.pp) + '</select></label>' +
+    (opts.vendorBox ? '<div class="dash-vendor-box">' + (M ? vendorMs : vendorField) + '</div>' : '') +
+    (M ? ms('cat', 'Category', 'Category') : '<label>Category<select id="dashCat">' + opt(uniq('cat', 'Category'), scope.cat) + '</select></label>') +
+    (M ? ms('dept', 'Department', 'Department Desc') : '<label>Department<select id="dashDept">' + opt(uniq('dept', 'Department Desc'), scope.dept) + '</select></label>') +
+    (M ? ms('group', 'Group Desc', 'Group Desc') : search('dashGroup', 'group', 'Group Desc')) +
+    (opts.vendorBox ? '' : M ? vendorMs : vendorField) +
+    (M ? ms('puda', 'PUDA Desc', 'PUDA Desc') : search('dashPuda', 'puda', 'PUDA Desc')) +
+    (M ? ms('plan', 'Plan Code (CPC)', 'Current Plan Code') : planField) +
+    (M ? ms('range', 'Range Name', 'Range Name') : search('dashRange', 'range', 'Range Name')) +
+    (M ? ms('event', 'Event', 'Event') : '<label>Event<select id="dashEvent">' + opt(uniq('event', 'Event'), scope.event) + '</select></label>') +
+    (M ? ms('life', 'Lifestyle', 'Lifestyle', lifestyleLabel) : '<label>Lifestyle<select id="dashLife"><option value="">All</option>' + uniq('life', 'Lifestyle').map(v => '<option value="' + dashEsc(v) + '"' + (v === scope.life ? ' selected' : '') + '>' + dashEsc(lifestyleLabel(v)) + '</option>').join('') + '</select></label>') +
+    (M ? ms('pp', 'Price Point', 'Price Point') : '<label>Price Point<select id="dashPP">' + opt(uniq('pp', 'Price Point'), scope.pp) + '</select></label>') +
     (opts.extra ? '<span class="dash-scope-break"></span>' + opts.extra : '') + (opts.headless && !opts.noReset ? reset : '') +
     (chips ? '<div class="filter-chips dash-chips">' + chips + '</div>' : '') +
     '</div>';
@@ -1211,7 +1235,8 @@ function renderSimPim(){
   const C = simCompute(simScope), L = C.level, R = simReportHtml(C);
   const per = dashMonthLabel(C.from) + (C.from === C.to ? '' : ' – ' + dashMonthLabel(C.to));
   const seg = [3, 6, 9, 12].map(m => '<button type="button" data-m="' + m + '" class="' + (m === simMonths ? 'on' : '') + '">' + m + ' months</button>').join('');
-  const vName = simScope.vendor && canSeeVendorName() && VENDOR_CODE_TO_NAME[simScope.vendor] ? simScope.vendor + ' — ' + VENDOR_CODE_TO_NAME[simScope.vendor] + ' · ' : simScope.vendor ? simScope.vendor + ' · ' : '';
+  const vs = [].concat(simScope.vendor || []).filter(Boolean);
+  const vName = vs.length > 1 ? vs.length + ' vendors · ' : vs.length && canSeeVendorName() && VENDOR_CODE_TO_NAME[vs[0]] ? vs[0] + ' — ' + VENDOR_CODE_TO_NAME[vs[0]] + ' · ' : vs.length ? vs[0] + ' · ' : '';
   const card = '<section class="dash-card wide tone-pos dash-bands"><h3>' + dashEsc(vName) + 'By ' + dashEsc(L ? L[1] : 'Item') + ' <span>SIM = stock ÷ avg monthly sales · PIM = on order ÷ avg monthly sales, in months</span></h3>' +
     '<div class="band-period"><div class="dash-seg" id="simMonthsSeg">' + seg + '</div><span class="band-period-note">Average over ' + dashEsc(per) + ' (complete months) · Plan U lines count as 0 average</span></div>' +
     (C.list.length ? R.table : '<p class="dash-empty">Nothing matches these filters.</p>') + '</section>';
@@ -1225,7 +1250,7 @@ function renderSimPim(){
       '</div>' +
       '<div class="dash-links"><button type="button" class="dash-btn ghost" id="simHeaderToggle">' + (simHeaderCollapsed ? 'Expand &#9662;' : 'Collapse &#9652;') + '</button></div>' +
     '</div>' +
-    (simHeaderCollapsed ? '' : dashScopeBar(simScope, simVendorAmbiguous, { headless: true, listPrefix: 'sim', vendorBox: true })) +
+    (simHeaderCollapsed ? '' : dashScopeBar(simScope, simVendorAmbiguous, { headless: true, listPrefix: 'sim', vendorBox: true, multi: true })) +
     '</div>' +
     // the table's card and the charts sit side by side, each on its own
     (C.list.length ? '<div class="sim-split">' + card + R.charts + '</div>' : card);
@@ -2299,6 +2324,41 @@ function renderDashboard(){
 // scoped to root rather than document-wide (the ids repeat).
 function dashWireScopeBar(root, rerender, slot){
   const $ = id => root.querySelector('#' + id);
+  // opts.multi bar (SIM PIM): tick-box lists only
+  if(root.querySelector('.dash-ms-btn')){
+    dashMsRerender = rerender;
+    const setKey = (key, list) => { slot.set({ ...slot.get(), [key]: list }); rerender(); };
+    root.querySelectorAll('.dash-ms-btn').forEach(btn => btn.addEventListener('click', e => {
+      e.preventDefault(); e.stopPropagation();
+      dashMsOpen = dashMsOpen === btn.dataset.ms ? null : btn.dataset.ms; dashMsQuery = ''; dashMsScroll = 0;
+      rerender();
+    }));
+    const panel = root.querySelector('.dash-ms-panel');
+    if(panel){
+      const key = panel.dataset.ms, search = panel.querySelector('.dash-ms-search');
+      const filter = () => { const q = dashNormText(dashMsQuery); panel.querySelectorAll('.dr-ms-opt').forEach(o => { o.style.display = !q || dashNormText(o.textContent).includes(q) ? '' : 'none'; }); };
+      panel.addEventListener('click', e => e.stopPropagation());
+      panel.querySelectorAll('input[type=checkbox]').forEach(cb => cb.addEventListener('change', () => {
+        dashMsScroll = panel.scrollTop;
+        setKey(key, [...panel.querySelectorAll('input[type=checkbox]:checked')].map(x => x.value));
+      }));
+      const clear = panel.querySelector('.dash-ms-clear');
+      if(clear) clear.addEventListener('click', e => { e.preventDefault(); setKey(key, []); });
+      if(search){
+        search.addEventListener('input', () => { dashMsQuery = search.value; filter(); });
+        filter(); search.focus();
+      }
+      panel.scrollTop = dashMsScroll;
+    }
+    root.querySelectorAll('#dashGrpSeg button').forEach(b => b.addEventListener('click', e => { e.preventDefault(); setKey('grp', b.dataset.g); }));
+    const reset = $('dashReset');
+    if(reset) reset.addEventListener('click', () => { dashMsOpen = null; slot.set({ ...DASH_SCOPE_DEFAULTS }); rerender(); });
+    root.querySelectorAll('.dash-chips .chip[data-k]').forEach(chip => chip.addEventListener('click', () => {
+      const cur = [].concat(slot.get()[chip.dataset.k] || []);
+      setKey(chip.dataset.k, cur.filter(v => v !== chip.dataset.v));
+    }));
+    return;
+  }
   const change = () => {
     const raw = $('dashVendor').value;
     const lookup = vendorNameLookup(raw);

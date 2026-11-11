@@ -568,6 +568,11 @@ body.view-dashboard .main{margin-left:0;padding-left:var(--sp-7);}
    field, width:max-content lets it grow to fit the longest option (capped),
    so two-word categories like "Floor Covering" get one line instead of
    wrapping into a misaligned mess. */
+/* SIM PIM's tick-box filters: wider panel for vendor names, a search box on top */
+.dr-ms-panel.dash-ms-panel{max-width:400px;max-height:320px;overflow-x:hidden;}
+.dash-ms-panel .dr-ms-lbl{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.dash-ms-search{flex:none;margin:2px 2px 4px;padding:6px 8px;height:auto !important;font:inherit;font-size:var(--fs-sm);border:1px solid var(--line);border-radius:var(--r-sm);}
+.dash-ms-search:focus{outline:none;border-color:var(--primary);}
 .dr-ms-panel{position:absolute;top:100%;left:0;z-index:30;margin-top:4px;
   min-width:100%;width:max-content;max-width:260px;
   background:var(--panel);border:1px solid var(--line-strong);border-radius:var(--r-md);box-shadow:var(--sh-md);
