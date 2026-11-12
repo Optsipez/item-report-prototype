@@ -1209,8 +1209,9 @@ function simCompute(scope){
       r.units += soh; r.cost += soh * (Number(it['L-Cost (Aed)']) || 0);
       if(p){ r.poQty += p.qty; r.poCost += p.cost; }
     }
-    // Plan U lines count as 0 average sales (their stock and POs still count)
-    if(dashPlan(it) === 'U') return;
+    // Plan U lines count in average COGS but not in average units (user, 2026-11-12;
+    // before that they counted as 0 in both)
+    const planU = dashPlan(it) === 'U';
     // Best of average works month by month on each row's department lines
     const lk = k + '\u0001' + (it['Department Desc'] || '');
     const ln = best ? (lines[lk] || (lines[lk] = { r, u: Array(span).fill(0), c: Array(span).fill(0), cn: Array(span).fill(0) })) : null;
@@ -1221,8 +1222,9 @@ function simCompute(scope){
         if(ln) ln.cn[i] += s[6]; else r.cmNet += s[6];
         if(dropCM) return;
       } else if(s[0] >= from){ r.nNet += s[6]; r.nCogs += s[4]; }
-      if(ln){ ln.u[i] += s[3]; ln.c[i] += s[4]; }
-      else { r.sUnits += s[3]; r.cogs += s[4]; }
+      const u = planU ? 0 : s[3];
+      if(ln){ ln.u[i] += u; ln.c[i] += s[4]; }
+      else { r.sUnits += u; r.cogs += s[4]; }
     });
   });
   if(best){
@@ -1231,7 +1233,7 @@ function simCompute(scope){
     Object.values(lines).forEach(ln => { ln.r.sUnits += bestOf(ln.u); ln.r.cogs += bestOf(ln.c); ln.r.cmNet += bestOf(ln.cn); });
   }
   const n = best ? 1 : to - from + 1;   // Best of average is already a monthly figure
-  const list = Object.values(rows).filter(r => r.units || r.poQty || r.sUnits || r.cmNet).sort((a, b) => b.cost - a.cost || String(a.k).localeCompare(String(b.k)));
+  const list = Object.values(rows).filter(r => r.units || r.poQty || r.sUnits || r.cogs || r.cmNet).sort((a, b) => b.cost - a.cost || String(a.k).localeCompare(String(b.k)));
   list.forEach(r => { r.sUnits *= simProRata; r.cogs *= simProRata; r.cmNet *= simProRata; for(const f in T) T[f] += r[f]; });
   // Calculated COGS for consignment + Mattress: their net sales x 25% x the non-consignment
   // margin -- the row's own, or the overall one when the row has nothing else; totals add up
@@ -1289,7 +1291,7 @@ function renderSimPim(){
   const per = dashMonthLabel(C.from) + (C.from === C.to ? '' : ' – ' + dashMonthLabel(C.to));
   const avgOpts = [3, 6, 9, 12].map(m => [m, m + ' months']).concat([['best', 'Best of average']]);
   const note = (simMonths === 'best' ? 'Mean of the 3, 6, 9 and 12 month averages and the best month (' + per + '), per department'
-    : 'Average over ' + per) + ' · complete months only' + (simProRata !== 1 ? ' · pro-rata ×' + simProRata : '') + ' · Plan U lines count as 0 average';
+    : 'Average over ' + per) + ' · complete months only' + (simProRata !== 1 ? ' · pro-rata ×' + simProRata : '') + ' · Plan U lines count in COGS, not in Qty';
   const vs = [].concat(simScope.vendor || []).filter(Boolean);
   const vName = vs.length > 1 ? vs.length + ' vendors · ' : vs.length && canSeeVendorName() && VENDOR_CODE_TO_NAME[vs[0]] ? vs[0] + ' — ' + VENDOR_CODE_TO_NAME[vs[0]] + ' · ' : vs.length ? vs[0] + ' · ' : '';
   const card = '<section class="dash-card wide tone-pos dash-bands"><h3>' + dashEsc(vName) + 'By ' + dashEsc(L ? L[1] : 'Item') + ' <span>SIM = stock ÷ avg monthly sales · PIM = on order ÷ avg monthly sales, in months</span></h3>' +
