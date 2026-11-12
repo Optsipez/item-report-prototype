@@ -991,7 +991,7 @@ function dashScopeBar(scope = dashScope, amb = dashVendorAmbiguous, opts = {}){
   return '<div class="dash-scope dash-scope-grid' + (opts.vendorBox ? ' has-vendor-box' : '') + '">' + (opts.headless ? '' : '<div class="dash-scope-head"><span class="dash-scope-t">Show me</span>' + reset + '</div>') +
     // Range toggle spans both rows on the left; the 10 filters fill a 5 + 5 grid beside it:
     // Category, Department, Group, Vendor, PUDA on top; Plan, Range Name, Event, Lifestyle, Price Point below.
-    '<div class="dash-grp-field"><span class="dash-grp-k">Display Filter</span>' + catGroupSeg('dashGrpSeg', scope.grp) + '</div>' +
+    '<div class="dash-grp-field"><span class="dash-grp-k">Display Filter</span>' + catGroupSeg('dashGrpSeg', scope.grp) + (opts.grpExtra || '') + '</div>' +
     // the vendor box also holds Range Name, under Vendor code
     (opts.vendorBox ? '<div class="dash-vendor-box">' + (M ? vendorMs : vendorField) + rangeField + '</div>' : '') +
     (M ? ms('cat', 'Category', 'Category') : '<label>Category<select id="dashCat">' + opt(uniq('cat', 'Category'), scope.cat) + '</select></label>') +
@@ -1176,6 +1176,10 @@ const dashMonthEnd = i => new Date(Date.UTC(2024 + Math.floor(i / 12), i % 12 + 
    The month still in progress never counts. simProRata then scales whichever
    average is picked (1 = as is, 0.9 = 10% down, 1.1 = 10% up), units and COGS alike. */
 let simProRata = 1;
+// On KAF, consignment items (Cons. Status = Yes, and consignment sales lines) and the
+// Mattress department are left out unless this is ticked
+let simInclConsMat = false;
+const simDropConsMat = scope => scope.grp === 'KAF' && !simInclConsMat;
 const SIM_BEST_N = [3, 6, 9, 12];
 function simMonthRange(){
   const done = SALES_AS_OF >= dashMonthEnd(SALES_LAST_MONTH) ? SALES_LAST_MONTH : SALES_LAST_MONTH - 1;
@@ -1190,9 +1194,11 @@ function simCompute(scope){
   const start = best ? Math.max(0, Math.min(from, to - 11)) : from, span = to - start + 1;
   const keyOf = level ? level[2] : it => it['Item Code'];
   const rows = {}, lines = {}, T = { units: 0, cost: 0, poQty: 0, poCost: 0, sUnits: 0, cogs: 0 };
+  const dropCM = simDropConsMat(scope);
   ITEMS.concat(SALES_ONLY_ITEMS).forEach(it => {
     // items with no category in the master (e.g. VAR23-2) are left out
     if(!(it['Category'] || '').trim() || !dashItemInScope(it, scope)) return;
+    if(dropCM && (CONS_ITEMS.has(it['Item Code']) || it['Department Desc'] === 'Mattress')) return;
     const k = keyOf(it) || '', r = rows[k] || (rows[k] = { k, it, units: 0, cost: 0, poQty: 0, poCost: 0, sUnits: 0, cogs: 0 });
     if(!it._salesOnly){
       const soh = Math.max(0, Number(it['SOH']) || 0), p = po[it['Item Code']];
@@ -1204,7 +1210,7 @@ function simCompute(scope){
     // Best of average works month by month on each row's department lines
     const ln = best ? (lines[k + '\u0001' + (it['Department Desc'] || '')] || (lines[k + '\u0001' + (it['Department Desc'] || '')] = { r, u: Array(span).fill(0), c: Array(span).fill(0) })) : null;
     (SALES_VALUES[it['Item Code']] || []).forEach(s => {
-      if(s[0] < start || s[0] > to) return;
+      if(s[0] < start || s[0] > to || dropCM && s[2]) return;
       if(ln){ ln.u[s[0] - start] += s[3]; ln.c[s[0] - start] += s[4]; }
       else { r.sUnits += s[3]; r.cogs += s[4]; }
     });
@@ -1284,13 +1290,16 @@ function renderSimPim(){
       '</div>' +
       '<div class="dash-links"><button type="button" class="dash-btn ghost" id="simHeaderToggle">' + (simHeaderCollapsed ? 'Expand &#9662;' : 'Collapse &#9652;') + '</button></div>' +
     '</div>' +
-    (simHeaderCollapsed ? '' : dashScopeBar(simScope, simVendorAmbiguous, { headless: true, listPrefix: 'sim', vendorBox: true, multi: true })) +
+    (simHeaderCollapsed ? '' : dashScopeBar(simScope, simVendorAmbiguous, { headless: true, listPrefix: 'sim', vendorBox: true, multi: true,
+      grpExtra: simScope.grp === 'KAF' ? '<label class="sim-consmat" title="Ticked: consignment items and Mattress count. Unticked: both are left out of stock, orders and sales."><input type="checkbox" id="simConsMat"' + (simInclConsMat ? ' checked' : '') + '> Consignment + Mattress</label>' : '' })) +
     '</div>' +
     // the table's card and the charts sit side by side, each on its own
     (C.list.length ? '<div class="sim-split">' + card + R.charts + '</div>' : card);
   if(!root.dataset.tips){ root.dataset.tips = '1'; salesWireTips(root); }
   if(!simHeaderCollapsed) dashWireScopeBar(root, renderSimPim, SIM_SLOT);
   root.querySelector('#simHeaderToggle').addEventListener('click', () => { simHeaderCollapsed = !simHeaderCollapsed; renderSimPim(); });
+  const cm = root.querySelector('#simConsMat');
+  if(cm) cm.addEventListener('change', () => { simInclConsMat = cm.checked; renderSimPim(); });
   root.querySelector('#simAvgSel').addEventListener('change', e => { simMonths = e.target.value === 'best' ? 'best' : Number(e.target.value); renderSimPim(); });
   const pr = root.querySelector('#simProRata');
   const commitPr = () => { const v = Number(pr.value), next = v > 0 ? Math.round(v * 1000) / 1000 : 1; if(next !== simProRata){ simProRata = next; renderSimPim(); } else pr.value = simProRata; };
