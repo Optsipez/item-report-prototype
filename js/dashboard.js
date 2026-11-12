@@ -2322,8 +2322,10 @@ function renderDashboard(){
     (dashHeaderCollapsed ? '' : '<p class="dash-scope-note dash-note">These filters apply to the whole dashboard.</p>' + dashScopeBar(dashScope, dashVendorAmbiguous, { headless: true, noReset: true })) +
     '</div>' +
     // Only the title and filters stay pinned; Needs attention scrolls with the page
+    // Needs attention: its heading, the 4 tiles and the table they switch, in one box
+    '<div class="dash-attn">' +
     (dashHeaderCollapsed ? '' : '<h2 class="dash-h">Needs attention <span>' + dashEsc(scopeLine) + '</span> <span class="dash-note">Click the boxes below to switch between the 4 tables.</span></h2>' + actions.tilesHtml) +
-    actions.detailHtml +
+    actions.detailHtml + '</div>' +
     '<h2 class="dash-h">How it’s trading <span>last 3 complete months (' + dashEsc(winLabel) + ') vs the 3 before</span></h2>' +
     '<div class="dash-kpis">' +
       kpi('Units sold', dashCompact(R.sold3), delta == null ? 'no prior period' : (delta >= 0 ? '&#9650; ' : '&#9660; ') + Math.abs(delta).toFixed(0) + '% vs the 3 before', delta == null ? '' : (delta >= 0 ? 'up' : 'down')) +

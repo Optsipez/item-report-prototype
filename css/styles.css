@@ -696,6 +696,9 @@ body.view-dashboard .main{margin-left:0;padding-left:var(--sp-7);}
 .dash-tile.bad .dash-tile-v{color:var(--neg);}
 .dash-tile-n{font-size:var(--fs-xs);color:var(--ink-soft);}
 .dash-detail{margin-bottom:var(--sp-2);}
+.dash-attn{margin-top:var(--sp-3);padding:var(--sp-2) var(--sp-5) var(--sp-5);border:1.5px solid var(--line-strong);border-radius:var(--r-lg);background:rgba(15,23,42,.015);}
+.dash-attn > .dash-h{margin-top:var(--sp-3);}
+.dash-attn > .dash-detail{margin-bottom:0;}
 .dash-detail-head{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-4);margin-bottom:var(--sp-2);}
 .dash-detail-head h3{margin:0;flex:1;}
 /* controls never break inside themselves; when there isn't room the row wraps */
