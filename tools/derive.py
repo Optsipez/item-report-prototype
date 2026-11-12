@@ -36,7 +36,7 @@ def sales_years(D):
     return ys
 
 SALES_COLUMNS = ('Item No', 'Year Name', 'Month Name', 'Store No', 'Tot Sold Quantity', 'Tot Sales Cost', 'Tot RSP', 'Tot NET', 'Tot Discount Amount', 'Cons. Status',
-                 'Description', 'Category Code', 'Category Desc', 'Department Code', 'Department Desc', 'Group Desc', 'PUDA Desc', 'Range Name', 'Vendor Code',
+                 'Description', 'Category Code', 'Category Desc', 'Department Code', 'Department Desc', 'Group Desc', 'Subgroup Desc', 'PUDA Desc', 'Range Name', 'Vendor Code',
                  'Current Plan Code', 'Event', 'Lifestyle')
 GRN_COLUMNS = ('SKU', 'GRN DATE', 'Order Date')
 PO_COLUMNS = ('PO No', 'Item Code', 'Description', 'PO Qty', 'PO Status', 'PO Creation Date', 'Ship Date', 'Revised Ship Date', 'Arrival Date', 'FOB Cost LCY', 'Current Plan Code',

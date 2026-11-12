@@ -90,7 +90,8 @@ const dashPOLink = po => 'href="#po=' + encodeURIComponent(po) + '"';
 // be filtered by. dept/cat/vendor came first; range/group/puda/plan match
 // it up to full parity.
 // grp: the All / KAF / WOS range switch ('' = All), see CAT_GROUPS in app.js.
-const DASH_SCOPE_DEFAULTS = { grp: '', dept: '', cat: '', vendor: '', range: '', group: '', puda: '', plan: '', event: '', life: '', pp: '' };
+// sub (Sub Group) is only offered on SIM PIM; elsewhere it stays '' and filters nothing
+const DASH_SCOPE_DEFAULTS = { grp: '', dept: '', cat: '', vendor: '', range: '', group: '', sub: '', puda: '', plan: '', event: '', life: '', pp: '' };
 function dashScopeKey(){ return 'dashScope:' + (CURRENT_EMPLOYEE_ID || 'anon'); }
 function dashLoadScope(){
   let s = null;
@@ -224,6 +225,7 @@ function dashItemInScope(it, scope){
       : !scope.vendor || String(it['Vendor Code']).toUpperCase() === scope.vendor.toUpperCase()) &&
     dashTextMatch('range', it['Range Name'], scope.range) &&
     dashTextMatch('group', it['Group Desc'], scope.group) &&
+    scopeFieldMatch(it['Sub Group Desc'], scope.sub) &&
     dashTextMatch('puda', it['PUDA Desc'], scope.puda) &&
     scopeFieldMatch(planVal, planSel) &&
     scopeFieldMatch(it['Event'], scope.event) && scopeFieldMatch(it['Lifestyle'], scope.life) && scopeFieldMatch(it['Price Point'], scope.pp);
@@ -889,7 +891,7 @@ function renderPOData(){
 // dashboard puts it in its greeting row).
 // One removable chip per set Show me field (same chips as All Products).
 // opts.chips: extra chip HTML (PO Data's dates).
-const DASH_CHIP_LABELS = [['cat', 'Category'], ['dept', 'Department'], ['vendor', 'Vendor code'], ['range', 'Range Name'], ['group', 'Group Desc'], ['puda', 'PUDA Desc'], ['plan', 'Plan Code (CPC)'], ['event', 'Event'], ['life', 'Lifestyle'], ['pp', 'Price Point']];
+const DASH_CHIP_LABELS = [['cat', 'Category'], ['dept', 'Department'], ['vendor', 'Vendor code'], ['range', 'Range Name'], ['group', 'Group Desc'], ['sub', 'Sub Group'], ['puda', 'PUDA Desc'], ['plan', 'Plan Code (CPC)'], ['event', 'Event'], ['life', 'Lifestyle'], ['pp', 'Price Point']];
 const dashChip = (attr, k, v) => '<button type="button" class="chip" ' + attr + ' title="Remove this filter"><span class="chip-k">' + k + '</span><span class="chip-v">' + dashEsc(v) + '</span><span class="chip-x">&times;</span></button>';
 // opts.multiPlan: Plan as tick boxes (several codes at once; scope.plan is
 // then an array) -- Trip Requirement. Only one such bar exists, so one open
@@ -1007,6 +1009,7 @@ function dashScopeBar(scope = dashScope, amb = dashVendorAmbiguous, opts = {}){
     (M ? ms('cat', 'Category', 'Category') : '<label>Category<select id="dashCat">' + opt(uniq('cat', 'Category'), scope.cat) + '</select></label>') +
     (M ? ms('dept', 'Department', 'Department Desc') : '<label>Department<select id="dashDept">' + opt(uniq('dept', 'Department Desc'), scope.dept) + '</select></label>') +
     (M ? ms('group', 'Group Desc', 'Group Desc') : search('dashGroup', 'group', 'Group Desc')) +
+    (opts.subGroup ? ms('sub', 'Sub Group', 'Sub Group Desc') : '') +
     (opts.vendorBox ? '' : M ? vendorMs : vendorField) +
     (M ? ms('puda', 'PUDA Desc', 'PUDA Desc') : search('dashPuda', 'puda', 'PUDA Desc')) +
     (M ? ms('plan', 'Plan Code (CPC)', 'Current Plan Code') : planField) +
@@ -1141,7 +1144,7 @@ function dashBandTables(){
    every other list narrows to what that vendor supplies (each list already
    shows only what the other picks leave).
    Rows: one per value of the next filter not yet picked (Category, Department,
-   Group, PUDA, CPC, Range); all picked -> items. A second table under it does
+   Group, Sub Group, PUDA, CPC); all picked -> items. Range Name only filters. A second table under it does
    the same with Event, Lifestyle, Price Point.
    Rows don't click through: drilling is done in the filters.
      Stock    SOH units, and at L-Cost
@@ -1162,11 +1165,11 @@ const SIM_SLOT = {
   getAmb: () => simVendorAmbiguous, setAmb: a => { simVendorAmbiguous = a; },
 };
 // The main table drills the hierarchy; Event, Lifestyle and Price Point get their own
-// table under it (user, 2026-11-12), inside whatever the top filters pick
+// table under it (user, 2026-11-12), inside whatever the top filters pick. Range Name
+// is a filter only (under Vendor code), not a level.
 const SIM_LEVELS = [
   ['cat', 'Category', it => it['Category']], ['dept', 'Department', it => it['Department Desc']], ['group', 'Group Desc', it => it['Group Desc']],
-  ['puda', 'PUDA Desc', it => it['PUDA Desc']], ['plan', 'Plan Code (CPC)', it => dashPlan(it)],
-  ['range', 'Range Name', it => it['Range Name']],
+  ['sub', 'Sub Group', it => it['Sub Group Desc']], ['puda', 'PUDA Desc', it => it['PUDA Desc']], ['plan', 'Plan Code (CPC)', it => dashPlan(it)],
 ];
 const SIM_ATTR_LEVELS = [['event', 'Event', it => it['Event']], ['life', 'Lifestyle', it => it['Lifestyle']], ['pp', 'Price Point', it => it['Price Point']]];
 const SIM_CHART_ROWS = 15;
@@ -1369,7 +1372,7 @@ function renderSimPim(){
       '</div>' +
       '<div class="dash-links"><button type="button" class="dash-btn ghost" id="simHeaderToggle">' + (simHeaderCollapsed ? 'Expand &#9662;' : 'Collapse &#9652;') + '</button></div>' +
     '</div>' +
-    (simHeaderCollapsed ? '' : dashScopeBar({ ...simScope, event: '', life: '', pp: '' }, simVendorAmbiguous, { headless: true, listPrefix: 'sim', vendorBox: true, multi: true, noAttr: true,
+    (simHeaderCollapsed ? '' : dashScopeBar({ ...simScope, event: '', life: '', pp: '' }, simVendorAmbiguous, { headless: true, listPrefix: 'sim', vendorBox: true, multi: true, noAttr: true, subGroup: true,
       grpExtra: simScope.grp === 'KAF' ? '<label class="sim-consmat" title="Ticked: consignment items and Mattress count. Unticked: both are left out of stock, orders and sales."><input type="checkbox" id="simConsMat"' + (simInclConsMat ? ' checked' : '') + '> Consignment + Mattress</label>' : '' })) +
     '</div>' +
     '<div class="sim-stack">' + simChartHtml(C, C2) + card + card2 + '</div>';

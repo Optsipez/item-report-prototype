@@ -176,7 +176,7 @@ for y in sales_years(SA):
         if c not in kept and c not in dropped:   # never in the stock sheet: describe it from its sales lines
             sales_attr[c] = {'Item Code': c, 'Description': t(r[six['Description']]), 'Catg Code': t(r[six['Category Code']]),
                              'Category': t(r[six['Category Desc']]), 'Department Desc': t(r[six['Department Desc']]), 'Group Desc': t(r[six['Group Desc']]),
-                             'PUDA Desc': t(r[six['PUDA Desc']]), 'Range Name': t(r[six['Range Name']]), 'Vendor Code': t(r[six['Vendor Code']]),
+                             'Sub Group Desc': t(r[six['Subgroup Desc']]), 'PUDA Desc': t(r[six['PUDA Desc']]), 'Range Name': t(r[six['Range Name']]), 'Vendor Code': t(r[six['Vendor Code']]),
                              'Current Plan Code': t(r[six['Current Plan Code']]).upper(),
                              'Event': t(r[six['Event']]).upper(), 'Lifestyle': t(r[six['Lifestyle']]), 'Price Point': 'EMPTY'}
 only_codes = sales_codes - kept
@@ -197,8 +197,8 @@ for c in sorted(only_codes):
     if not ys: continue
     r = dropped.get(c)
     a = ({'Item Code': c, 'Description': t(r.get('Description')), 'Catg Code': t(r.get('Category Code')), 'Category': t(r.get('Category Desc')),
-          'Department Desc': t(r.get('Department Desc')), 'Group Desc': t(r.get('Group Desc')), 'PUDA Desc': t(r.get('PUDA Desc')),
-          'Range Name': t(r.get('Range Name')), 'Vendor Code': t(r.get('Vendor Code')), 'Current Plan Code': evals[c]['cpc'],   # corrected, as for kept items
+          'Department Desc': t(r.get('Department Desc')), 'Group Desc': t(r.get('Group Desc')), 'Sub Group Desc': t(r.get('Subgroup Desc')),
+          'PUDA Desc': t(r.get('PUDA Desc')), 'Range Name': t(r.get('Range Name')), 'Vendor Code': t(r.get('Vendor Code')), 'Current Plan Code': evals[c]['cpc'],   # corrected, as for kept items
           'Event': t(r.get('Event')).upper(), 'Lifestyle': t(r.get('Lifestyle')), 'Price Point': t(r.get('Price Point')) or 'EMPTY'}
          if r else dict(sales_attr[c], **{'Current Plan Code': cpc_fix(sales_attr[c]['Current Plan Code'], c, 'sales sheet only')}))
     a['years'] = ys
