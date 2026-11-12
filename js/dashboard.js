@@ -1193,14 +1193,18 @@ function simCompute(scope){
   // Best of average reads back 12 months for its longest average, or further for the best month
   const start = best ? Math.max(0, Math.min(from, to - 11)) : from, span = to - start + 1;
   const keyOf = level ? level[2] : it => it['Item Code'];
-  const rows = {}, lines = {}, T = { units: 0, cost: 0, poQty: 0, poCost: 0, sUnits: 0, cogs: 0 };
+  // cmNet: consignment + Mattress net sales; nNet / nCogs: everything else, for its margin
+  const blank = () => ({ units: 0, cost: 0, poQty: 0, poCost: 0, sUnits: 0, cogs: 0, cmNet: 0, nNet: 0, nCogs: 0 });
+  const rows = {}, lines = {}, T = blank();
   const dropCM = simDropConsMat(scope);
   ITEMS.concat(SALES_ONLY_ITEMS).forEach(it => {
     // items with no category in the master (e.g. VAR23-2) are left out
     if(!(it['Category'] || '').trim() || !dashItemInScope(it, scope)) return;
-    if(dropCM && (CONS_ITEMS.has(it['Item Code']) || it['Department Desc'] === 'Mattress')) return;
-    const k = keyOf(it) || '', r = rows[k] || (rows[k] = { k, it, units: 0, cost: 0, poQty: 0, poCost: 0, sUnits: 0, cogs: 0 });
-    if(!it._salesOnly){
+    // consignment + Mattress: out of stock, orders and sales when dropped, but their
+    // net sales still feed the Calculated COGS column
+    const itemCM = CONS_ITEMS.has(it['Item Code']) || it['Department Desc'] === 'Mattress', gone = dropCM && itemCM;
+    const k = keyOf(it) || '', r = rows[k] || (rows[k] = Object.assign({ k, it }, blank()));
+    if(!it._salesOnly && !gone){
       const soh = Math.max(0, Number(it['SOH']) || 0), p = po[it['Item Code']];
       r.units += soh; r.cost += soh * (Number(it['L-Cost (Aed)']) || 0);
       if(p){ r.poQty += p.qty; r.poCost += p.cost; }
@@ -1208,21 +1212,33 @@ function simCompute(scope){
     // Plan U lines count as 0 average sales (their stock and POs still count)
     if(dashPlan(it) === 'U') return;
     // Best of average works month by month on each row's department lines
-    const ln = best ? (lines[k + '\u0001' + (it['Department Desc'] || '')] || (lines[k + '\u0001' + (it['Department Desc'] || '')] = { r, u: Array(span).fill(0), c: Array(span).fill(0) })) : null;
+    const lk = k + '\u0001' + (it['Department Desc'] || '');
+    const ln = best ? (lines[lk] || (lines[lk] = { r, u: Array(span).fill(0), c: Array(span).fill(0), cn: Array(span).fill(0) })) : null;
     (SALES_VALUES[it['Item Code']] || []).forEach(s => {
-      if(s[0] < start || s[0] > to || dropCM && s[2]) return;
-      if(ln){ ln.u[s[0] - start] += s[3]; ln.c[s[0] - start] += s[4]; }
+      if(s[0] < start || s[0] > to) return;
+      const i = s[0] - start;
+      if(itemCM || s[2]){
+        if(ln) ln.cn[i] += s[6]; else r.cmNet += s[6];
+        if(dropCM) return;
+      } else if(s[0] >= from){ r.nNet += s[6]; r.nCogs += s[4]; }
+      if(ln){ ln.u[i] += s[3]; ln.c[i] += s[4]; }
       else { r.sUnits += s[3]; r.cogs += s[4]; }
     });
   });
   if(best){
     // mean of the four averages and the best month (months before the data starts count as 0)
     const bestOf = a => (SIM_BEST_N.reduce((t, n) => t + a.slice(-n).reduce((x, y) => x + y, 0) / n, 0) + Math.max(0, ...a.slice(from - start))) / (SIM_BEST_N.length + 1);
-    Object.values(lines).forEach(ln => { ln.r.sUnits += bestOf(ln.u); ln.r.cogs += bestOf(ln.c); });
+    Object.values(lines).forEach(ln => { ln.r.sUnits += bestOf(ln.u); ln.r.cogs += bestOf(ln.c); ln.r.cmNet += bestOf(ln.cn); });
   }
   const n = best ? 1 : to - from + 1;   // Best of average is already a monthly figure
-  const list = Object.values(rows).filter(r => r.units || r.poQty || r.sUnits).sort((a, b) => b.cost - a.cost || String(a.k).localeCompare(String(b.k)));
-  list.forEach(r => { r.sUnits *= simProRata; r.cogs *= simProRata; for(const f in T) T[f] += r[f]; });
+  const list = Object.values(rows).filter(r => r.units || r.poQty || r.sUnits || r.cmNet).sort((a, b) => b.cost - a.cost || String(a.k).localeCompare(String(b.k)));
+  list.forEach(r => { r.sUnits *= simProRata; r.cogs *= simProRata; r.cmNet *= simProRata; for(const f in T) T[f] += r[f]; });
+  // Calculated COGS for consignment + Mattress: their net sales x 25% x the non-consignment
+  // margin -- the row's own, or the overall one when the row has nothing else; totals add up
+  const mrg = x => x.nNet > 0 ? (x.nNet - x.nCogs) / x.nNet : null, allMrg = mrg(T) ?? 0;
+  T.calc = 0;
+  list.forEach(r => { r.mrgOwn = mrg(r) != null; r.mrg = mrg(r) ?? allMrg; r.calc = r.cmNet * 0.25 * r.mrg; T.calc += r.calc; });
+  T.mrgOwn = true; T.mrg = T.cmNet ? T.calc / (T.cmNet * 0.25) : allMrg;
   return { level, list, T, from, to, n };
 }
 // The table and, beside it, the two charts for one block.
@@ -1234,18 +1250,19 @@ function simReportHtml(C){
   const tone = v => v == null || !isFinite(v) ? '' : v > 12 ? ' bad' : v < 2 ? ' warn' : '';
   const bar = (p, cls) => '<td class="dash-band-share' + (cls === 'stock' ? ' band-split' : '') + '">' + (p == null ? '—' : '<span class="dash-band-bar ' + cls + '"><i style="width:' + Math.max(0, Math.min(100, p)).toFixed(1) + '%"></i></span><span class="dash-band-pct">' + p.toFixed(1) + '%</span>') + '</td>';
   const cells = r => {
-    const aU = r.sUnits / n, aC = r.cogs / n, sq = ratio(r.units, aU), sv = ratio(r.cost, aC), pq = ratio(r.poQty, aU), pv = ratio(r.poCost, aC);
+    const aU = r.sUnits / n, aC = r.cogs / n, sq = ratio(r.units, aU), sv = ratio(r.cost, aC), pq = ratio(r.poQty, aU), pv = ratio(r.poCost, aC), cc = r.calc / n;
     return '<td>' + dashInt(r.units) + '</td><td>' + dashAed(r.cost) + '</td>' +
       '<td class="band-split">' + dashInt(r.poQty) + '</td><td>' + dashAed(r.poCost) + '</td>' +
       '<td class="band-split">' + dashInt(aU) + '</td><td>' + dashAed(aC) + '</td>' +
+      '<td class="band-split"' + (cc ? ' data-tip="' + dashEsc('Consignment + Mattress net ' + dashInt(r.cmNet / n) + ' / month\n× 25% × ' + (r.mrg * 100).toFixed(1) + '% non-consignment margin' + (r === T ? ' (rows added up)' : r.mrgOwn ? '' : ' (overall, this row has no other sales)')) + '"' : '') + '>' + (cc ? dashAed(cc) : '–') + '</td>' +
       '<td class="band-split sim-m' + tone(sq) + '">' + months(sq) + '</td><td class="sim-m' + tone(sv) + '">' + months(sv) + '</td>' +
       '<td class="band-split sim-m">' + months(pq) + '</td><td class="sim-m">' + months(pv) + '</td>' +
       bar(dashPct(r.cost, T.cost), 'stock') + bar(dashPct(r.cogs, T.cogs), 'sold');
   };
   const name = r => !L ? r.k : L[0] === 'life' ? lifestyleLabel(r.k) : r.k || '(blank)';
   const rowName = r => !L ? '<b class="mono">' + dashEsc(r.k) + '</b> ' + dashEsc(r.it['Description'] || '') : '<b>' + dashEsc(name(r)) + '</b>';
-  const table = '<div class="band-wrap"><table class="dash-table band-table sim-table"><thead><tr class="band-grp"><th></th><th colspan="2">Stock</th><th colspan="2" class="band-split">On order</th><th colspan="2" class="band-split">Avg sales / month</th><th colspan="2" class="band-split">SIM (months)</th><th colspan="2" class="band-split">PIM (months)</th><th colspan="2" class="band-split">Contribution</th></tr>' +
-    '<tr><th class="l">' + dashEsc(label) + '</th><th>Qty</th><th>Cost</th><th class="band-split">Qty</th><th>PO Cost</th><th class="band-split">Qty</th><th>COGS</th><th class="band-split">Qty</th><th>Value</th><th class="band-split">Qty</th><th>Value</th><th class="band-split">% of stock</th><th>% of sales</th></tr></thead><tbody>' +
+  const table = '<div class="band-wrap"><table class="dash-table band-table sim-table"><thead><tr class="band-grp"><th></th><th colspan="2">Stock</th><th colspan="2" class="band-split">On order</th><th colspan="2" class="band-split">Avg sales / month</th><th class="band-split" title="Consignment + Mattress">Cons + Mattress</th><th colspan="2" class="band-split">SIM (months)</th><th colspan="2" class="band-split">PIM (months)</th><th colspan="2" class="band-split">Contribution</th></tr>' +
+    '<tr><th class="l">' + dashEsc(label) + '</th><th>Qty</th><th>Cost</th><th class="band-split">Qty</th><th>PO Cost</th><th class="band-split">Qty</th><th>COGS</th><th class="band-split" title="Net sales × 25% × non-consignment margin, a month">Calculated COGS</th><th class="band-split">Qty</th><th>Value</th><th class="band-split">Qty</th><th>Value</th><th class="band-split">% of stock</th><th>% of sales</th></tr></thead><tbody>' +
     C.list.map(r => '<tr><td class="l">' + rowName(r) + '</td>' + cells(r) + '</tr>').join('') + '<tr class="band-total"><td class="l"><b>Total</b></td>' + cells(T) + '</tr></tbody></table></div>';
   const top = C.list.slice(0, SIM_CHART_ROWS), which = C.list.length > SIM_CHART_ROWS ? 'biggest ' + SIM_CHART_ROWS + ' of ' + C.list.length + ' by stock' : 'by stock';
   const charts = '<div class="sim-charts">' +
