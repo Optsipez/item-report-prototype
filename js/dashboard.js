@@ -52,7 +52,9 @@ const DASH_REORDER_LIM_DEFAULT = { sim: 5, pim: null, tim: null };
 let dashReorderLim = { ...DASH_REORDER_LIM_DEFAULT };
 const DASH_REORDER_LIM_NAMES = [['sim', 'SIM'], ['pim', 'PIM'], ['tim', 'TIM']];
 let dashReorderRecoveryPct = 30;   // Recovery mode's cutoff (Recovery% > this), editable in the UI
-let dashMoverRecoveryPct = 70;     // Rising / Falling recovery cutoff, editable in the UI
+// Recovery cutoffs, each editable on its own card: Rising needs over up, Falling under down
+const DASH_MOVER_CUT_DEFAULT = { up: 70, down: 50 };
+const dashMoverCut = { ...DASH_MOVER_CUT_DEFAULT };
 const DASH_MOVER_MRG = 1.95;       // Rising needs this year's margin at GSM or better
 
 function dashEsc(s){
@@ -408,8 +410,8 @@ function dashCompute(){
   // Rising: recovery over the cutoff, the latest GRN selling through faster than the one
   // before, and a good margin this year (GSM, 1.95+; no margin this year = not checked).
   // Falling: the reverse -- recovery under the cutoff and the latest GRN selling slower.
-  R.risersAll = R.movers.filter(x => x.recovery > dashMoverRecoveryPct && x.d > 0 && (x.mrg == null || x.mrg >= DASH_MOVER_MRG)).sort((a, b) => b.d - a.d);
-  R.fallersAll = R.movers.filter(x => x.recovery < dashMoverRecoveryPct && x.d < 0).sort((a, b) => a.d - b.d);
+  R.risersAll = R.movers.filter(x => x.recovery > dashMoverCut.up && x.d > 0 && (x.mrg == null || x.mrg >= DASH_MOVER_MRG)).sort((a, b) => b.d - a.d);
+  R.fallersAll = R.movers.filter(x => x.recovery < dashMoverCut.down && x.d < 0).sort((a, b) => a.d - b.d);
 
   // branch sales over the last 12 complete months. Includes discontinued
   // items (they're not in ITEMS so can't be scope-checked) when no
@@ -2290,6 +2292,7 @@ function renderDashboard(){
   const cover = R.sold3 > 0 ? R.soh / (R.sold3 / 3) : null;
   const typicalLead = dashDaysToMonths(LEAD_TIMES.overall);
   const winLabel = monthColLabel(W.rate[0]) + '–' + monthColLabel(W.rate[2]);
+  const moverCut = (k, tip) => '<label class="page-jump" title="' + tip + '">Recovery cutoff<input type="number" class="dash-mover-cut" data-cut="' + k + '" min="0" step="5" value="' + dashMoverCut[k] + '">%</label>';
   const kpi = (k, v, n, tone) => '<div class="dash-kpi' + (tone ? ' ' + tone : '') + '"><span class="dash-kpi-k">' + k + '</span><span class="dash-kpi-v">' + v + '</span><span class="dash-kpi-n">' + n + '</span></div>';
 
 
@@ -2326,11 +2329,11 @@ function renderDashboard(){
       kpi('Late on order', dashCompact(R.lateUnits), dashInt(R.latePOs.length) + ' POs past ETA', R.lateUnits ? 'warn' : '') +
     '</div>' +
     '<div class="dash-grid">' +
-      '<section class="dash-card wide tone-pos"><h3>Rising <span><label class="page-jump" title="Rising needs Recovery over this; Falling, under it. Default is 70.">Recovery cutoff<input type="number" id="dashMoverRecoveryInput" min="0" step="5" value="' + dashMoverRecoveryPct + '">%</label></span></h3>' +
-        '<p class="dash-note">Recovery over ' + dashMoverRecoveryPct + '%, the latest GRN selling through faster in its first 3 months than the GRN before it, and this year’s margin 1.95 or more (not checked when there’s no margin this year). Only items with two GRNs at least 3 months apart and 3 complete months since the latest.</p>' +
+      '<section class="dash-card wide tone-pos"><h3>Rising <span>' + moverCut('up', 'Rising needs Recovery over this. Default is 70.') + '</span></h3>' +
+        '<p class="dash-note">Recovery over ' + dashMoverCut.up + '%, the latest GRN selling through faster in its first 3 months than the GRN before it, and this year’s margin 1.95 or more (not checked when there’s no margin this year). Only items with two GRNs at least 3 months apart and 3 complete months since the latest.</p>' +
         dashMoverTable(R.risersAll, true, R.risersAll.length) + '</section>' +
-      '<section class="dash-card wide tone-neg"><h3>Falling <span>the reverse</span></h3>' +
-        '<p class="dash-note">Recovery under ' + dashMoverRecoveryPct + '% and the latest GRN selling through slower in its first 3 months than the GRN before it.</p>' +
+      '<section class="dash-card wide tone-neg"><h3>Falling <span>' + moverCut('down', 'Falling needs Recovery under this. Default is 50.') + '</span></h3>' +
+        '<p class="dash-note">Recovery under ' + dashMoverCut.down + '% and the latest GRN selling through slower in its first 3 months than the GRN before it.</p>' +
         dashMoverTable(R.fallersAll, false, R.fallersAll.length) + '</section>' +
       '<section class="dash-card tone-stock"><h3>Landing soon <span>' + dashInt(landing.reduce((a, p) => a + p.units, 0)) + ' units on ' + dashInt(landing.length) + (landing.length === 1 ? ' PO' : ' POs') + '</span></h3>' +
         '<label class="dash-landing-pick">Status<select id="dashLandingView">' + DASH_LANDING_VIEWS.map(([k, l, st]) => '<option value="' + k + '"' + (k === dashLandingView ? ' selected' : '') + '>' + dashEsc(l) + ' (' + dashInt(R.landingPOs.filter(p => st.includes(p.status)).length) + ')</option>').join('') + '</select></label>' +
@@ -2390,10 +2393,13 @@ function renderDashboard(){
     inp.addEventListener('blur', commit);
     inp.addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); commit(); } });
   });
-  const moverInput = $('dashMoverRecoveryInput');
-  const commitMover = () => { const v = Number(moverInput.value); dashMoverRecoveryPct = v >= 0 ? v : 70; renderDashboard(); };
-  moverInput.addEventListener('blur', commitMover);
-  moverInput.addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); commitMover(); } });
+  root.querySelectorAll('.dash-mover-cut').forEach(inp => {
+    const k = inp.dataset.cut;
+    const commit = () => { const v = inp.value === '' ? NaN : Number(inp.value), next = v >= 0 ? v : DASH_MOVER_CUT_DEFAULT[k];
+      if(next !== dashMoverCut[k]){ dashMoverCut[k] = next; renderDashboard(); } else inp.value = next; };
+    inp.addEventListener('blur', commit);
+    inp.addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); commit(); } });
+  });
   const reorderRecoveryInput = $('dashReorderRecoveryInput');
   if(reorderRecoveryInput){
     const commitReorderRecovery = () => {
