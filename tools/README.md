@@ -58,7 +58,7 @@ The sales date becomes `SALES_AS_OF`. The app shows it separately from the stock
 
 **Lrcv Date / Qty** (replaces U-Lrcv). Each step applies only if the one before found nothing:
 1. **CPC N:** `New Launch`, qty 0.
-2. **GRN:** the latest day an item was received (all that day's lines added up). If that day is under 5 pieces, use the latest day with 5 or more. If no day has 5, use the latest day.
+2. **GRN:** the latest day an item was received (all that day's lines added up) with at least the category's minimum (`grn_min`, 2026-11-12): Furniture, Office Furniture and Kids Furniture **7+** ("more than 6"); Accessory and the other Kids departments **15+** ("more than 14"); everything else 5+. If no day reaches it, use the latest day. (22-Oct: changed 41 items from the old flat 5.)
 3. **No GRN record:** IT's U-Last Purchase Date, else U-Last Purchase Date Old. The transfer dates are never used, because a recent transfer would look like a fresh receipt and break the ageing. The qty is the item's current SOH, set by the app.
 4. **Nothing at all:** 01-01-2015, qty = SOH.
 

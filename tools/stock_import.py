@@ -102,10 +102,18 @@ for r in grows:
     if isinstance(d, (datetime.datetime, datetime.date)): grn_days[t(r[gix['SKU']])][d.date() if isinstance(d, datetime.datetime) else d] += n(r[qcol])
 # Not the transfer dates: a recent transfer would look like a fresh receipt and break the ageing.
 LRCV_FALLBACK = ('U-Last Purchase Date', 'U-Last Purchase Date Old')
+def grn_min(r):
+    """Pieces a GRN day needs to count as the Lrcv receipt (2026-11-12): Furniture,
+    Office Furniture, Kids Furniture 7+ ("more than 6"); Accessory and the other
+    Kids departments 15+ ("more than 14"); everything else 5+."""
+    cat, dept = t(r.get('Category Desc')), t(r.get('Department Desc'))
+    if cat in ('Furniture', 'Office Furniture') or dept == 'Kids Furniture': return 7
+    if cat in ('Accessory', 'Kids'): return 15
+    return 5
 def last_receipt(code, r, cpc):
     """Lrcv Date, Lrcv Qty, source. 1) CPC N -> New Launch, 0. 2) GRN: the
-    latest day (all that day's lines added up); if under 5 pieces, the latest
-    day with 5 or more; if no day has 5, the latest. 3) No GRN: IT's U-Last
+    latest day (all that day's lines added up) with at least grn_min(r) pieces;
+    if no day has that many, the latest. 3) No GRN: IT's U-Last
     Purchase Date, else U-Last Purchase Date Old (never the transfer dates),
     qty = the item's current SOH (filled in by the app, so None here).
     4) 01-01-2015, qty = SOH."""
@@ -113,7 +121,8 @@ def last_receipt(code, r, cpc):
     days = grn_days.get(code)
     if days:
         ds = sorted(days, reverse=True)
-        d = next((x for x in ds if days[x] >= 5), ds[0])
+        m = grn_min(r)
+        d = next((x for x in ds if days[x] >= m), ds[0])
         return d.strftime('%d-%m-%Y'), xl_round(days[d]), 'GRN'
     for c in LRCV_FALLBACK:
         if isinstance(r.get(c), (datetime.datetime, datetime.date)): return ddmmyyyy(r.get(c)), None, c
