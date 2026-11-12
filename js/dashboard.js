@@ -1130,7 +1130,8 @@ function dashBandTables(){
    every other list narrows to what that vendor supplies (each list already
    shows only what the other picks leave).
    Rows: one per value of the next filter not yet picked (Category, Department,
-   Group, PUDA, CPC, Range, Event, Lifestyle, Price Point); all picked -> items.
+   Group, PUDA, CPC, Range); all picked -> items. A second table under it does
+   the same with Event, Lifestyle, Price Point.
    Rows don't click through: drilling is done in the filters.
      Stock    SOH units, and at L-Cost
      On order open PO qty and PO Cost (Tot Order Cost AED from the PO file;
@@ -1149,11 +1150,14 @@ const SIM_SLOT = {
   get: () => simScope, set: s => { simScope = s; try { localStorage.setItem(simScopeKey(), JSON.stringify(s)); } catch(e){} },
   getAmb: () => simVendorAmbiguous, setAmb: a => { simVendorAmbiguous = a; },
 };
+// The main table drills the hierarchy; Event, Lifestyle and Price Point get their own
+// table under it (user, 2026-11-12), inside whatever the top filters pick
 const SIM_LEVELS = [
   ['cat', 'Category', it => it['Category']], ['dept', 'Department', it => it['Department Desc']], ['group', 'Group Desc', it => it['Group Desc']],
   ['puda', 'PUDA Desc', it => it['PUDA Desc']], ['plan', 'Plan Code (CPC)', it => dashPlan(it)],
-  ['range', 'Range Name', it => it['Range Name']], ['event', 'Event', it => it['Event']], ['life', 'Lifestyle', it => it['Lifestyle']], ['pp', 'Price Point', it => it['Price Point']],
+  ['range', 'Range Name', it => it['Range Name']],
 ];
+const SIM_ATTR_LEVELS = [['event', 'Event', it => it['Event']], ['life', 'Lifestyle', it => it['Lifestyle']], ['pp', 'Price Point', it => it['Price Point']]];
 const SIM_CHART_ROWS = 15;
 let simPoByItem = null;   // item code -> { qty, cost } on open POs
 function simPO(){
@@ -1187,8 +1191,8 @@ function simMonthRange(){
   if(simMonths === 'best') return [Math.max(0, (Math.floor(done / 12) - 1) * 12), done];
   return [Math.max(0, done - simMonths + 1), done];
 }
-function simCompute(scope){
-  const level = SIM_LEVELS.find(([k]) => !(scope[k] || '').length);
+function simCompute(scope, levels = SIM_LEVELS){
+  const level = levels.find(([k]) => !(scope[k] || '').length);
   const [from, to] = simMonthRange(), po = simPO(), best = simMonths === 'best';
   // Best of average reads back 12 months for its longest average, or further for the best month
   const start = best ? Math.max(0, Math.min(from, to - 11)) : from, span = to - start + 1;
@@ -1299,6 +1303,9 @@ function renderSimPim(){
       '<label title="Scales the average: 1 = as is, 0.9 = 10% down, 1.1 = 10% up">Pro-rata<input type="number" id="simProRata" class="sim-prorata" min="0.1" max="5" step="0.05" value="' + simProRata + '"></label>' +
       '<span class="band-period-note">' + dashEsc(note) + '</span></div>' +
     (C.list.length ? R.table : '<p class="dash-empty">Nothing matches these filters.</p>') + '</section>';
+  const C2 = simCompute(simScope, SIM_ATTR_LEVELS), L2 = C2.level, R2 = simReportHtml(C2);
+  const card2 = '<section class="dash-card wide tone-pos dash-bands"><h3>' + dashEsc(vName) + 'By ' + dashEsc(L2 ? L2[1] : 'Item') + ' <span>Event → Lifestyle → Price Point, inside the filters above · same average as above</span></h3>' +
+    (C2.list.length ? R2.table : '<p class="dash-empty">Nothing matches these filters.</p>') + '</section>';
   root.innerHTML =
     '<div class="dash-sticky">' +
     '<div class="dash-hero">' +
@@ -1313,7 +1320,8 @@ function renderSimPim(){
       grpExtra: simScope.grp === 'KAF' ? '<label class="sim-consmat" title="Ticked: consignment items and Mattress count. Unticked: both are left out of stock, orders and sales."><input type="checkbox" id="simConsMat"' + (simInclConsMat ? ' checked' : '') + '> Consignment + Mattress</label>' : '' })) +
     '</div>' +
     // the table's card and the charts sit side by side, each on its own
-    (C.list.length ? '<div class="sim-split">' + card + R.charts + '</div>' : card);
+    (C.list.length ? '<div class="sim-split">' + card + R.charts + '</div>' : card) +
+    (C2.list.length ? '<div class="sim-split">' + card2 + R2.charts + '</div>' : card2);
   if(!root.dataset.tips){ root.dataset.tips = '1'; salesWireTips(root); }
   if(!simHeaderCollapsed) dashWireScopeBar(root, renderSimPim, SIM_SLOT);
   root.querySelector('#simHeaderToggle').addEventListener('click', () => { simHeaderCollapsed = !simHeaderCollapsed; renderSimPim(); });
