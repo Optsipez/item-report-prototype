@@ -2292,7 +2292,9 @@ function renderDashboard(){
   const cover = R.sold3 > 0 ? R.soh / (R.sold3 / 3) : null;
   const typicalLead = dashDaysToMonths(LEAD_TIMES.overall);
   const winLabel = monthColLabel(W.rate[0]) + '–' + monthColLabel(W.rate[2]);
-  const moverCut = (k, tip) => '<label class="page-jump" title="' + tip + '">Recovery cutoff<input type="number" class="dash-mover-cut" data-cut="' + k + '" min="0" step="5" value="' + dashMoverCut[k] + '">%</label>';
+  const moverCut = (k, tip) => '<span class="dash-mover-cutbox"><label class="page-jump" title="' + tip + '">Recovery cutoff<input type="number" class="dash-mover-cut" data-cut="' + k + '" min="0" step="5" value="' + dashMoverCut[k] + '">%</label>' +
+    // Clear: back to the default cutoff (shown only once it's been changed)
+    (dashMoverCut[k] !== DASH_MOVER_CUT_DEFAULT[k] ? '<button type="button" class="dash-btn ghost dash-mover-clear" data-cut="' + k + '" title="Back to ' + DASH_MOVER_CUT_DEFAULT[k] + '%">Clear</button>' : '') + '</span>';
   const kpi = (k, v, n, tone) => '<div class="dash-kpi' + (tone ? ' ' + tone : '') + '"><span class="dash-kpi-k">' + k + '</span><span class="dash-kpi-v">' + v + '</span><span class="dash-kpi-n">' + n + '</span></div>';
 
 
@@ -2393,6 +2395,7 @@ function renderDashboard(){
     inp.addEventListener('blur', commit);
     inp.addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); commit(); } });
   });
+  root.querySelectorAll('.dash-mover-clear').forEach(b => b.addEventListener('click', () => { dashMoverCut[b.dataset.cut] = DASH_MOVER_CUT_DEFAULT[b.dataset.cut]; renderDashboard(); }));
   root.querySelectorAll('.dash-mover-cut').forEach(inp => {
     const k = inp.dataset.cut;
     const commit = () => { const v = inp.value === '' ? NaN : Number(inp.value), next = v >= 0 ? v : DASH_MOVER_CUT_DEFAULT[k];

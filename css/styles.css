@@ -756,6 +756,8 @@ body.view-dashboard .main{margin-left:0;padding-left:var(--sp-7);}
 .band-cons .dash-band-view{color:var(--ink-faint);}
 .band-age-tools{display:flex;justify-content:flex-end;margin:calc(-1 * var(--sp-2)) 0 var(--sp-2);}
 .band-age-tools .dash-btn{padding:4px 10px;font-size:var(--fs-xs);}
+.dash-card h3 span.dash-mover-cutbox{display:inline-flex;align-items:center;gap:8px;white-space:nowrap;}
+.dash-btn.dash-mover-clear{padding:4px 10px;font-size:var(--fs-xs);}
 .band-age-table tr.band-age td{font-weight:600;}
 .band-age-table tr.band-age-band td.l{padding-left:38px;color:var(--ink-soft);}
 .band-age-toggle{width:22px;height:22px;margin-right:8px;border:1px solid var(--line-strong);border-radius:var(--r-sm);background:var(--panel);color:var(--ink-soft);font-size:13px;line-height:1;cursor:pointer;vertical-align:middle;}
