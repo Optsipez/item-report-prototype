@@ -503,6 +503,9 @@ body.view-dashboard .main{margin-left:0;padding-left:var(--sp-7);}
    right under the title instead of set apart in its own box. */
 .dr-scope-bare{padding:0;margin-bottom:var(--sp-4);background:none;border:none;box-shadow:none;}
 .dr-scope-reset{flex-basis:100%;}
+/* SIM PIM: Event / Lifestyle / Price Point, at the top of the Event table */
+.dash-scope.dash-scope-attr{margin-bottom:var(--sp-4);box-shadow:none;}
+.dash-scope.dash-scope-attr > label{flex:0 1 260px;}
 /* flex-basis:100% forces each onto its own full-width line (the flexbox way
    to force a wrap); every field gets flex-grow so a short last row (e.g.
    Plan on its own after 6 others fill row 1) stretches to fill the row

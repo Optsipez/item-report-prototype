@@ -932,9 +932,13 @@ document.addEventListener('input', e => {
 const restoreAllFilter = el => { if(el.value === '' && !el.dataset.touched) el.value = el.dataset.prev || ''; };
 document.addEventListener('blur', e => { if(isAllFilter(e.target)) restoreAllFilter(e.target); }, true);
 document.addEventListener('keydown', e => { if(e.key === 'Enter' && isAllFilter(e.target)) restoreAllFilter(e.target); }, true);
+// opts.noAttr leaves Event, Lifestyle, Price Point out; opts.attrOnly is a bar of just
+// those three (SIM PIM puts them above its Event table). Both need opts.multi.
+const DASH_ATTR_KEYS = ['event', 'life', 'pp'];
 function dashScopeBar(scope = dashScope, amb = dashVendorAmbiguous, opts = {}){
+  const chipKeys = opts.attrOnly ? DASH_CHIP_LABELS.filter(([k]) => DASH_ATTR_KEYS.includes(k)) : opts.noAttr ? DASH_CHIP_LABELS.filter(([k]) => !DASH_ATTR_KEYS.includes(k)) : DASH_CHIP_LABELS;
   // a multi-pick Plan gets one chip per code
-  const chips = DASH_CHIP_LABELS.flatMap(([k, l]) => [].concat(scope[k] || []).map(v => dashChip('data-k="' + k + '" data-v="' + dashEsc(v) + '"', l, k === 'life' ? lifestyleLabel(v) : v))).join('') + (opts.chips || '');
+  const chips = chipKeys.flatMap(([k, l]) => [].concat(scope[k] || []).map(v => dashChip('data-k="' + k + '" data-v="' + dashEsc(v) + '"', l, k === 'life' ? lifestyleLabel(v) : v))).join('') + (opts.chips || '');
 
   const reset = dashScopeIsSet(scope) || opts.anySet ? '<button type="button" class="dash-btn ghost filters-active-btn' + (opts.headless ? ' dash-scope-reset' : '') + '" id="dashReset">Show everything</button>' : '';
   // Cascading options: each field lists only the values found among the items
@@ -991,6 +995,9 @@ function dashScopeBar(scope = dashScope, amb = dashVendorAmbiguous, opts = {}){
   const M = opts.multi;
   const vendorMs = M && ms('vendor', 'Vendor code', 'Vendor Code', c => vNames && VENDOR_CODE_TO_NAME[c] ? c + ' — ' + VENDOR_CODE_TO_NAME[c] : c);
   const rangeField = M ? ms('range', 'Range Name', 'Range Name') : search('dashRange', 'range', 'Range Name');
+  const attrMs = () => ms('event', 'Event', 'Event') + ms('life', 'Lifestyle', 'Lifestyle', lifestyleLabel) + ms('pp', 'Price Point', 'Price Point');
+  if(opts.attrOnly) return '<div class="dash-scope dash-scope-attr">' + attrMs() + (chips ? '<div class="filter-chips dash-chips">' + chips + '</div>' : '') + '</div>';
+  const NA = opts.noAttr;
   return '<div class="dash-scope dash-scope-grid' + (opts.vendorBox ? ' has-vendor-box' : '') + '">' + (opts.headless ? '' : '<div class="dash-scope-head"><span class="dash-scope-t">Show me</span>' + reset + '</div>') +
     // Range toggle spans both rows on the left; the 10 filters fill a 5 + 5 grid beside it:
     // Category, Department, Group, Vendor, PUDA on top; Plan, Range Name, Event, Lifestyle, Price Point below.
@@ -1004,9 +1011,10 @@ function dashScopeBar(scope = dashScope, amb = dashVendorAmbiguous, opts = {}){
     (M ? ms('puda', 'PUDA Desc', 'PUDA Desc') : search('dashPuda', 'puda', 'PUDA Desc')) +
     (M ? ms('plan', 'Plan Code (CPC)', 'Current Plan Code') : planField) +
     (opts.vendorBox ? '' : rangeField) +
-    (M ? ms('event', 'Event', 'Event') : '<label>Event<select id="dashEvent">' + opt(uniq('event', 'Event'), scope.event) + '</select></label>') +
-    (M ? ms('life', 'Lifestyle', 'Lifestyle', lifestyleLabel) : '<label>Lifestyle<select id="dashLife"><option value="">All</option>' + uniq('life', 'Lifestyle').map(v => '<option value="' + dashEsc(v) + '"' + (v === scope.life ? ' selected' : '') + '>' + dashEsc(lifestyleLabel(v)) + '</option>').join('') + '</select></label>') +
-    (M ? ms('pp', 'Price Point', 'Price Point') : '<label>Price Point<select id="dashPP">' + opt(uniq('pp', 'Price Point'), scope.pp) + '</select></label>') +
+    (NA ? '' : M ? attrMs() :
+      '<label>Event<select id="dashEvent">' + opt(uniq('event', 'Event'), scope.event) + '</select></label>' +
+      '<label>Lifestyle<select id="dashLife"><option value="">All</option>' + uniq('life', 'Lifestyle').map(v => '<option value="' + dashEsc(v) + '"' + (v === scope.life ? ' selected' : '') + '>' + dashEsc(lifestyleLabel(v)) + '</option>').join('') + '</select></label>' +
+      '<label>Price Point<select id="dashPP">' + opt(uniq('pp', 'Price Point'), scope.pp) + '</select></label>') +
     (opts.extra ? '<span class="dash-scope-break"></span>' + opts.extra : '') + (opts.headless && !opts.noReset ? reset : '') +
     (chips ? '<div class="filter-chips dash-chips">' + chips + '</div>' : '') +
     '</div>';
@@ -1334,7 +1342,8 @@ function renderSimPim(){
     try { s = JSON.parse(localStorage.getItem(simScopeKey()) || 'null'); } catch(e){}
     simScope = { ...DASH_SCOPE_DEFAULTS, ...(s || {}) };
   }
-  const C = simCompute(simScope), L = C.level, R = simReportHtml(C);
+  // Event, Lifestyle and Price Point are picked above the Event table and narrow only it
+  const C = simCompute({ ...simScope, event: '', life: '', pp: '' }), L = C.level, R = simReportHtml(C);
   const per = dashMonthLabel(C.from) + (C.from === C.to ? '' : ' – ' + dashMonthLabel(C.to));
   const avgOpts = [3, 6, 9, 12].map(m => [m, m + ' months']).concat([['best', 'Best of average']]);
   const note = (simMonths === 'best' ? 'Mean of the 3, 6, 9 and 12 month averages and the best month (' + per + '), per department'
@@ -1347,7 +1356,8 @@ function renderSimPim(){
       '<span class="band-period-note">' + dashEsc(note) + '</span></div>' +
     (C.list.length ? R.table : '<p class="dash-empty">Nothing matches these filters.</p>') + '</section>';
   const C2 = simCompute(simScope, SIM_ATTR_LEVELS), L2 = C2.level, R2 = simReportHtml(C2);
-  const card2 = '<section class="dash-card wide tone-pos dash-bands"><h3>' + dashEsc(vName) + 'By ' + dashEsc(L2 ? L2[1] : 'Item') + ' <span>Event → Lifestyle → Price Point, inside the filters above · same average as above</span></h3>' +
+  const card2 = '<section class="dash-card wide tone-pos dash-bands"><h3>' + dashEsc(vName) + 'By ' + dashEsc(L2 ? L2[1] : 'Item') + ' <span>Event → Lifestyle → Price Point, inside the filters at the top · same average as above</span></h3>' +
+    dashScopeBar(simScope, null, { attrOnly: true, multi: true, listPrefix: 'simA' }) +
     (C2.list.length ? R2.table : '<p class="dash-empty">Nothing matches these filters.</p>') + '</section>';
   root.innerHTML =
     '<div class="dash-sticky">' +
@@ -1359,12 +1369,12 @@ function renderSimPim(){
       '</div>' +
       '<div class="dash-links"><button type="button" class="dash-btn ghost" id="simHeaderToggle">' + (simHeaderCollapsed ? 'Expand &#9662;' : 'Collapse &#9652;') + '</button></div>' +
     '</div>' +
-    (simHeaderCollapsed ? '' : dashScopeBar(simScope, simVendorAmbiguous, { headless: true, listPrefix: 'sim', vendorBox: true, multi: true,
+    (simHeaderCollapsed ? '' : dashScopeBar({ ...simScope, event: '', life: '', pp: '' }, simVendorAmbiguous, { headless: true, listPrefix: 'sim', vendorBox: true, multi: true, noAttr: true,
       grpExtra: simScope.grp === 'KAF' ? '<label class="sim-consmat" title="Ticked: consignment items and Mattress count. Unticked: both are left out of stock, orders and sales."><input type="checkbox" id="simConsMat"' + (simInclConsMat ? ' checked' : '') + '> Consignment + Mattress</label>' : '' })) +
     '</div>' +
     '<div class="sim-stack">' + simChartHtml(C, C2) + card + card2 + '</div>';
   if(!root.dataset.tips){ root.dataset.tips = '1'; salesWireTips(root); }
-  if(!simHeaderCollapsed) dashWireScopeBar(root, renderSimPim, SIM_SLOT);
+  dashWireScopeBar(root, renderSimPim, SIM_SLOT);   // the top bar, and the Event table's own
   root.querySelector('#simHeaderToggle').addEventListener('click', () => { simHeaderCollapsed = !simHeaderCollapsed; renderSimPim(); });
   root.querySelectorAll('.simv-card [data-set]').forEach(b => b.addEventListener('click', () => { simChartSet = b.dataset.set; renderSimPim(); }));
   const cm = root.querySelector('#simConsMat');
