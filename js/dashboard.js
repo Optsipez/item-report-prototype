@@ -1165,15 +1165,29 @@ function simPO(){
   return simPoByItem;
 }
 const dashMonthEnd = i => new Date(Date.UTC(2024 + Math.floor(i / 12), i % 12 + 1, 0)).toISOString().slice(0, 10);
+/* Average sales a month, the Avg the SIM and PIM divide by. simMonths picks it:
+     3 / 6 / 9 / 12  the plain average of the last N complete months
+     'best'          Best of average, as in the buyers' COGS sheet: per department
+                     line, the mean of five numbers -- the 3, 6, 9 and 12 month
+                     averages and the best single month since January last year --
+                     and a row (or total) is the sum of its department lines.
+   The month still in progress never counts. simProRata then scales whichever
+   average is picked (1 = as is, 0.9 = 10% down, 1.1 = 10% up), units and COGS alike. */
+let simProRata = 1;
+const SIM_BEST_N = [3, 6, 9, 12];
 function simMonthRange(){
   const done = SALES_AS_OF >= dashMonthEnd(SALES_LAST_MONTH) ? SALES_LAST_MONTH : SALES_LAST_MONTH - 1;
+  // Best of average: the best month is looked for from January of last year
+  if(simMonths === 'best') return [Math.max(0, (Math.floor(done / 12) - 1) * 12), done];
   return [Math.max(0, done - simMonths + 1), done];
 }
 function simCompute(scope){
   const level = SIM_LEVELS.find(([k]) => !(scope[k] || '').length);
-  const [from, to] = simMonthRange(), po = simPO();
+  const [from, to] = simMonthRange(), po = simPO(), best = simMonths === 'best';
+  // Best of average reads back 12 months for its longest average, or further for the best month
+  const start = best ? Math.max(0, Math.min(from, to - 11)) : from, span = to - start + 1;
   const keyOf = level ? level[2] : it => it['Item Code'];
-  const rows = {}, T = { units: 0, cost: 0, poQty: 0, poCost: 0, sUnits: 0, cogs: 0 };
+  const rows = {}, lines = {}, T = { units: 0, cost: 0, poQty: 0, poCost: 0, sUnits: 0, cogs: 0 };
   ITEMS.concat(SALES_ONLY_ITEMS).forEach(it => {
     // items with no category in the master (e.g. VAR23-2) are left out
     if(!(it['Category'] || '').trim() || !dashItemInScope(it, scope)) return;
@@ -1184,11 +1198,24 @@ function simCompute(scope){
       if(p){ r.poQty += p.qty; r.poCost += p.cost; }
     }
     // Plan U lines count as 0 average sales (their stock and POs still count)
-    if(dashPlan(it) !== 'U') (SALES_VALUES[it['Item Code']] || []).forEach(s => { if(s[0] >= from && s[0] <= to){ r.sUnits += s[3]; r.cogs += s[4]; } });
+    if(dashPlan(it) === 'U') return;
+    // Best of average works month by month on each row's department lines
+    const ln = best ? (lines[k + '\u0001' + (it['Department Desc'] || '')] || (lines[k + '\u0001' + (it['Department Desc'] || '')] = { r, u: Array(span).fill(0), c: Array(span).fill(0) })) : null;
+    (SALES_VALUES[it['Item Code']] || []).forEach(s => {
+      if(s[0] < start || s[0] > to) return;
+      if(ln){ ln.u[s[0] - start] += s[3]; ln.c[s[0] - start] += s[4]; }
+      else { r.sUnits += s[3]; r.cogs += s[4]; }
+    });
   });
+  if(best){
+    // mean of the four averages and the best month (months before the data starts count as 0)
+    const bestOf = a => (SIM_BEST_N.reduce((t, n) => t + a.slice(-n).reduce((x, y) => x + y, 0) / n, 0) + Math.max(0, ...a.slice(from - start))) / (SIM_BEST_N.length + 1);
+    Object.values(lines).forEach(ln => { ln.r.sUnits += bestOf(ln.u); ln.r.cogs += bestOf(ln.c); });
+  }
+  const n = best ? 1 : to - from + 1;   // Best of average is already a monthly figure
   const list = Object.values(rows).filter(r => r.units || r.poQty || r.sUnits).sort((a, b) => b.cost - a.cost || String(a.k).localeCompare(String(b.k)));
-  list.forEach(r => { for(const f in T) T[f] += r[f]; });
-  return { level, list, T, from, to, n: to - from + 1 };
+  list.forEach(r => { r.sUnits *= simProRata; r.cogs *= simProRata; for(const f in T) T[f] += r[f]; });
+  return { level, list, T, from, to, n };
 }
 // The table and, beside it, the two charts for one block.
 function simReportHtml(C){
@@ -1235,11 +1262,15 @@ function renderSimPim(){
   }
   const C = simCompute(simScope), L = C.level, R = simReportHtml(C);
   const per = dashMonthLabel(C.from) + (C.from === C.to ? '' : ' – ' + dashMonthLabel(C.to));
-  const seg = [3, 6, 9, 12].map(m => '<button type="button" data-m="' + m + '" class="' + (m === simMonths ? 'on' : '') + '">' + m + ' months</button>').join('');
+  const avgOpts = [3, 6, 9, 12].map(m => [m, m + ' months']).concat([['best', 'Best of average']]);
+  const note = (simMonths === 'best' ? 'Mean of the 3, 6, 9 and 12 month averages and the best month (' + per + '), per department'
+    : 'Average over ' + per) + ' · complete months only' + (simProRata !== 1 ? ' · pro-rata ×' + simProRata : '') + ' · Plan U lines count as 0 average';
   const vs = [].concat(simScope.vendor || []).filter(Boolean);
   const vName = vs.length > 1 ? vs.length + ' vendors · ' : vs.length && canSeeVendorName() && VENDOR_CODE_TO_NAME[vs[0]] ? vs[0] + ' — ' + VENDOR_CODE_TO_NAME[vs[0]] + ' · ' : vs.length ? vs[0] + ' · ' : '';
   const card = '<section class="dash-card wide tone-pos dash-bands"><h3>' + dashEsc(vName) + 'By ' + dashEsc(L ? L[1] : 'Item') + ' <span>SIM = stock ÷ avg monthly sales · PIM = on order ÷ avg monthly sales, in months</span></h3>' +
-    '<div class="band-period"><div class="dash-seg" id="simMonthsSeg">' + seg + '</div><span class="band-period-note">Average over ' + dashEsc(per) + ' (complete months) · Plan U lines count as 0 average</span></div>' +
+    '<div class="band-period"><label>Avg sales<select id="simAvgSel">' + avgOpts.map(([v, l]) => '<option value="' + v + '"' + (v === simMonths ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></label>' +
+      '<label title="Scales the average: 1 = as is, 0.9 = 10% down, 1.1 = 10% up">Pro-rata<input type="number" id="simProRata" class="sim-prorata" min="0.1" max="5" step="0.05" value="' + simProRata + '"></label>' +
+      '<span class="band-period-note">' + dashEsc(note) + '</span></div>' +
     (C.list.length ? R.table : '<p class="dash-empty">Nothing matches these filters.</p>') + '</section>';
   root.innerHTML =
     '<div class="dash-sticky">' +
@@ -1258,7 +1289,11 @@ function renderSimPim(){
   if(!root.dataset.tips){ root.dataset.tips = '1'; salesWireTips(root); }
   if(!simHeaderCollapsed) dashWireScopeBar(root, renderSimPim, SIM_SLOT);
   root.querySelector('#simHeaderToggle').addEventListener('click', () => { simHeaderCollapsed = !simHeaderCollapsed; renderSimPim(); });
-  root.querySelectorAll('#simMonthsSeg button').forEach(b => b.addEventListener('click', () => { simMonths = Number(b.dataset.m); renderSimPim(); }));
+  root.querySelector('#simAvgSel').addEventListener('change', e => { simMonths = e.target.value === 'best' ? 'best' : Number(e.target.value); renderSimPim(); });
+  const pr = root.querySelector('#simProRata');
+  const commitPr = () => { const v = Number(pr.value), next = v > 0 ? Math.round(v * 1000) / 1000 : 1; if(next !== simProRata){ simProRata = next; renderSimPim(); } else pr.value = simProRata; };
+  pr.addEventListener('change', commitPr);
+  pr.addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); commitPr(); } });
 }
 /* ---------- Sales Dashboard: department sales, K+A+F, W+O+S or ALL ----------
    From sales-dept.js. Summary: Jan to the chosen complete month, this year vs
