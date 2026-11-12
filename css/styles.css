@@ -2235,16 +2235,54 @@ table.year-matrix tr.year-row td{animation:popIn .22s cubic-bezier(.16,1,.3,1) b
 .sim-table td.sim-m{font-variant-numeric:tabular-nums;font-weight:600;}
 .sim-table td.sim-m.bad{color:#dc2626;}
 .sim-table td.sim-m.warn{color:var(--warn);}
-/* SIM PIM: table on the left, its two charts on the right (stacked below on
-   narrower screens); --chart-c (purple) passes the colour-blind check with a and b */
+/* SIM PIM: the chart card under the filters, then the two tables, all full width.
+   --chart-c (purple) passes the colour-blind check with a and b */
 #simRoot{--chart-a:#a3781d;--chart-b:#0284c7;--chart-c:#7c3aed;}
-#simRoot.dash{max-width:none;}   /* the full width, as on Sales, so the table fits beside its charts */
-.sim-split{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:var(--sp-5);align-items:start;}
-.sim-split > .dash-card,.sim-charts .dash-card{margin:0;}
-.sim-split > .dash-card.wide{grid-column:auto;min-width:0;}   /* .wide spans the full row elsewhere */
-.sim-charts{display:flex;flex-direction:column;gap:var(--sp-4);}
-.sim-charts .sb-row{grid-template-columns:110px minmax(0,1fr);}
-@media (max-width:1200px){.sim-split{grid-template-columns:minmax(0,1fr);}}
+#simRoot.dash{max-width:none;}
+.sim-stack{display:flex;flex-direction:column;gap:var(--sp-5);}
+.sim-stack > .dash-card{margin:0;}
+/* Stock cover and balance: label | cover bar | its numbers | share dots | their numbers */
+.simv-tools{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-3);margin:-4px 0 var(--sp-4);}
+.simv-legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:var(--fs-xs);color:var(--ink-soft);}
+.simv-legend span{display:inline-flex;align-items:center;gap:6px;}
+.simv-key{display:inline-block;width:12px;height:10px;border-radius:2px;}
+.simv-key.stock{background:var(--chart-b);}
+.simv-key.order{background:var(--chart-a);}
+.simv-key.zone{background:var(--pos-bg);border:1px solid #a7f3d0;}
+.simv-key.dot-stock,.simv-key.dot-sold{width:10px;height:10px;border-radius:50%;}
+.simv-key.dot-stock{background:var(--chart-b);}
+.simv-key.dot-sold{background:var(--chart-c);}
+.simv-grid{display:grid;grid-template-columns:minmax(140px,220px) minmax(0,1.35fr) 132px minmax(0,1fr) 104px;column-gap:14px;align-items:center;}
+.simv-h{font-size:var(--fs-xs);color:var(--ink-faint);padding-bottom:4px;}
+.simv-h b{display:block;font-size:var(--fs-sm);font-weight:650;color:var(--ink);}
+.simv-axis{position:relative;height:18px;margin-top:6px;border-bottom:1px solid var(--line-strong);}
+.simv-axis span{position:absolute;bottom:3px;transform:translateX(-50%);font-size:var(--fs-2xs);color:var(--ink-faint);font-variant-numeric:tabular-nums;}
+.simv-axis span:first-child{transform:none;}
+.simv-axis span:last-child{transform:translateX(-100%);}
+.simv-name{min-width:0;padding:7px 0;border-bottom:1px solid var(--line);}
+.simv-name b,.simv-name small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.simv-name b{font-size:var(--fs-sm);font-weight:600;color:var(--ink);}
+.simv-name small{font-size:var(--fs-2xs);color:var(--ink-faint);font-variant-numeric:tabular-nums;}
+.simv-track{position:relative;align-self:stretch;min-height:42px;border-bottom:1px solid var(--line);cursor:default;}
+.simv-track:hover{background:rgba(15,23,42,.03);}
+.simv-gl{position:absolute;top:0;bottom:0;width:1px;background:var(--line);}
+.simv-zone{position:absolute;top:0;bottom:0;background:var(--pos-bg);}
+.simv-seg{position:absolute;top:50%;height:16px;margin-top:-8px;left:0;background:var(--chart-b);border-radius:0 4px 4px 0;}
+.simv-seg.order{background:var(--chart-a);border-left:2px solid var(--panel);}
+.simv-over{position:absolute;right:-2px;top:50%;margin-top:-9px;font-style:normal;font-size:14px;line-height:18px;color:var(--ink-soft);}
+.simv-none{position:absolute;left:8px;top:50%;transform:translateY(-50%);font-size:var(--fs-xs);font-style:italic;color:var(--ink-faint);}
+.simv-gap{position:absolute;top:50%;height:4px;margin-top:-2px;background:var(--line-strong);border-radius:2px;}
+.simv-gap.over{background:#fda4af;}
+.simv-gap.under{background:#6ee7b7;}
+.simv-dot{position:absolute;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;border:2px solid var(--panel);box-sizing:content-box;}
+.simv-dot.stock{background:var(--chart-b);}
+.simv-dot.sold{background:var(--chart-c);}
+.simv-val{align-self:stretch;display:flex;align-items:center;justify-content:flex-end;border-bottom:1px solid var(--line);font-size:var(--fs-xs);color:var(--ink-soft);font-variant-numeric:tabular-nums;white-space:nowrap;}
+.simv-val b{margin-left:3px;font-size:var(--fs-sm);color:var(--ink);}
+.simv-val.bad,.simv-val.bad b{color:var(--neg);}
+.simv-val.warn b{color:var(--warn);}
+@media (max-width:1100px){.simv-grid{grid-template-columns:minmax(110px,160px) minmax(0,1fr) 120px;}
+  .simv-grid > :nth-child(5n+4),.simv-grid > :nth-child(5n){display:none;}}
 /* Vendor in its own box after Display Filter, spanning both filter rows */
 .dash-scope.dash-scope-grid.has-vendor-box{grid-template-columns:auto 210px repeat(5,minmax(0,1fr));}
 .dash-scope-grid > .dash-vendor-box{grid-row:span 2;align-self:stretch;display:flex;flex-direction:column;gap:var(--sp-3);padding-right:var(--sp-4);border-right:1px solid #cbd5e1;}
