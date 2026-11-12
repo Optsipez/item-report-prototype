@@ -2017,7 +2017,7 @@ function cmpHtml(){
   // One scorecard per pick, biggest first, each with this period against the earlier one
   const avail = ranked.filter(([v]) => !picks.some(p => p.v === v)).slice(0, 3000);
   const addRow = '<div class="cmp-list-add">' + (picks.length < CMP_MAX ? '<input id="cmpAdd" list="cmpAddList" placeholder="Add a ' + dashEsc(dimName) + '…" autocomplete="off"><datalist id="cmpAddList">' + avail.map(([v]) => '<option value="' + dashEsc(cmpLabel(v, D)) + '">').join('') + '</datalist>' : '<span class="cmp-add-k">' + CMP_MAX + ' at most</span>') +
-    '<button type="button" class="dash-btn ghost" id="cmpTop">Top ' + CMP_MAX + '</button>' + (picks.length ? '<button type="button" class="dash-btn ghost" id="cmpClear">Clear</button>' : '') + '</div>';
+    '<button type="button" class="dash-btn ghost" id="cmpTop">Top ' + CMP_MAX + '</button>' + (picks.some(p => p.added) ? '<button type="button" class="dash-btn ghost" id="cmpClear" title="Take off the ones you added; the top ' + CMP_MAX + ' stay">Clear</button>' : '') + '</div>';
   // One slim row per pick, so all ten sit level with the chart; the rank turns into × on hover to remove it
   const card = (r, i) => {
     const delta = showVs && r.total != null && r.prevTotal != null ? (ratio ? r.total - r.prevTotal : r.prevTotal > 0 ? (r.total / r.prevTotal - 1) * 100 : null) : null;
@@ -2102,7 +2102,8 @@ function cmpExport(){
 }
 function cmpAddPick(v){
   const used = cmp.picks.map(p => p.slot);
-  cmp.picks.push({ v, slot: CMP_COLORS.findIndex((_, i) => !used.includes(i)) });
+  // added: picked by hand, the only ones Clear takes off (the top 10 stay)
+  cmp.picks.push({ v, slot: CMP_COLORS.findIndex((_, i) => !used.includes(i)), added: true });
   cmp.auto = false;
 }
 function cmpWire(root){
@@ -2138,7 +2139,7 @@ function cmpWire(root){
   const top = $('cmpTop');
   if(top) top.addEventListener('click', () => { cmp.auto = true; renderCompare(); });
   const clear = $('cmpClear');
-  if(clear) clear.addEventListener('click', () => { cmp.picks = []; cmp.auto = false; renderCompare(); });
+  if(clear) clear.addEventListener('click', () => { cmp.picks = cmp.picks.filter(p => !p.added); renderCompare(); });
   const earlier = $('cmpEarlier');
   if(earlier) earlier.addEventListener('click', () => set('earlierLines', !cmp.earlierLines));
   const exp = $('cmpExport');
