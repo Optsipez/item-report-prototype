@@ -443,14 +443,16 @@ function dashCompute(){
   R.lateUnits = R.latePOs.reduce((a, p) => a + p.units, 0);
   R.soonUnits = R.soonPOs.reduce((a, p) => a + p.units, 0);
   // POs Expired (logistics' rule): still Pending -- Under Process, Short Ship, Next
-  // Booking or no logistics entry all map to Pending -- with its ETA (logistics' New
-  // ETA, else the system Arrival Date) before the 15th of the current month. By
-  // mid-month anything due earlier should already be booked. Oldest ETA first.
+  // Booking or no logistics entry all map to Pending -- with its ETD (Fnl ETD:
+  // logistics' New ETD, else Revised Ship Date, else Ship Date) before the 15th of
+  // the current month: it should have shipped by now. ETD, not ETA (user, 2026-11-12).
+  // Oldest ETD first.
   const today = new Date(); today.setHours(0, 0, 0, 0);
   R.expiredCutoff = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-15';
-  R.expired = pos.filter(p => String((PO_SHIP[p.po] || [])[2] || '').trim().toLowerCase() === 'pending' && p.eta < R.expiredCutoff)
-    .map(p => ({ ...p, age: Math.round((today - new Date(p.eta + 'T00:00:00')) / DAY) }))
-    .sort((a, b) => a.eta < b.eta ? -1 : a.eta > b.eta ? 1 : 0);
+  R.expired = pos.map(p => ({ ...p, etd: (PO_SHIP[p.po] || [])[0] || '' }))
+    .filter(p => String((PO_SHIP[p.po] || [])[2] || '').trim().toLowerCase() === 'pending' && p.etd && p.etd < R.expiredCutoff)
+    .map(p => ({ ...p, age: Math.round((today - new Date(p.etd + 'T00:00:00')) / DAY) }))
+    .sort((a, b) => a.etd < b.etd ? -1 : a.etd > b.etd ? 1 : 0);
   return R;
 }
 
@@ -2346,11 +2348,11 @@ function renderDashboard(){
           landing.map(p => '<tr class="dash-pick dash-po" data-po="' + dashEsc(p.po) + '" title="Show the items on this PO"><td class="l po"><b class="mono">' + dashEsc(p.po) + '</b></td><td class="l muted">' + dashEsc(vname(p.vendor)) + '</td><td>' + dashInt(p.units) + '</td><td class="l dash-landing-st">' + dashEsc(p.status) + '</td><td>' + dashEsc(dashDate(p.eta)) + ' <small>(' + (p.in < 0 ? -p.in + ' d ago' : p.in + ' d') + ')</small></td></tr>').join('') + '</tbody></table></div>' +
             '<button type="button" class="dash-btn ghost dash-more" data-list="soon">See all ' + dashInt(landing.length) + ' POs (' + dashInt(dashPOCodes(landing).size) + ' items) &rarr;</button>'
           : '<p class="dash-empty">No POs with this status.</p>') + '</section>' +
-      '<section class="dash-card tone-warn"><h3>POs Expired <span>still Pending, ETA before ' + dashEsc(dashDate(R.expiredCutoff)) + '</span></h3>' +
-        (R.expired.length ? '<div class="dash-table-scroll"><table class="dash-table"><thead><tr><th class="l po">PO</th><th class="l vend">Vendor</th><th title="Logistics’ New ETA, else the system Arrival Date">ETA</th><th title="Days since the ETA">Days</th><th>Units</th></tr></thead><tbody>' +
-          R.expired.map(p => '<tr class="dash-pick dash-po" data-po="' + dashEsc(p.po) + '" title="Show the items on this PO"><td class="l po"><b class="mono">' + dashEsc(p.po) + '</b></td><td class="l">' + dashEsc(vcodeName(p.vendor)) + '</td><td>' + dashEsc(dashDate(p.eta)) + '</td><td class="bad">' + (p.age > 0 ? p.age + ' d ago' : 'in ' + -p.age + ' d') + '</td><td>' + dashInt(p.units) + '</td></tr>').join('') + '</tbody></table></div>' +
+      '<section class="dash-card tone-warn"><h3>POs Expired <span>still Pending, ETD before ' + dashEsc(dashDate(R.expiredCutoff)) + '</span></h3>' +
+        (R.expired.length ? '<div class="dash-table-scroll"><table class="dash-table"><thead><tr><th class="l po">PO</th><th class="l vend">Vendor</th><th title="Logistics’ New ETD, else the Revised Ship Date, else the Ship Date">ETD</th><th title="Days since the ETD">Days</th><th>Units</th></tr></thead><tbody>' +
+          R.expired.map(p => '<tr class="dash-pick dash-po" data-po="' + dashEsc(p.po) + '" title="Show the items on this PO"><td class="l po"><b class="mono">' + dashEsc(p.po) + '</b></td><td class="l">' + dashEsc(vcodeName(p.vendor)) + '</td><td>' + dashEsc(dashDate(p.etd)) + '</td><td class="bad">' + (p.age > 0 ? p.age + ' d ago' : 'in ' + -p.age + ' d') + '</td><td>' + dashInt(p.units) + '</td></tr>').join('') + '</tbody></table></div>' +
             '<button type="button" class="dash-btn ghost dash-more" data-list="expired">See all ' + dashInt(R.expired.length) + ' POs (' + dashInt(dashPOCodes(R.expired).size) + ' items) &rarr;</button>'
-          : '<p class="dash-empty">No Pending POs with an ETA before the 15th.</p>') + '</section>' +
+          : '<p class="dash-empty">No Pending POs with an ETD before the 15th.</p>') + '</section>' +
       bandT.html +
     '</div>';
 
