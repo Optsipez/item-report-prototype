@@ -987,18 +987,20 @@ function dashScopeBar(scope = dashScope, amb = dashVendorAmbiguous, opts = {}){
   };
   const M = opts.multi;
   const vendorMs = M && ms('vendor', 'Vendor code', 'Vendor Code', c => vNames && VENDOR_CODE_TO_NAME[c] ? c + ' — ' + VENDOR_CODE_TO_NAME[c] : c);
+  const rangeField = M ? ms('range', 'Range Name', 'Range Name') : search('dashRange', 'range', 'Range Name');
   return '<div class="dash-scope dash-scope-grid' + (opts.vendorBox ? ' has-vendor-box' : '') + '">' + (opts.headless ? '' : '<div class="dash-scope-head"><span class="dash-scope-t">Show me</span>' + reset + '</div>') +
     // Range toggle spans both rows on the left; the 10 filters fill a 5 + 5 grid beside it:
     // Category, Department, Group, Vendor, PUDA on top; Plan, Range Name, Event, Lifestyle, Price Point below.
     '<div class="dash-grp-field"><span class="dash-grp-k">Display Filter</span>' + catGroupSeg('dashGrpSeg', scope.grp) + '</div>' +
-    (opts.vendorBox ? '<div class="dash-vendor-box">' + (M ? vendorMs : vendorField) + '</div>' : '') +
+    // the vendor box also holds Range Name, under Vendor code
+    (opts.vendorBox ? '<div class="dash-vendor-box">' + (M ? vendorMs : vendorField) + rangeField + '</div>' : '') +
     (M ? ms('cat', 'Category', 'Category') : '<label>Category<select id="dashCat">' + opt(uniq('cat', 'Category'), scope.cat) + '</select></label>') +
     (M ? ms('dept', 'Department', 'Department Desc') : '<label>Department<select id="dashDept">' + opt(uniq('dept', 'Department Desc'), scope.dept) + '</select></label>') +
     (M ? ms('group', 'Group Desc', 'Group Desc') : search('dashGroup', 'group', 'Group Desc')) +
     (opts.vendorBox ? '' : M ? vendorMs : vendorField) +
     (M ? ms('puda', 'PUDA Desc', 'PUDA Desc') : search('dashPuda', 'puda', 'PUDA Desc')) +
     (M ? ms('plan', 'Plan Code (CPC)', 'Current Plan Code') : planField) +
-    (M ? ms('range', 'Range Name', 'Range Name') : search('dashRange', 'range', 'Range Name')) +
+    (opts.vendorBox ? '' : rangeField) +
     (M ? ms('event', 'Event', 'Event') : '<label>Event<select id="dashEvent">' + opt(uniq('event', 'Event'), scope.event) + '</select></label>') +
     (M ? ms('life', 'Lifestyle', 'Lifestyle', lifestyleLabel) : '<label>Lifestyle<select id="dashLife"><option value="">All</option>' + uniq('life', 'Lifestyle').map(v => '<option value="' + dashEsc(v) + '"' + (v === scope.life ? ' selected' : '') + '>' + dashEsc(lifestyleLabel(v)) + '</option>').join('') + '</select></label>') +
     (M ? ms('pp', 'Price Point', 'Price Point') : '<label>Price Point<select id="dashPP">' + opt(uniq('pp', 'Price Point'), scope.pp) + '</select></label>') +
