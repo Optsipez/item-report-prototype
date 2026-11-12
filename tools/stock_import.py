@@ -39,6 +39,25 @@ SA = pickle.load(open(SALES_PKL, 'rb'))
 check_sources(hdr, SA)
 evals = {t(r['Item Code']): evaluate(r) for r in raw}
 
+# ---- CPC correction, stock vs sale (user, 2026-11-12) ----
+# Sales must sit under the same CPC as the stock: B (no stock left; its stock is
+# under U) -> U, and an N item that has sold -> A. Applied to every item's one CPC
+# (stock, POs and sales), kept or sales-only. stock_vs_sale() is used again below.
+sold_codes = set()
+for y in sales_years(SA):
+    six, rs = sheet(SA, 'Sales ' + y)
+    sold_codes.update(t(r[six['Item No']]) for r in rs)
+def stock_vs_sale(cpc, code):
+    if cpc == 'B': return 'U'
+    if cpc == 'N' and code in sold_codes: return 'A'
+    return cpc
+cpc_changes = collections.Counter()
+def cpc_fix(cpc, code, kind):
+    new = stock_vs_sale(cpc, code)
+    if new != cpc: cpc_changes[cpc + '->' + new + ' (' + kind + ')'] += 1
+    return new
+for c, E in evals.items(): E['cpc'] = cpc_fix(E['cpc'], c, 'stock sheet')
+
 # ---- POs ----
 # With a PO Data sheet: PO lines rebuilt from the raw PO columns via
 # pologic.py (logistics status, Fnl ETD/ETA, corrected CPC; the SetUp status
@@ -149,7 +168,7 @@ for y in sales_years(SA):
             sales_attr[c] = {'Item Code': c, 'Description': t(r[six['Description']]), 'Catg Code': t(r[six['Category Code']]),
                              'Category': t(r[six['Category Desc']]), 'Department Desc': t(r[six['Department Desc']]), 'Group Desc': t(r[six['Group Desc']]),
                              'PUDA Desc': t(r[six['PUDA Desc']]), 'Range Name': t(r[six['Range Name']]), 'Vendor Code': t(r[six['Vendor Code']]),
-                             'Current Plan Code': t(r[six['Current Plan Code']]),
+                             'Current Plan Code': t(r[six['Current Plan Code']]).upper(),
                              'Event': t(r[six['Event']]).upper(), 'Lifestyle': t(r[six['Lifestyle']]), 'Price Point': 'EMPTY'}
 only_codes = sales_codes - kept
 vend_all = {t(r['Item Code']): t(r.get('Vendor Code')) for r in raw}   # lead times use every item's receipts
@@ -170,9 +189,9 @@ for c in sorted(only_codes):
     r = dropped.get(c)
     a = ({'Item Code': c, 'Description': t(r.get('Description')), 'Catg Code': t(r.get('Category Code')), 'Category': t(r.get('Category Desc')),
           'Department Desc': t(r.get('Department Desc')), 'Group Desc': t(r.get('Group Desc')), 'PUDA Desc': t(r.get('PUDA Desc')),
-          'Range Name': t(r.get('Range Name')), 'Vendor Code': t(r.get('Vendor Code')), 'Current Plan Code': t(r.get('Current Plan Code')),
+          'Range Name': t(r.get('Range Name')), 'Vendor Code': t(r.get('Vendor Code')), 'Current Plan Code': evals[c]['cpc'],   # corrected, as for kept items
           'Event': t(r.get('Event')).upper(), 'Lifestyle': t(r.get('Lifestyle')), 'Price Point': t(r.get('Price Point')) or 'EMPTY'}
-         if r else sales_attr[c])
+         if r else dict(sales_attr[c], **{'Current Plan Code': cpc_fix(sales_attr[c]['Current Plan Code'], c, 'sales sheet only')}))
     a['years'] = ys
     sales_only.append(a)
 sv, last_month = sales_values(SA, kept | only_codes)
@@ -282,3 +301,4 @@ w('lead-times.js', '/* =========================================================
 print('lead-time vendors', len(lt['vendors']), 'overall', lt['overall'])
 print('raw items', len(raw), '| kept', len(items), '| dropped', len(dropped), '| sales-only', len(sales_only),
       '| Action-3', dict(outcomes.most_common()), '| sales last month', last_month)
+print('CPC stock vs sale changes', dict(cpc_changes.most_common()))

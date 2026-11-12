@@ -24,7 +24,7 @@ Excel's quirks are kept on purpose; for example, the projects/reserve bucket tak
 
 `stock_import.py` turns the raw stock into the app's items:
 - **Which items:** only items with Action-FINAL = Keep-Fnl exist in the app (`ITEMS`).
-- **Plan code:** "Current Plan Code" is the CPC correction, shown as **CPC**.
+- **Plan code:** "Current Plan Code" is the CPC correction, shown as **CPC**. Then, so sales sit under the same CPC as the stock (stock vs sale correction, 2026-11-12): **B → U**, and an **N** item that has sold → **A**. This applies to every item, kept or sales-only (sales-only items get the corrected CPC too). The import prints how many changed (22-Oct: 12,661 B → U, all no-stock items).
 - **Lrcv Date:** U-Lrcv: a date, `New`, `No-Stk`, or 01-01-2015.
 - **Lrcv Qty:** the GRN quantity on that date, otherwise IT's U-Purchase Quantity.
 - **Prices:** IT's own values. **SOH:** built in app.js from the location columns, as before.
