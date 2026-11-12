@@ -410,8 +410,6 @@ function dashCompute(){
   // Falling: the reverse -- recovery under the cutoff and the latest GRN selling slower.
   R.risersAll = R.movers.filter(x => x.recovery > dashMoverRecoveryPct && x.d > 0 && (x.mrg == null || x.mrg >= DASH_MOVER_MRG)).sort((a, b) => b.d - a.d);
   R.fallersAll = R.movers.filter(x => x.recovery < dashMoverRecoveryPct && x.d < 0).sort((a, b) => a.d - b.d);
-  R.risers = R.risersAll.slice(0, 5);
-  R.fallers = R.fallersAll.slice(0, 5);
 
   // branch sales over the last 12 complete months. Includes discontinued
   // items (they're not in ITEMS so can't be scope-checked) when no
@@ -537,7 +535,8 @@ function dashMoverTable(rows, up, total){
       '<td>' + grn(fmtLrcvDate(x.cur.date), x.cur.qty) + '</td><td class="' + (up ? 'good' : 'bad') + '"><b>' + pct(x.cur.st) + '</b></td>' +
       '<td>' + grn(MON[x.prev.mon.m] + ' ' + String(x.prev.mon.year).slice(2), x.prev.qty) + '</td><td>' + pct(x.prev.st) + '</td>' +
       '<td>' + pct(x.recovery) + '</td><td style="white-space:nowrap">' + [x.mrg, x.mrgPrev].map(m => m == null ? '—' : m.toFixed(2)).join(', ') + '</td><td>' + dashInt(x.s3) + '</td></tr>').join('') + '</tbody></table></div>' +
-    '<button type="button" class="dash-btn ghost dash-more" data-movers="' + (up ? 'up' : 'down') + '">See all ' + dashInt(total) + ' ' + (up ? 'rising' : 'falling') + ' items &rarr;</button>';
+    // every item is in the table (it scrolls); the button only opens them in All Products
+    '<button type="button" class="dash-btn ghost dash-more" data-movers="' + (up ? 'up' : 'down') + '">Open these ' + dashInt(total) + ' in All Products &rarr;</button>';
 }
 
 /* PO money: Total = PO qty x the item's Latest FOB Cost, in that FOB's own
@@ -2329,10 +2328,10 @@ function renderDashboard(){
     '<div class="dash-grid">' +
       '<section class="dash-card wide tone-pos"><h3>Rising <span><label class="page-jump" title="Rising needs Recovery over this; Falling, under it. Default is 70.">Recovery cutoff<input type="number" id="dashMoverRecoveryInput" min="0" step="5" value="' + dashMoverRecoveryPct + '">%</label></span></h3>' +
         '<p class="dash-note">Recovery over ' + dashMoverRecoveryPct + '%, the latest GRN selling through faster in its first 3 months than the GRN before it, and this year’s margin 1.95 or more (not checked when there’s no margin this year). Only items with two GRNs at least 3 months apart and 3 complete months since the latest.</p>' +
-        dashMoverTable(R.risers, true, R.risersAll.length) + '</section>' +
+        dashMoverTable(R.risersAll, true, R.risersAll.length) + '</section>' +
       '<section class="dash-card wide tone-neg"><h3>Falling <span>the reverse</span></h3>' +
         '<p class="dash-note">Recovery under ' + dashMoverRecoveryPct + '% and the latest GRN selling through slower in its first 3 months than the GRN before it.</p>' +
-        dashMoverTable(R.fallers, false, R.fallersAll.length) + '</section>' +
+        dashMoverTable(R.fallersAll, false, R.fallersAll.length) + '</section>' +
       '<section class="dash-card tone-stock"><h3>Landing soon <span>' + dashInt(landing.reduce((a, p) => a + p.units, 0)) + ' units on ' + dashInt(landing.length) + (landing.length === 1 ? ' PO' : ' POs') + '</span></h3>' +
         '<label class="dash-landing-pick">Status<select id="dashLandingView">' + DASH_LANDING_VIEWS.map(([k, l, st]) => '<option value="' + k + '"' + (k === dashLandingView ? ' selected' : '') + '>' + dashEsc(l) + ' (' + dashInt(R.landingPOs.filter(p => st.includes(p.status)).length) + ')</option>').join('') + '</select></label>' +
         (landing.length ? '<div class="dash-table-scroll"><table class="dash-table"><thead><tr><th class="l po">PO</th><th class="l vend">Vendor</th><th>Units</th><th class="l dash-landing-st">Status</th><th>ETA</th></tr></thead><tbody>' +
