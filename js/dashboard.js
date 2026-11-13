@@ -534,8 +534,8 @@ function dashMoverTable(rows, up, total){
   const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const pct = v => v == null ? '—' : dashInt(v) + '%', grn = (when, qty) => '<span style="white-space:nowrap">' + dashEsc(when) + ' <small class="muted">· ' + dashInt(qty) + '</small></span>';
   return '<div class="dash-table-scroll"><table class="dash-table"><thead><tr><th class="l item">Item</th>' +
-    '<th title="Latest GRN: date · qty received">Latest GRN</th><th title="Sold in the 3 months from the latest GRN ÷ its qty">Sell-thru 3M</th>' +
-    '<th title="The GRN before it: month · qty received">Previous GRN</th><th title="Sold in the 3 months from the previous GRN ÷ its qty">Sell-thru 3M</th>' +
+    '<th title="Latest GRN: date · qty received">Latest GRN</th><th title="Sold in the 3 months from the latest GRN ÷ its qty">Latest sell-thru 3M</th>' +
+    '<th title="The GRN before it: month · qty received">Previous GRN</th><th title="Sold in the 3 months from the previous GRN ÷ its qty">Prev sell-thru 3M</th>' +
     '<th title="Sold since the latest GRN ÷ its qty (0% while SOH is still at or above it)">Recovery</th><th title="Margin factor (net sales ÷ COGS): this year, last year. — = no sales that year. Rising checks this year only.">Margin<br><small>this yr, last yr</small></th><th title="Units sold in the last 3 complete months">Now 3M</th></tr></thead><tbody>' +
     rows.map(x => '<tr>' + dashItemCell(x.it) +
       '<td>' + grn(fmtLrcvDate(x.cur.date), x.cur.qty) + '</td><td class="' + (up ? 'good' : 'bad') + '"><b>' + pct(x.cur.st) + '</b></td>' +
