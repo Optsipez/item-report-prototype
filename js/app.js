@@ -691,9 +691,13 @@ const navSales = document.getElementById('navSales');
 const viewSales = document.getElementById('viewSales');
 const navCompare = document.getElementById('navCompare');
 const viewCompare = document.getElementById('viewCompare');
+const navOpt = document.getElementById('navOpt');
+const viewOpt = document.getElementById('viewOpt');
 
 function setView(view){
-  const isLookup = view === 'lookup', isDash = view === 'dashboard', isAll = view === 'all', isTrip = view === 'trip', isPO = view === 'po', isPOData = view === 'podata', isSim = view === 'simpim', isSales = view === 'sales', isCompare = view === 'compare';
+  const isLookup = view === 'lookup', isDash = view === 'dashboard', isAll = view === 'all', isTrip = view === 'trip', isPO = view === 'po', isPOData = view === 'podata', isSim = view === 'simpim', isSales = view === 'sales', isCompare = view === 'compare', isOpt = view === 'options';
+  navOpt.classList.toggle('active', isOpt);
+  viewOpt.classList.toggle('active', isOpt);
   navDash.classList.toggle('active', isDash);
   navLookup.classList.toggle('active', isLookup);
   navAll.classList.toggle('active', isAll);
@@ -716,13 +720,13 @@ function setView(view){
   // The dashboard (and Trip Requirement / PO Detail / PO Data, same
   // single-column layout) is full-width: no filter rail, no rail-sized
   // left margin.
-  document.body.classList.toggle('view-dashboard', isDash || isTrip || isPO || isPOData || isSim || isSales || isCompare);
+  document.body.classList.toggle('view-dashboard', isDash || isTrip || isPO || isPOData || isSim || isSales || isCompare || isOpt);
   // .main's left padding is trimmed to 22px (not the usual 32px) specifically
   // for the grid's frozen columns (see the comment on .main in styles.css) —
   // Item Lookup has no such column to align with, so that tight padding just
   // read as its title/text crowding the rail's edge. .flush restores the
   // fuller padding for this view only, leaving the grid's alignment alone.
-  document.querySelector('.main').classList.toggle('flush', isLookup || isDash || isTrip || isPO || isPOData || isSim || isSales || isCompare);
+  document.querySelector('.main').classList.toggle('flush', isLookup || isDash || isTrip || isPO || isPOData || isSim || isSales || isCompare || isOpt);
   if(isAll) renderGrid();
   if(isTrip) renderTrip();
   if(typeof syncTopbarWidth === 'function') syncTopbarWidth();
@@ -787,6 +791,7 @@ function routeFromHash(){
   if(h === 'trip') return { view: 'trip' };
   if(h === 'podata') return { view: 'podata' };
   if(h === 'simpim') return { view: 'simpim' };
+  if(h === 'options') return { view: 'options' };
   if(h === 'sales') return { view: 'sales' };
   if(h === 'compare') return { view: 'compare' };
   // No hash = a fresh visit or a just-signed-in user: land on the dashboard.
@@ -824,6 +829,10 @@ function applyRoute(route){
   } else if(route.view === 'simpim'){
     if(typeof renderSimPim === 'function') renderSimPim();
     setView('simpim');
+    window.scrollTo({ top: 0, left: 0 });
+  } else if(route.view === 'options'){
+    if(typeof renderOptions === 'function') renderOptions();
+    setView('options');
     window.scrollTo({ top: 0, left: 0 });
   } else if(route.view === 'sales'){
     if(typeof renderSales === 'function') renderSales();
@@ -873,6 +882,7 @@ navDash.addEventListener('click', () => navigate('dashboard'));
 navTrip.addEventListener('click', () => navigate('trip'));
 navPOData.addEventListener('click', () => navigate('podata'));
 navSim.addEventListener('click', () => navigate('simpim'));
+navOpt.addEventListener('click', () => navigate('options'));
 navSales.addEventListener('click', () => navigate('sales'));
 navCompare.addEventListener('click', () => navigate('compare'));
 document.querySelector('.topbar .brand').addEventListener('click', () => navigate('dashboard'));

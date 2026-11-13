@@ -1388,6 +1388,134 @@ function renderSimPim(){
   pr.addEventListener('change', commitPr);
   pr.addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); commitPr(); } });
 }
+/* ---------- Option Count (its own page, #options) ----------
+   From the buyers' "PUDA Sim Pim" sheet (Book1 (2).xlsx) and its walkthrough, 2026-11-13.
+   Per item (stock list only):
+     Avg       the All Products AVG over 13 months; CPC N: on-order qty x 30%
+               (poQtyAvgRate), as everywhere else
+     3M Avg    units sold a month over the last 3 complete months
+     Option    CPC U or N: 0 (no stock option). Else 1 when SOH is at least
+               round(60% of Avg), 0 when it's below -- it would sell out in under
+               ~18 days. SOH 0 is never an option.
+   Rolled up by the filters' hierarchy (Category > Department > Group > Sub Group >
+   PUDA > items), every figure a plain sum. SIM@3M = SOH / 3M Avg, SIM = SOH / Avg,
+   PIM = on order / Avg, all to 1 decimal.
+   Orders: every open PO line counts as 1 option. Upcoming = by logistics status
+   (GRN Pending, At Port, In Transit, Released); Future = Pending lines by Fnl ETA
+   month: Old-PO (before this month), this month and the next 5, then Later.
+   Benchmark options (Option CDGSP) aren't in yet: Need, Cont %, priority and
+   "Bal option to arrange" show once they are. */
+let optScope = null, optVendorAmbiguous = null, optHeaderCollapsed = false;
+const optScopeKey = () => 'optScope:' + (CURRENT_EMPLOYEE_ID || 'anon');
+const OPT_SLOT = {
+  get: () => optScope, set: s => { optScope = s; try { localStorage.setItem(optScopeKey(), JSON.stringify(s)); } catch(e){} },
+  getAmb: () => optVendorAmbiguous, setAmb: a => { optVendorAmbiguous = a; },
+};
+const OPT_LEVELS = SIM_LEVELS.filter(([k]) => k !== 'plan');   // Category ... PUDA, as in the sheet
+const OPT_UPCOMING = ['GRN Pending', 'At Port', 'In Transit', 'Released'];
+const OPT_MIN_SHARE = 0.6;   // an option needs SOH of at least 60% of a month's sales
+const optAvg = it => dashPlan(it) === 'N'
+  ? excelRound((Number(it['PO-Qty']) || 0) * poQtyAvgRate(Number(it['PO-Qty']) || 0))
+  : avgFnl(it, AVG_ANCHOR, 13);
+const optIsOption = (it, soh, avg) => {
+  const p = dashPlan(it);
+  return p !== 'U' && p !== 'N' && soh > 0 && soh >= excelRound(avg * OPT_MIN_SHARE) ? 1 : 0;
+};
+// Future buckets: Old-PO, this month and the next 5, Later
+function optMonths(){
+  const d = new Date(), y = d.getFullYear(), m = d.getMonth();
+  const key = (yy, mm) => yy + '-' + String(mm + 1).padStart(2, '0');
+  const list = [];
+  for(let i = 0; i < 6; i++){ const mm = (m + i) % 12, yy = y + Math.floor((m + i) / 12); list.push({ k: key(yy, mm), label: MONTHS[mm].slice(0, 3) + ' ' + String(yy).slice(2) }); }
+  return { first: list[0].k, list };
+}
+function optCompute(scope){
+  const level = OPT_LEVELS.find(([k]) => !(scope[k] || '').length);
+  const keyOf = level ? level[2] : it => it['Item Code'];
+  const done = SALES_AS_OF >= dashMonthEnd(SALES_LAST_MONTH) ? SALES_LAST_MONTH : SALES_LAST_MONTH - 1, from3 = done - 2;
+  const M = optMonths(), nF = M.list.length + 2;   // Old-PO + months + Later
+  const blank = () => ({ items: 0, soh: 0, po: 0, avg: 0, opt: 0, avg3: 0, upO: [0, 0, 0, 0], upQ: [0, 0, 0, 0], fuO: Array(nF).fill(0), fuQ: Array(nF).fill(0) });
+  const rows = {}, T = blank(), inScope = new Map();
+  ITEMS.forEach(it => {
+    if(!(it['Category'] || '').trim() || !dashItemInScope(it, scope)) return;
+    const k = keyOf(it) || '', r = rows[k] || (rows[k] = Object.assign({ k, it }, blank()));
+    inScope.set(it['Item Code'], r);
+    const soh = Math.max(0, Number(it['SOH']) || 0), avg = optAvg(it);
+    let u3 = 0;
+    (SALES_VALUES[it['Item Code']] || []).forEach(s => { if(s[0] >= from3 && s[0] <= done) u3 += s[3]; });
+    r.items++; r.soh += soh; r.avg += avg; r.avg3 += u3 / 3; r.opt += optIsOption(it, soh, avg);
+  });
+  PO_LINES.forEach(l => {
+    const r = inScope.get(l[1]);
+    if(!r || poCancelled(l[0])) return;
+    r.po += l[3];
+    const st = (PO_SHIP[l[0]] || [])[2] || 'Pending', u = OPT_UPCOMING.indexOf(st);
+    if(u >= 0){ r.upO[u]++; r.upQ[u] += l[3]; return; }
+    if(st !== 'Pending') return;   // Hold and the like sit in neither block
+    const mk = String(l[4] || '').slice(0, 7), i = !mk || mk < M.first ? 0 : M.list.findIndex(x => x.k === mk) + 1 || nF - 1;
+    r.fuO[i]++; r.fuQ[i] += l[3];
+  });
+  const list = Object.values(rows).filter(r => r.soh || r.po || r.avg || r.opt).sort((a, b) => b.soh - a.soh || String(a.k).localeCompare(String(b.k)));
+  list.forEach(r => { ['items', 'soh', 'po', 'avg', 'opt', 'avg3'].forEach(f => { T[f] += r[f]; });
+    ['upO', 'upQ', 'fuO', 'fuQ'].forEach(f => r[f].forEach((v, i) => { T[f][i] += v; })); });
+  return { level, list, T, M, from3, done };
+}
+function optTableHtml(C){
+  const L = C.level, T = C.T, fut = ['Old-PO', ...C.M.list.map(x => x.label), 'Later'];
+  const cover = (a, b) => b > 0 ? (Math.round(a / b * 10) / 10).toFixed(1) : '—';
+  const n0 = v => v ? dashInt(v) : '<span class="opt-zero">0</span>';
+  const name = r => !L ? '<b class="mono">' + dashEsc(r.k) + '</b> ' + dashEsc(r.it['Description'] || '') : '<b>' + dashEsc(L[0] === 'life' ? lifestyleLabel(r.k) : r.k || '(blank)') + '</b>';
+  const cells = r => '<td>' + dashInt(r.items) + '</td><td>' + dashInt(r.soh) + '</td><td>' + dashInt(r.po) + '</td><td>' + dashInt(r.avg) + '</td><td>' + dashInt(r.avg3) + '</td>' +
+    '<td class="band-split opt-num"><b>' + dashInt(r.opt) + '</b></td><td class="opt-bm">—</td><td class="opt-bm">—</td><td class="opt-bm">—</td>' +
+    '<td class="band-split">' + cover(r.soh, r.avg3) + '</td><td>' + cover(r.soh, r.avg) + '</td><td>' + cover(r.po, r.avg) + '</td><td class="opt-bm">—</td>' +
+    r.upO.map((v, i) => '<td' + (i ? '' : ' class="band-split"') + '>' + n0(v) + '</td>').join('') +
+    r.fuO.map((v, i) => '<td' + (i ? '' : ' class="band-split"') + '>' + n0(v) + '</td>').join('') +
+    r.upQ.map((v, i) => '<td' + (i ? '' : ' class="band-split"') + '>' + n0(v) + '</td>').join('') +
+    r.fuQ.map((v, i) => '<td' + (i ? '' : ' class="band-split"') + '>' + n0(v) + '</td>').join('');
+  const th = (t, tip, cls) => '<th' + (cls ? ' class="' + cls + '"' : '') + (tip ? ' title="' + dashEsc(tip) + '"' : '') + '>' + t + '</th>';
+  const heads = list => list.map((t, i) => th(t, '', i ? '' : 'band-split')).join('');
+  return '<div class="band-wrap opt-wrap"><table class="dash-table band-table opt-table"><thead>' +
+    '<tr class="band-grp"><th></th><th colspan="5">Stock &amp; sales</th><th colspan="4" class="band-split">Options</th><th colspan="4" class="band-split">Cover (months)</th>' +
+      '<th colspan="4" class="band-split">Upcoming order options</th><th colspan="' + fut.length + '" class="band-split">Future order options (Pending, by ETA)</th>' +
+      '<th colspan="4" class="band-split">Upcoming order qty</th><th colspan="' + fut.length + '" class="band-split">Future order qty (Pending, by ETA)</th></tr>' +
+    '<tr><th class="l">' + dashEsc(L ? L[1] : 'Item') + '</th>' + th('Items') + th('SOH') + th('On order', 'Open PO qty, cancelled POs left out') + th('Avg sold', 'All Products AVG (13 months); CPC N: on-order qty × 30%') + th('3M Avg', 'Units a month, last 3 complete months') +
+      th('Avbl options', 'Items with SOH at least 60% of their Avg; CPC U and N never count', 'band-split') + th('Bench&shy;mark', 'Benchmark options (Option CDGSP), not loaded yet') + th('Need', 'Options − benchmark') + th('Cont %', '1 − options ÷ benchmark') +
+      th('SIM@3M', 'SOH ÷ 3M Avg', 'band-split') + th('SIM', 'SOH ÷ Avg sold') + th('PIM', 'On order ÷ Avg sold') + th('Bal to arrange', 'Options still to find locally, after upcoming orders') +
+      heads(OPT_UPCOMING) + heads(fut) + heads(OPT_UPCOMING) + heads(fut) + '</tr></thead><tbody>' +
+    C.list.map(r => '<tr><td class="l">' + name(r) + '</td>' + cells(r) + '</tr>').join('') +
+    '<tr class="band-total"><td class="l"><b>Total</b></td>' + cells(T) + '</tr></tbody></table></div>';
+}
+function renderOptions(){
+  const root = document.getElementById('optRoot');
+  if(!root) return;
+  if(!optScope){
+    let s = null;
+    try { s = JSON.parse(localStorage.getItem(optScopeKey()) || 'null'); } catch(e){}
+    optScope = { ...DASH_SCOPE_DEFAULTS, ...(s || {}) };
+  }
+  const C = optCompute(optScope), L = C.level;
+  const vs = [].concat(optScope.vendor || []).filter(Boolean);
+  const vName = vs.length > 1 ? vs.length + ' vendors · ' : vs.length && canSeeVendorName() && VENDOR_CODE_TO_NAME[vs[0]] ? vs[0] + ' — ' + VENDOR_CODE_TO_NAME[vs[0]] + ' · ' : vs.length ? vs[0] + ' · ' : '';
+  const per = dashMonthLabel(C.from3) + ' – ' + dashMonthLabel(C.done);
+  root.innerHTML =
+    '<div class="dash-sticky">' +
+    '<div class="dash-hero">' +
+      '<div class="dash-hero-line">' +
+        '<span class="dash-date">Option Count</span>' +
+        '<h1 class="dash-greet">Options in stock and on order</h1>' +
+        '<p class="dash-sub">Pick filters to drill down: the table shows the next level inside what you picked. <span class="dash-asof">' + dashEsc(dashAsOfText()) + '.</span></p>' +
+      '</div>' +
+      '<div class="dash-links"><button type="button" class="dash-btn ghost" id="optHeaderToggle">' + (optHeaderCollapsed ? 'Expand &#9662;' : 'Collapse &#9652;') + '</button></div>' +
+    '</div>' +
+    (optHeaderCollapsed ? '' : dashScopeBar(optScope, optVendorAmbiguous, { headless: true, listPrefix: 'opt', vendorBox: true, multi: true, subGroup: true })) +
+    '</div>' +
+    '<section class="dash-card wide tone-pos dash-bands"><h3>' + dashEsc(vName) + 'By ' + dashEsc(L ? L[1] : 'Item') +
+      ' <span>An item is an option when its SOH is at least 60% of its monthly Avg · CPC U and N never count · 3M Avg over ' + dashEsc(per) + ' · each open PO line = 1 option</span></h3>' +
+      '<p class="band-period-note opt-note">Benchmark, Need, Cont % and Bal to arrange fill in once the benchmark options (Option CDGSP) are loaded.</p>' +
+      (C.list.length ? optTableHtml(C) : '<p class="dash-empty">Nothing matches these filters.</p>') + '</section>';
+  dashWireScopeBar(root, renderOptions, OPT_SLOT);
+  root.querySelector('#optHeaderToggle').addEventListener('click', () => { optHeaderCollapsed = !optHeaderCollapsed; renderOptions(); });
+}
 /* ---------- Sales Dashboard: department sales, K+A+F, W+O+S or ALL ----------
    From sales-dept.js. Summary: Jan to the chosen complete month, this year vs
    last, like for like (the same months, every store), then last full year. The
