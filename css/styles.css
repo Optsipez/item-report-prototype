@@ -846,7 +846,11 @@ body.view-dashboard .main{margin-left:0;padding-left:var(--sp-7);}
 .login-card .access-switch:disabled{opacity:.5;cursor:wait;}
 .access-sw{display:inline-flex;flex-direction:column;align-items:center;gap:2px;}
 .access-sw small{font-size:10px;color:var(--ink-faint);white-space:nowrap;}
-.access-btns{display:flex;gap:6px;flex:none;}
+.access-btns{display:flex;align-items:flex-end;gap:6px;flex:none;}
+/* every button in a row the same height, type and corners; bottoms line up under the switch labels */
+.login-card .access-btns button{height:32px;padding:0 10px;font-size:13px;font-weight:600;line-height:1;box-sizing:border-box;}
+.login-card .access-btns .access-switch{width:64px;padding:0;}
+.login-card .access-btns .access-remove{width:32px;padding:0;font-size:16px;}
 .login-card .access-remove{width:28px;padding:6px 0;background:var(--panel);color:var(--ink-faint);border-color:var(--line-strong);font-size:15px;line-height:1;}
 .login-card .access-remove:hover{background:var(--neg-bg);color:var(--neg);border-color:var(--neg);}
 .access-tools{display:flex;gap:6px;margin:0 0 var(--sp-3);}
