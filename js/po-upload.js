@@ -54,6 +54,8 @@ function poUpReadSheets(wb){
 function openPoUpload(){
   const overlay = document.getElementById('poUpOverlay'), $ = id => document.getElementById(id);
   const body = $('poUpBody'), err = $('poUpError');
+  $('poUpTitle').textContent = 'Upload PO Data';
+  $('poUpSub').textContent = 'PO Data from IT and Logistics Status from logistics, each when it comes.';
   const say = (msg, ok) => { err.textContent = msg; err.classList.toggle('ok', !!ok); };
   const money = v => Math.round(v).toLocaleString('en-US');
   const when = t => t ? new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';

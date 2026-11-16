@@ -167,6 +167,7 @@ const PRIMARY_VIEWS = [
   { label: 'PO Data',          desc: 'Every open purchase order, by vendor',         hash: 'podata',    roles: ['buyer', 'manager', 'ceo', 'admin'] },
   { label: 'User Access',      desc: 'Choose who can sign in',                       hash: 'access',    roles: ['admin'] },
   { label: 'Upload PO Data',   desc: 'PO Data from IT, Logistics Status from logistics', hash: 'poupload', roles: ['admin'] },
+  { label: 'Upload CDGSP', desc: 'Option CDGSP: benchmark options per PUDA', hash: 'optupload', roles: ['admin'] },
 ];
 // Home-screen greeting: a random line from a pool that changes with the time
 // of day and the day of the week (UAE weekend = Sat/Sun), never the same
@@ -205,6 +206,7 @@ function renderPrimaryOverlay(){
   grid.querySelectorAll('.primary-row').forEach(btn => btn.addEventListener('click', () => {
     if(btn.dataset.hash === 'access') return openAccessScreen();
     if(btn.dataset.hash === 'poupload') return openPoUpload();
+    if(btn.dataset.hash === 'optupload') return openOptUpload();
     hidePrimaryOverlay();
     // This overlay shows before the 38MB data.js and app.js have finished
     // downloading. Clicked that early, navigate() doesn't exist yet -- set

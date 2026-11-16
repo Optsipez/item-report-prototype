@@ -1422,6 +1422,22 @@ const optIsOption = (it, soh, avg) => {
   const p = dashPlan(it);
   return p !== 'N' && soh > 0 && soh >= excelRound(avg * OPT_MIN_SHARE) ? 1 : 0;
 };
+// Benchmark options per PUDA, from the admin's Option CDGSP upload (option-upload.php).
+// Matched on PUDA Code, else on PUDA Desc (ignoring case and spaces) while IT's new codes
+// aren't in the stock data yet; the name match skips the category letter in front
+// ("A.Home Decor / Vase" old, "H.Home Decor / Vase" new). null = not fetched; no server (local) = none.
+let optBench = null;
+const optBenchName = s => String(s || '').trim().replace(/^[a-z]\.\s*/i, '').replace(/\s+/g, ' ').toLowerCase();
+function optLoadBench(){
+  optBench = { code: new Map(), name: new Map() };
+  fetch('option-upload.php?data=1', { cache: 'no-store' }).then(r => r.json()).then(rows => {
+    if(!Array.isArray(rows) || !rows.length) return;
+    rows.forEach(([c, d, b]) => { if(!optBench.code.has(c)) optBench.code.set(c, b); const n = optBenchName(d); if(n && !optBench.name.has(n)) optBench.name.set(n, b); });
+    if(document.getElementById('viewOpt') && document.getElementById('viewOpt').classList.contains('active')) renderOptions();
+  }).catch(() => {});
+}
+const optBenchOf = it => { const c = String(it['PUDA Code'] || '').trim(), n = optBenchName(it['PUDA Desc']);
+  return optBench.code.has(c) ? optBench.code.get(c) : optBench.name.has(n) ? optBench.name.get(n) : null; };
 // Future buckets: Old-PO, this month and the next 5, Later
 function optMonths(){
   const d = new Date(), y = d.getFullYear(), m = d.getMonth();
@@ -1435,7 +1451,7 @@ function optCompute(scope){
   const keyOf = level ? level[2] : it => it['Item Code'];
   const done = SALES_AS_OF >= dashMonthEnd(SALES_LAST_MONTH) ? SALES_LAST_MONTH : SALES_LAST_MONTH - 1, from3 = done - 2;
   const M = optMonths(), nF = M.list.length + 2;   // Old-PO + months + Later
-  const blank = () => ({ items: 0, soh: 0, po: 0, avg: 0, opt: 0, avg3: 0, upO: [0, 0, 0, 0], upQ: [0, 0, 0, 0], fuO: Array(nF).fill(0), fuQ: Array(nF).fill(0) });
+  const blank = () => ({ items: 0, soh: 0, po: 0, avg: 0, opt: 0, avg3: 0, optB: 0, bp: new Map(), upO: [0, 0, 0, 0], upQ: [0, 0, 0, 0], fuO: Array(nF).fill(0), fuQ: Array(nF).fill(0) });
   const rows = {}, T = blank(), inScope = new Map();
   ITEMS.forEach(it => {
     if(!(it['Category'] || '').trim() || !dashItemInScope(it, scope)) return;
@@ -1444,7 +1460,10 @@ function optCompute(scope){
     const soh = Math.max(0, Number(it['SOH']) || 0), avg = optAvg(it);
     let u3 = 0;
     (SALES_VALUES[it['Item Code']] || []).forEach(s => { if(s[0] >= from3 && s[0] <= done) u3 += s[3]; });
-    r.items++; r.soh += soh; r.avg += avg; r.avg3 += u3 / 3; r.opt += optIsOption(it, soh, avg);
+    const o = optIsOption(it, soh, avg), b = optBenchOf(it);
+    r.items++; r.soh += soh; r.avg += avg; r.avg3 += u3 / 3; r.opt += o;
+    // benchmark: once per PUDA; Need and Cont % only count options in PUDAs that have one
+    if(b != null){ const pk = it['PUDA Code'] || it['PUDA Desc']; r.bp.set(pk, b); T.bp.set(pk, b); r.optB += o; T.optB += o; }
   });
   PO_LINES.forEach(l => {
     const r = inScope.get(l[1]);
@@ -1459,6 +1478,8 @@ function optCompute(scope){
   const list = Object.values(rows).filter(r => r.soh || r.po || r.avg || r.opt).sort((a, b) => b.soh - a.soh || String(a.k).localeCompare(String(b.k)));
   list.forEach(r => { ['items', 'soh', 'po', 'avg', 'opt', 'avg3'].forEach(f => { T[f] += r[f]; });
     ['upO', 'upQ', 'fuO', 'fuQ'].forEach(f => r[f].forEach((v, i) => { T[f][i] += v; })); });
+  // item rows share their PUDA's benchmark, so only the total carries it there
+  [...(level ? list : []), T].forEach(r => { r.bench = r.bp.size ? [...r.bp.values()].reduce((a, b) => a + b, 0) : null; });
   return { level, list, T, M, from3, done };
 }
 function optTableHtml(C){
@@ -1466,9 +1487,20 @@ function optTableHtml(C){
   const cover = (a, b) => b > 0 ? (Math.round(a / b * 10) / 10).toFixed(1) : '—';
   const n0 = v => v ? dashInt(v) : '<span class="opt-zero">0</span>';
   const name = r => !L ? '<b class="mono">' + dashEsc(r.k) + '</b> ' + dashEsc(r.it['Description'] || '') : '<b>' + dashEsc(L[0] === 'life' ? lifestyleLabel(r.k) : r.k || '(blank)') + '</b>';
+  // Need = options − benchmark; Cont % = 1 − options ÷ benchmark; Bal to arrange as the sheet's
+  // W column: upcoming options cover the shortfall -> Up-Come, else Ok if they leave it positive,
+  // else what is still short
+  const has = r => r.bench != null;
+  const bmCells = r => !has(r) ? '<td class="opt-bm">—</td><td class="opt-bm">—</td><td class="opt-bm">—</td>' :
+    '<td>' + dashInt(r.bench) + '</td><td class="' + (r.optB < r.bench ? 'bad' : 'good') + '">' + dashInt(r.optB - r.bench) + '</td><td>' + (r.bench > 0 ? Math.round((1 - r.optB / r.bench) * 100) + '%' : '—') + '</td>';
+  const balCell = r => {
+    if(!has(r)) return '<td class="opt-bm">—</td>';
+    const need = r.optB - r.bench, up = r.upO.reduce((a, b) => a + b, 0);
+    return need < 0 && up >= -need ? '<td>Up-Come</td>' : up + need > 0 ? '<td>Ok</td>' : '<td class="bad">' + dashInt(up + need) + '</td>';
+  };
   const cells = r => '<td>' + dashInt(r.items) + '</td><td>' + dashInt(r.soh) + '</td><td>' + dashInt(r.po) + '</td><td>' + dashInt(r.avg) + '</td><td>' + dashInt(r.avg3) + '</td>' +
-    '<td class="band-split opt-num"><b>' + dashInt(r.opt) + '</b></td><td class="opt-bm">—</td><td class="opt-bm">—</td><td class="opt-bm">—</td>' +
-    '<td class="band-split">' + cover(r.soh, r.avg3) + '</td><td>' + cover(r.soh, r.avg) + '</td><td>' + cover(r.po, r.avg) + '</td><td class="opt-bm">—</td>' +
+    '<td class="band-split opt-num"><b>' + dashInt(r.opt) + '</b></td>' + bmCells(r) +
+    '<td class="band-split">' + cover(r.soh, r.avg3) + '</td><td>' + cover(r.soh, r.avg) + '</td><td>' + cover(r.po, r.avg) + '</td>' + balCell(r) +
     r.upO.map((v, i) => '<td' + (i ? '' : ' class="band-split"') + '>' + n0(v) + '</td>').join('') +
     r.fuO.map((v, i) => '<td' + (i ? '' : ' class="band-split"') + '>' + n0(v) + '</td>').join('') +
     r.upQ.map((v, i) => '<td' + (i ? '' : ' class="band-split"') + '>' + n0(v) + '</td>').join('') +
@@ -1480,7 +1512,7 @@ function optTableHtml(C){
       '<th colspan="4" class="band-split">Upcoming order options</th><th colspan="' + fut.length + '" class="band-split">Future order options (Pending, by ETA)</th>' +
       '<th colspan="4" class="band-split">Upcoming order qty</th><th colspan="' + fut.length + '" class="band-split">Future order qty (Pending, by ETA)</th></tr>' +
     '<tr><th class="l">' + dashEsc(L ? L[1] : 'Item') + '</th>' + th('Items') + th('SOH') + th('On order', 'Open PO qty, cancelled POs left out') + th('Avg sold', 'All Products AVG (13 months); CPC N: on-order qty × 30%') + th('3M Avg', 'Units a month, last 3 complete months') +
-      th('Avbl options', 'Items with SOH at least 60% of their Avg; CPC U and N never count', 'band-split') + th('Bench&shy;mark', 'Benchmark options (Option CDGSP), not loaded yet') + th('Need', 'Options − benchmark') + th('Cont %', '1 − options ÷ benchmark') +
+      th('Avbl options', 'Items with SOH at least 60% of their Avg; CPC N never counts', 'band-split') + th('Bench&shy;mark', 'Benchmark options per PUDA (Option CDGSP upload); summed for the levels above') + th('Need', 'Options − benchmark, only PUDAs with a benchmark') + th('Cont %', '1 − options ÷ benchmark') +
       th('SIM@3M', 'SOH ÷ 3M Avg', 'band-split') + th('SIM', 'SOH ÷ Avg sold') + th('PIM', 'On order ÷ Avg sold') + th('Bal to arrange', 'Options still to find locally, after upcoming orders') +
       heads(OPT_UPCOMING) + heads(fut) + heads(OPT_UPCOMING) + heads(fut) + '</tr></thead><tbody>' +
     C.list.map(r => '<tr><td class="l">' + name(r) + '</td>' + cells(r) + '</tr>').join('') +
@@ -1494,6 +1526,7 @@ function renderOptions(){
     try { s = JSON.parse(localStorage.getItem(optScopeKey()) || 'null'); } catch(e){}
     optScope = { ...DASH_SCOPE_DEFAULTS, ...(s || {}) };
   }
+  if(!optBench) optLoadBench();
   const C = optCompute(optScope), L = C.level;
   const vs = [].concat(optScope.vendor || []).filter(Boolean);
   const vName = vs.length > 1 ? vs.length + ' vendors · ' : vs.length && canSeeVendorName() && VENDOR_CODE_TO_NAME[vs[0]] ? vs[0] + ' — ' + VENDOR_CODE_TO_NAME[vs[0]] + ' · ' : vs.length ? vs[0] + ' · ' : '';
@@ -1511,8 +1544,8 @@ function renderOptions(){
     (optHeaderCollapsed ? '' : dashScopeBar(optScope, optVendorAmbiguous, { headless: true, listPrefix: 'opt', vendorBox: true, multi: true, subGroup: true })) +
     '</div>' +
     '<section class="dash-card wide tone-pos dash-bands"><h3>' + dashEsc(vName) + 'By ' + dashEsc(L ? L[1] : 'Item') +
-      ' <span>An item is an option when its SOH is at least 60% of its monthly Avg · CPC U and N never count · 3M Avg over ' + dashEsc(per) + ' · each open PO line = 1 option</span></h3>' +
-      '<p class="band-period-note opt-note">Benchmark, Need, Cont % and Bal to arrange fill in once the benchmark options (Option CDGSP) are loaded.</p>' +
+      ' <span>An item is an option when its SOH is at least 60% of its monthly Avg · CPC N never counts · 3M Avg over ' + dashEsc(per) + ' · each open PO line = 1 option</span></h3>' +
+      (optBench.code.size ? '' : '<p class="band-period-note opt-note">Benchmark, Need, Cont % and Bal to arrange fill in once the admin uploads the Option CDGSP sheet.</p>') +
       (C.list.length ? optTableHtml(C) : '<p class="dash-empty">Nothing matches these filters.</p>') + '</section>';
   dashWireScopeBar(root, renderOptions, OPT_SLOT);
   root.querySelector('#optHeaderToggle').addEventListener('click', () => { optHeaderCollapsed = !optHeaderCollapsed; renderOptions(); });
