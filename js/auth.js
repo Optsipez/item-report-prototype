@@ -161,9 +161,9 @@ const PRIMARY_VIEWS = [
   { label: 'Option Count',     desc: 'Options in stock and on order, by PUDA',       hash: 'options',   roles: ['buyer', 'manager', 'ceo', 'admin'] },
   { label: 'Sales Dashboard',  desc: 'Sales, COGS and margin by department',         hash: 'sales',     roles: ['buyer', 'manager', 'ceo', 'admin'] },
   { label: 'Compare',          desc: 'PUDA vs PUDA, vendor vs vendor, store vs store', hash: 'compare',   roles: ['buyer', 'manager', 'ceo', 'admin'] },
-  { label: 'All Products',    desc: 'Every item with its stock, sales and pricing', hash: 'products',  roles: ['buyer', 'manager', 'ceo', 'admin'] },
+  { label: 'All Products',    desc: 'Every item with its stock, sales and pricing', hash: 'products',  roles: ['buyer', 'manager', 'ceo'] },
   { label: 'Trip Requirement', desc: 'Plan the next order with a vendor',            hash: 'trip',      roles: ['buyer', 'manager', 'ceo', 'admin'] },
-  { label: 'Item Lookup',      desc: 'Everything about a single item',               hash: 'lookup',    roles: ['buyer', 'manager', 'ceo', 'admin'] },
+  { label: 'Item Lookup',      desc: 'Everything about a single item',               hash: 'lookup',    roles: ['buyer', 'manager', 'ceo'] },
   { label: 'PO Data',          desc: 'Every open purchase order, by vendor',         hash: 'podata',    roles: ['buyer', 'manager', 'ceo', 'admin'] },
   { label: 'User Access',      desc: 'Choose who can sign in',                       hash: 'access',    roles: ['admin'] },
   { label: 'Upload PO Data',   desc: 'PO Data from IT, Logistics Status from logistics', hash: 'poupload', roles: ['admin'] },
@@ -376,7 +376,7 @@ function hideLoginOverlay(){
   if(overlay) overlay.hidden = true;
 }
 // Lets CSS hide role-restricted bits (see .vendor-name-only in styles.css).
-function applyRoleClass(){ document.body.classList.toggle('role-buyer', CURRENT_ROLE === 'buyer'); }
+function applyRoleClass(){ document.body.classList.toggle('role-buyer', CURRENT_ROLE === 'buyer'); document.body.classList.toggle('role-admin', CURRENT_ROLE === 'admin'); }
 function updateTopbarUser(){
   const label = document.getElementById('topbarUserLabel');
   if(!label || !CURRENT_ROLE) return;

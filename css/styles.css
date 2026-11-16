@@ -300,6 +300,9 @@ button{font-family:inherit;}
 .rail:has(#railAll.active) .filters-head .count{color:var(--ink-soft);}
 /* Hidden for buyers only -- auth.js puts .role-buyer on <body>. */
 body.role-buyer .vendor-name-only{display:none !important;}
+/* Admin's area: pages signed off and taken off admin's menus (user, 2026-11-16).
+   Links from other pages still open them. */
+body.role-admin #navAll, body.role-admin #navLookup{display:none !important;}
 
 /* ===== Dashboard (landing page) ===== */
 body.view-dashboard .rail, body.view-dashboard .rail-resizer{display:none;}
