@@ -317,7 +317,7 @@ function dashGrnMove(it){
   const st = (i, qty) => unitsIn(it, [mo(i), mo(i + 1), mo(i + 2)]) / qty * 100;
   const stCur = st(cur, q), stPrev = st(prev, rcv(prev));
   return {
-    it, cur: { date: it['Lrcv Date'], qty: q, st: stCur }, prev: { mon: mo(prev), qty: rcv(prev), st: stPrev },
+    it, cur: { date: it['Lrcv Date'], qty: q, st: stCur }, prev: { mon: mo(prev), day: ((it.years[String(Math.floor(prev / 12))] || {}).gday || [])[prev % 12] || 0, qty: rcv(prev), st: stPrev },
     d: stCur - stPrev,
     recovery: recoveryPct(tripSoldSinceReceipt(it), sohValue(it), q),
     mrg: yearSaleMargin(it['Item Code'], REPORT_MONTH.year), mrgPrev: yearSaleMargin(it['Item Code'], REPORT_MONTH.year - 1),
@@ -531,16 +531,22 @@ const dashVendorsOf = list => [...new Set(list.map(x => x.it['Vendor Code']))];
 const dashPOCodes = pos => { const s = new Set(); pos.forEach(p => p.codes.forEach(c => s.add(c))); return s; };
 function dashMoverTable(rows, up, total){
   if(!rows.length) return '<p class="dash-empty">No items meet these rules.</p>';
-  const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  // the buyers' layout (2026-11-16): SKU · Desc · SOH · PO · Last GRN · Crnt S/T 3M · Prv GRN · Prv S/T 3M · Mrg HIS
   const pct = v => v == null ? '—' : dashInt(v) + '%', grn = (when, qty) => '<span style="white-space:nowrap">' + dashEsc(when) + ' <small class="muted">· ' + dashInt(qty) + '</small></span>';
-  return '<div class="dash-table-scroll"><table class="dash-table"><thead><tr><th class="l item">Item</th>' +
-    '<th title="Latest GRN: date · qty received">Latest GRN</th><th title="Sold in the 3 months from the latest GRN ÷ its qty">Latest sell-thru 3M</th>' +
-    '<th title="The GRN before it: month · qty received">Previous GRN</th><th title="Sold in the 3 months from the previous GRN ÷ its qty">Prev sell-thru 3M</th>' +
-    '<th title="Sold since the latest GRN ÷ its qty (0% while SOH is still at or above it)">Recovery</th><th title="Margin factor (net sales ÷ COGS): this year, last year. — = no sales that year. Rising checks this year only.">Margin<br><small>this yr, last yr</small></th><th title="Units sold in the last 3 complete months">Now 3M</th></tr></thead><tbody>' +
-    rows.map(x => '<tr>' + dashItemCell(x.it) +
+  // previous GRN: the last GRN day of its month (gday from the import), else just the month
+  const prevWhen = p => (p.day ? String(p.day).padStart(2, '0') + '-' : '') + MONTH_ABBR[p.mon.m] + '-' + String(p.mon.year).slice(2);
+  const th = (t, tip, cls) => '<th' + (cls ? ' class="' + cls + '"' : '') + ' title="' + dashEsc(tip) + '">' + t + '</th>';
+  return '<div class="dash-table-scroll"><table class="dash-table dash-movers"><thead><tr>' +
+    th('SKU', 'Item code', 'l') + th('Desc', 'Description', 'l') + th('SOH', 'Stock on hand') + th('PO', 'On order: open PO qty') +
+    th('Last GRN<br><small>date · qty</small>', 'The latest GRN: date and qty received') + th('Crnt S/T 3M', 'Sold in the 3 months from the latest GRN ÷ its qty') +
+    th('Prv GRN<br><small>date · qty</small>', 'The GRN before it: its date and the qty received that month') + th('Prv S/T 3M', 'Sold in the 3 months from the previous GRN ÷ its qty') +
+    th('Mrg HIS<br><small>this yr, last yr</small>', 'Margin factor (net sales ÷ COGS): this year, last year. — = no sales that year. Rising checks this year only.') + '</tr></thead><tbody>' +
+    rows.map(x => { const it = x.it, code = dashEsc(it['Item Code']);
+      return '<tr><td class="l">' + (it._salesOnly ? '<b>' + code + '</b>' : '<a ' + dashLink(it['Item Code']) + '><b>' + code + '</b></a>') + '</td>' +
+      '<td class="l">' + dashEsc(it['Description'] || '') + '</td><td>' + dashInt(Math.max(0, Number(it['SOH']) || 0)) + '</td><td>' + dashInt(Number(it['PO-Qty']) || 0) + '</td>' +
       '<td>' + grn(fmtLrcvDate(x.cur.date), x.cur.qty) + '</td><td class="' + (up ? 'good' : 'bad') + '"><b>' + pct(x.cur.st) + '</b></td>' +
-      '<td>' + grn(MON[x.prev.mon.m] + ' ' + String(x.prev.mon.year).slice(2), x.prev.qty) + '</td><td>' + pct(x.prev.st) + '</td>' +
-      '<td>' + pct(x.recovery) + '</td><td style="white-space:nowrap">' + [x.mrg, x.mrgPrev].map(m => m == null ? '—' : m.toFixed(2)).join(', ') + '</td><td>' + dashInt(x.s3) + '</td></tr>').join('') + '</tbody></table></div>' +
+      '<td>' + grn(prevWhen(x.prev), x.prev.qty) + '</td><td>' + pct(x.prev.st) + '</td>' +
+      '<td style="white-space:nowrap">' + [x.mrg, x.mrgPrev].map(m => m == null ? '—' : m.toFixed(2)).join(', ') + '</td></tr>'; }).join('') + '</tbody></table></div>' +
     // every item is in the table (it scrolls); the button only opens them in All Products
     '<button type="button" class="dash-btn ghost dash-more" data-movers="' + (up ? 'up' : 'down') + '">Open these ' + dashInt(total) + ' in All Products &rarr;</button>';
 }

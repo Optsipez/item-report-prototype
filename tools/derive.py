@@ -86,12 +86,15 @@ def derive(D, item_codes, vendor_of, retail_stores):
     # ---- GRN ----
     ix, rows = sheet(D, 'GRN Data'); qc = qty_col(ix)
     g = collections.defaultdict(lambda: collections.defaultdict(lambda: [0.0]*12))
+    gday = collections.defaultdict(lambda: collections.defaultdict(lambda: [0]*12))   # last GRN day of each month
     lastg = {}; leads = collections.defaultdict(list)
     for r in rows:
         c = s(r[ix['SKU']]); d = r[ix['GRN DATE']]
         if not c or not isinstance(d, (datetime.datetime, datetime.date)): continue
         q = num(r[qc])
-        if c in item_codes: g[c][str(d.year)][d.month - 1] += q
+        if c in item_codes:
+            g[c][str(d.year)][d.month - 1] += q
+            if q > 0: gday[c][str(d.year)][d.month - 1] = max(gday[c][str(d.year)][d.month - 1], d.day)
         k = iso(d)
         if c not in lastg or k > lastg[c][0]: lastg[c] = [k, q]
         elif k == lastg[c][0]: lastg[c][1] += q
@@ -105,6 +108,7 @@ def derive(D, item_codes, vendor_of, retail_stores):
             sales = [xl_round(a) for a in pm[c][y]] if c in pm and y in pm[c] else [0]*12
             stock = [xl_round(a) for a in g[c][y]] if c in g and y in g[c] else [0]*12
             if any(sales) or any(stock): ys[y] = {'stock': stock, 'sales': sales}
+            if any(stock): ys[y]['gday'] = gday[c][y] if c in gday and y in gday[c] else [0]*12   # Rising/Falling's Prv GRN date
         years[c] = ys
     R['years'] = years
     R['lastg'] = lastg
