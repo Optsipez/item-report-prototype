@@ -1540,9 +1540,8 @@ function buildBranchTable(wrapEl, item){
   };
 }
 
-// Buyers never see Vendor Name anywhere (grid column, Item Lookup header,
-// Overview card) -- managers, CEO and admin do. CURRENT_ROLE is from auth.js.
-function canSeeVendorName(){ return CURRENT_ROLE !== 'buyer'; }
+// canSeeVendorName() is in auth.js: the admin's per-person switch, else buyers no,
+// everyone else yes.
 
 function renderReport(item){
   emptyState.style.display = 'none';
@@ -3330,6 +3329,7 @@ function renderTripTable(rows){
 }
 // Every Excel/PDF export goes through here: run() only after the right password.
 function withExportPassword(run){
+  if(!canExport()) return alert('Exports are switched off for you. Please ask the admin.');
   const overlay = document.getElementById('exportPwOverlay'), form = document.getElementById('exportPwForm');
   const input = document.getElementById('exportPwInput'), err = document.getElementById('exportPwError');
   input.value = ''; err.textContent = ''; overlay.hidden = false; input.focus();

@@ -49,8 +49,7 @@ const EXPORT_PASSWORD = 'export@2xl';
 const ACCESS_URL = 'access.php';
 function checkAccess(id){
   return fetch(ACCESS_URL + '?id=' + encodeURIComponent(id), { cache: 'no-store' })
-    .then(r => r.json()).then(j => j.allowed !== false)
-    .catch(() => true);
+    .then(r => r.json()).catch(() => ({ allowed: true }));
 }
 // Sign-in: the server says whether this person is switched off and, if the
 // admin has changed their password, whether it matches. Not changed -> the
@@ -103,10 +102,11 @@ function checkSignInAlerts(){
 function signOutIfSwitchedOff(){
   const id = CURRENT_EMPLOYEE_ID;
   if(!id) return;
-  checkAccess(id).then(ok => {
-    if(ok || CURRENT_EMPLOYEE_ID !== id) return;
+  checkAccess(id).then(j => {
+    if(CURRENT_EMPLOYEE_ID !== id) return;
+    if(j.allowed !== false){ setPerms(j); return; }
     clearSession();
-    CURRENT_ROLE = null; CURRENT_EMPLOYEE_ID = null; CURRENT_EMPLOYEE_NAME = '';
+    CURRENT_ROLE = null; CURRENT_EMPLOYEE_ID = null; CURRENT_EMPLOYEE_NAME = ''; CURRENT_PERMS = permsFrom(null);
     hidePrimaryOverlay();
     showLoginOverlay(ACCESS_OFF_MSG);
   });
@@ -115,6 +115,22 @@ function signOutIfSwitchedOff(){
 let CURRENT_ROLE = null;
 let CURRENT_EMPLOYEE_ID = null;
 let CURRENT_EMPLOYEE_NAME = '';
+// Per person, switched by the admin in User Access (access.php): sees vendor names,
+// may export. null = not set, so the default: vendor names for everyone but buyers,
+// export for everyone. The admin always has both. A gate, not real security.
+let CURRENT_PERMS = { vendor: null, export: null };
+function canSeeVendorName(){ return CURRENT_ROLE === 'admin' || (CURRENT_PERMS.vendor != null ? CURRENT_PERMS.vendor : CURRENT_ROLE !== 'buyer'); }
+function canExport(){ return CURRENT_ROLE === 'admin' || CURRENT_PERMS.export !== false; }
+const permsFrom = j => ({ vendor: j && typeof j.vendor === 'boolean' ? j.vendor : null, export: j && typeof j.export === 'boolean' ? j.export : null });
+// A change made by the admin reaches an open tab on its next page change or refresh
+function setPerms(j){
+  const p = permsFrom(j);
+  if(p.vendor === CURRENT_PERMS.vendor && p.export === CURRENT_PERMS.export) return;
+  CURRENT_PERMS = p;
+  saveSession({ id: CURRENT_EMPLOYEE_ID, name: CURRENT_EMPLOYEE_NAME, role: CURRENT_ROLE });
+  applyRoleClass();
+  if(typeof applyRoute === 'function' && typeof routeFromHash === 'function') applyRoute(routeFromHash());   // redraw whatever page is showing
+}
 
 function findEmployee(id){
   const norm = String(id || '').trim().toUpperCase();
@@ -123,7 +139,7 @@ function findEmployee(id){
 }
 
 function saveSession(emp){
-  try { sessionStorage.setItem('empSession', JSON.stringify({ id: emp.id, name: emp.name || '', role: emp.role })); } catch(e){}
+  try { sessionStorage.setItem('empSession', JSON.stringify({ id: emp.id, name: emp.name || '', role: emp.role, perms: CURRENT_PERMS })); } catch(e){}
 }
 function clearSession(){
   try { sessionStorage.removeItem('empSession'); sessionStorage.removeItem('adminPass'); } catch(e){}
@@ -147,6 +163,7 @@ function restoreSession(){
   CURRENT_ROLE = saved.role;
   CURRENT_EMPLOYEE_ID = saved.id;
   CURRENT_EMPLOYEE_NAME = saved.name || '';
+  CURRENT_PERMS = permsFrom(saved.perms);
   return true;
 }
 
@@ -279,16 +296,19 @@ function openAccessScreen(){
   const roleLabel = r => r === 'ceo' ? 'CEO' : r === 'manager' ? 'Manager' : 'Buyer';
   // Password opens a box under that person: Save sets a new password, "Use
   // original" puts them back on the one in EMPLOYEES.
-  let state = { blocked: [], changed: [], last: {}, users: [], removed: [] }, pwOpen = null, note = '';
+  let state = { blocked: [], changed: [], last: {}, users: [], removed: [], perms: {} }, pwOpen = null, note = '';
+  // Sign in / Vendor names / Export: Yes-No switches; the last two show the default until set
+  const sw = (idE, key, on, label) => '<span class="access-sw"><small>' + label + '</small><button type="button" class="access-switch' + (on ? ' on' : '') + '" data-id="' + idE + '"' + (key ? ' data-key="' + key + '"' : '') + ' aria-pressed="' + on + '">' + (on ? 'Yes' : 'No') + '</button></span>';
   const draw = () => {
     const changed = state.changed.map(String), last = state.last || {};
     list.innerHTML = people().map(e => {
       const id = e.id.toUpperCase(), on = !state.blocked.includes(id), ch = changed.includes(id), L = last[id];
       const seen = L ? '<small class="access-last' + (L.country && L.country !== 'AE' ? ' away' : '') + '">Last sign-in ' + whenText(L.t) + ' · ' + placeText(L) + '</small>' : '<small class="access-last">No sign-in recorded yet</small>';
-      const idE = accessEsc(e.id), nameE = accessEsc(e.name || e.id);
+      const idE = accessEsc(e.id), nameE = accessEsc(e.name || e.id), P = (state.perms || {})[id] || {};
+      const vOn = typeof P.vendor === 'boolean' ? P.vendor : e.role !== 'buyer', xOn = P.export !== false;
       return '<div class="access-row"><span><b>' + nameE + '</b><small>' + idE + ' · ' + roleLabel(e.role) + (e.added ? ' · added here' : ch ? ' · password changed' : '') + '</small>' + seen + '</span>' +
         '<span class="access-btns"><button type="button" class="access-pw-btn" data-id="' + idE + '">Password</button>' +
-        '<button type="button" class="access-switch' + (on ? ' on' : '') + '" data-id="' + idE + '" aria-pressed="' + on + '">' + (on ? 'Yes' : 'No') + '</button>' +
+        sw(idE, '', on, 'Sign in') + sw(idE, 'vendor', vOn, 'Vendor names') + sw(idE, 'export', xOn, 'Export') +
         '<button type="button" class="access-remove" data-id="' + idE + '" aria-label="Remove ' + nameE + '" title="Remove ' + nameE + '">&times;</button></span></div>' +
         (pwOpen === e.id ? '<form class="access-pw-form" data-id="' + idE + '"><input type="text" class="access-pw-input" placeholder="New password for ' + nameE + '" autocomplete="off">' +
           '<button type="submit">Save</button>' + (ch && !e.added ? '<button type="button" class="access-pw-reset">Use original</button>' : '') + '</form>' : '');
@@ -317,7 +337,8 @@ function openAccessScreen(){
     if(pw){ pwOpen = pwOpen === pw.dataset.id ? null : pw.dataset.id; draw(); return; }
     if(!sw && !reset) return;
     (sw || reset).disabled = true; fail('');
-    if(sw) save({ id: sw.dataset.id, allowed: !sw.classList.contains('on') });
+    if(sw && sw.dataset.key) save({ action: 'perm', id: sw.dataset.id, key: sw.dataset.key, value: !sw.classList.contains('on') });
+    else if(sw) save({ id: sw.dataset.id, allowed: !sw.classList.contains('on') });
     else { const id = reset.closest('form').dataset.id; save({ id, newPassword: '' }, () => { pwOpen = null; note = nameOf(id) + ' is back on the original password.'; }); }
   };
   list.onsubmit = e => {
@@ -375,8 +396,8 @@ function hideLoginOverlay(){
   const overlay = document.getElementById('loginOverlay');
   if(overlay) overlay.hidden = true;
 }
-// Lets CSS hide role-restricted bits (see .vendor-name-only in styles.css).
-function applyRoleClass(){ document.body.classList.toggle('role-buyer', CURRENT_ROLE === 'buyer'); document.body.classList.toggle('role-admin', CURRENT_ROLE === 'admin'); }
+// Lets CSS hide restricted bits (see .vendor-name-only and the export buttons in styles.css).
+function applyRoleClass(){ document.body.classList.toggle('no-vendor', !canSeeVendorName()); document.body.classList.toggle('no-export', !canExport()); document.body.classList.toggle('role-admin', CURRENT_ROLE === 'admin'); }
 function updateTopbarUser(){
   const label = document.getElementById('topbarUserLabel');
   if(!label || !CURRENT_ROLE) return;
@@ -409,6 +430,10 @@ function enterApp(emp){
   // Only the view that is actually showing needs redrawing (the dashboard
   // is the default landing page; the grid is only built when opened).
   if(typeof resetDashForUser === 'function') resetDashForUser();
+  rerenderForUser();
+}
+// Redraws what's showing after the role or the vendor-name switch changes
+function rerenderForUser(){
   if(typeof renderDashboard === 'function' && document.getElementById('viewDash').classList.contains('active')) renderDashboard();
   if(typeof renderGrid === 'function' && document.getElementById('viewAll').classList.contains('active')) renderGrid();
   // The Item Lookup report may already be showing (e.g. a #item= link).
@@ -447,6 +472,7 @@ function enterApp(emp){
         if(!emp || j.removed) return wrong();
         if(!(j.changed ? j.ok === true : emp.password === pwVal)) return wrong();
         if(j.allowed === false) return showLoginOverlay(ACCESS_OFF_MSG);
+        CURRENT_PERMS = permsFrom(j);
         saveSession(emp);
         saveAdminPass(j.token || '');   // only the admin's sign-in gets a pass
         recordSignIn(emp.id);

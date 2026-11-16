@@ -9,9 +9,10 @@
 // still signs in with the one in js/auth.js. The admin's password is only on the
 // server (hashed, /home/a2xlmec/2xlpurchase-data/admin-pw.hash): signing in gets a
 // 12-hour pass, and the changes below need that pass. Written for the server's PHP 5.6.
-//   GET ?id=X  -> {"allowed": true|false}
+//   GET ?id=X  -> {"allowed": true|false, "vendor", "export"} (vendor/export: true|false
+//                  when the admin set them, null = the role's default)
 //   GET        -> {"blocked": [ids], "changed": [ids with a changed password], "last": {id: sign-in},
-//                  "users": [added users], "removed": [removed IDs]}
+//                  "users": [added users], "removed": [removed IDs], "perms": {id: {vendor, export}}}
 //   GET ?alerts=N -> {"alerts": [sign-ins from outside the UAE numbered above N]}
 //   POST {"action": "login", "id", "password"} -> {"allowed", "changed", "ok", "removed", "user"}
 //        (ok: the password matches the changed one; null when not changed.
@@ -22,6 +23,8 @@
 //        password, needs the current one; every open admin pass stops working
 //   POST {"action": "signedin", "id"}      -> records where this sign-in came from
 //   POST {"token", "id", "allowed"}     -> switches one person, admin only
+//   POST {"token", "action": "perm", "id", "key": "vendor"|"export", "value"} -> sees vendor
+//        names / may export, admin only
 //   POST {"token", "id", "newPassword"} -> sets one person's password, admin only;
 //        "" puts them back on the password in js/auth.js
 // Places come from DB-IP's free IP to City Lite (tools/geo_build.py), kept in
@@ -35,11 +38,13 @@ $file = $HOME . '/2xlpurchase-access.json';
 $data = is_file($file) ? json_decode(file_get_contents($file), true) : array();
 if (!is_array($data)) $data = array();
 if (!isset($data['blocked'])) $data = array('blocked' => array_values($data));   // the old file was just the blocked list
-foreach (array('passwords', 'last', 'alerts', 'users', 'removed', 'adminPasses') as $k) if (!isset($data[$k]) || !is_array($data[$k])) $data[$k] = array();
+foreach (array('passwords', 'last', 'alerts', 'users', 'removed', 'adminPasses', 'perms') as $k) if (!isset($data[$k]) || !is_array($data[$k])) $data[$k] = array();
 
 function done($code, $body) { http_response_code($code); echo json_encode($body); exit; }
 function norm($v) { return strtoupper(trim((string)$v)); }
-function summary($data) { return array('blocked' => $data['blocked'], 'changed' => array_map('strval', array_keys($data['passwords'])), 'last' => (object)$data['last'], 'users' => array_values($data['users']), 'removed' => $data['removed']); }
+function summary($data) { return array('blocked' => $data['blocked'], 'changed' => array_map('strval', array_keys($data['passwords'])), 'last' => (object)$data['last'], 'users' => array_values($data['users']), 'removed' => $data['removed'], 'perms' => (object)$data['perms']); }
+// Vendor names / export as the admin set them; null where not set (the app uses the role's default)
+function perms($data, $id) { $p = isset($data['perms'][$id]) ? $data['perms'][$id] : array(); return array('vendor' => isset($p['vendor']) ? $p['vendor'] : null, 'export' => isset($p['export']) ? $p['export'] : null); }
 function admin_ok($file, $pw) { return is_file($file) && password_verify((string)$pw, trim(file_get_contents($file))); }
 function save($file, $data) { if (file_put_contents($file, json_encode($data), LOCK_EX) === false) done(500, array('error' => 'Could not save on the server')); }
 // [country code, emirate/state] for an IPv4 address: binary search over 6-byte
@@ -86,7 +91,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $ok = $hash === null ? null : password_verify(isset($in['password']) ? (string)$in['password'] : '', $hash);
     $out = array('allowed' => !in_array($id, $data['blocked'], true) && !in_array($id, $data['removed'], true), 'changed' => $hash !== null, 'ok' => $ok, 'removed' => in_array($id, $data['removed'], true));
     if ($ok && isset($data['users'][$id])) $out['user'] = $data['users'][$id];
-    done(200, $out);
+    done(200, array_merge($out, perms($data, $id)));
   }
   if ($action === 'signedin') {
     if ($id === '') done(400, array('error' => 'Bad request'));
@@ -121,8 +126,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   } elseif ($action === 'removeUser') {
     unset($data['users'][$id]);
     if (!in_array($id, $data['removed'], true)) $data['removed'][] = $id;   // also ends a session already open
-    unset($data['passwords'][$id]);
+    unset($data['passwords'][$id]); unset($data['perms'][$id]);
     $data['blocked'] = array_values(array_diff($data['blocked'], array($id)));
+  } elseif ($action === 'perm') {
+    $key = isset($in['key']) ? $in['key'] : '';
+    if ($key !== 'vendor' && $key !== 'export') done(400, array('error' => 'Bad request'));
+    $data['perms'][$id][$key] = !empty($in['value']);
   } elseif (array_key_exists('newPassword', $in)) {
     $pw = (string)$in['newPassword'];
     if ($pw === '' && isset($data['users'][$id])) done(400, array('error' => 'An added user has no original password to go back to'));
@@ -136,7 +145,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   save($file, $data);
   done(200, summary($data));
 }
-if (isset($_GET['id'])) { $id = norm($_GET['id']); done(200, array('allowed' => !in_array($id, $data['blocked'], true) && !in_array($id, $data['removed'], true))); }
+if (isset($_GET['id'])) { $id = norm($_GET['id']); done(200, array_merge(array('allowed' => !in_array($id, $data['blocked'], true) && !in_array($id, $data['removed'], true)), perms($data, $id))); }
 if (isset($_GET['alerts'])) {
   $since = (int)$_GET['alerts'];
   done(200, array('alerts' => array_values(array_filter($data['alerts'], function ($a) use ($since) { return $a['n'] > $since; }))));
