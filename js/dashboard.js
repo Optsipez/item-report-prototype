@@ -1394,7 +1394,8 @@ function renderSimPim(){
      Avg       the All Products AVG over 13 months; CPC N: on-order qty x 30%
                (poQtyAvgRate), as everywhere else
      3M Avg    units sold a month over the last 3 complete months
-     Option    CPC U or N: 0 (no stock option). Else 1 when SOH is at least
+     Option    CPC N: 0 (no stock option). U counts like any other (user,
+               2026-11-16). Else 1 when SOH is at least
                round(60% of Avg), 0 when it's below -- it would sell out in under
                ~18 days. SOH 0 is never an option.
    Rolled up by the filters' hierarchy (Category > Department > Group > Sub Group >
@@ -1419,7 +1420,7 @@ const optAvg = it => dashPlan(it) === 'N'
   : avgFnl(it, AVG_ANCHOR, 13);
 const optIsOption = (it, soh, avg) => {
   const p = dashPlan(it);
-  return p !== 'U' && p !== 'N' && soh > 0 && soh >= excelRound(avg * OPT_MIN_SHARE) ? 1 : 0;
+  return p !== 'N' && soh > 0 && soh >= excelRound(avg * OPT_MIN_SHARE) ? 1 : 0;
 };
 // Future buckets: Old-PO, this month and the next 5, Later
 function optMonths(){
