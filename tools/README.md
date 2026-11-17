@@ -21,6 +21,20 @@ Reads IT's Purchase_Planning folder through its share link, kept only in `../one
 
 `python tools/test_import_checks.py` tests them.
 
+There is no reference workbook any more; the app's numbers are the only calculation. So every OneDrive build is also checked after it is built, before anything is copied into `js/` (`check()` in `onedrive_import.py`). If a check fails, js/ is not touched. These checks fail the refresh:
+- **Sales units:** checked per item per month against the raw sales sheets, both in ITEMS + SALES_ONLY_ITEMS and in SALES_VALUES. The only slack is rounding on lines with a fractional quantity.
+- **Copied fields:** Vendor Code, Description, L-Cost, Was, Now and Latest FOB must match the raw stock sheet item by item.
+- **Basic consistency:** item codes are unique, no item is in both ITEMS and SALES_ONLY_ITEMS, and PO-Qty equals the sum of the open PO lines.
+
+It also prints notes comparing the build with the previous data. Read them, but they don't stop the refresh:
+- closed months whose sales changed
+- item count, new items and gone items
+- L-Cost moves over 50%
+- plan code moves
+- PO line count
+
+The report is saved to `onedrive-cache/check-report.txt`. `--check-only [old-js-dir]` re-runs the checks on the last build.
+
 ## Stock (raw IT stock → app), `stock_import.py` + `stocklogic.py`
 
 `stocklogic.py` is the workbook's **Stock SetUp** sheet done in code. From one raw IT stock row (the "Raw - Stock Data" layout) it works out:

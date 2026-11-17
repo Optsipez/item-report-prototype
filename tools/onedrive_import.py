@@ -8,8 +8,13 @@ into js/. OC HOME sheets are ignored.
 The link lives ONLY in ../../onedrive-link.txt (next to the repo, never in git).
 Downloads and caches go to ../../onedrive-cache/.
 
-usage: python tools/onedrive_import.py [--no-download]
+usage: python tools/onedrive_import.py [--no-download | --check-only [old-js-dir]]
   --no-download  reuse the files already in onedrive-cache/
+  --check-only   re-run the checks on the last build (onedrive-cache/out) vs js/
+
+Every build is checked (see check()) before it is copied into js/; a failed
+check stops the refresh and leaves js/ as it was. The report is printed and
+saved to onedrive-cache/check-report.txt.
 
 Reshaping (the only differences from the old "2XL Data" workbook):
   2XL-Stock Report      -> "Raw - Stock Data" as is (same 133 columns)
@@ -88,8 +93,118 @@ def sheet_crc(zf, wb_xml, rels, name):
     p = (tgt.group(1) or tgt.group(2)).lstrip('/')
     return zf.getinfo(p if p.startswith('xl/') else 'xl/' + p).CRC
 
+# ---- checks: the app is the only calculation now, so every refresh proves itself ----
+def js_const(path, name):
+    txt = open(path, encoding='utf8').read()
+    return json.loads(re.search(r'const %s = (.*?);\n' % name, txt, re.S).group(1))
+
+def check(stock, sales, new, old):
+    """Checks the files stock_import.py just built (dir `new`) before they go
+    into js/. Returns (errors, notes). Errors stop the refresh:
+      1. sales units per month = the raw sales sheets, in ITEMS + SALES_ONLY_ITEMS
+         and in SALES_VALUES
+      2. fields copied from the raw stock sheet match it item by item
+      3. item codes are unique; PO-Qty = the open PO lines
+    Notes compare with the previous data (dir `old`, the current js/): closed
+    months' sales, item count, L-Cost moves, plan code moves, PO lines."""
+    import derive as D
+    from stocklogic import xl_round
+    err, note = [], []
+    items = js_const(os.path.join(new, 'data.js'), 'ITEMS')
+    only = js_const(os.path.join(new, 'sales-only.js'), 'SALES_ONLY_ITEMS')
+    sv = js_const(os.path.join(new, 'sales-values.js'), 'SALES_VALUES')
+    po = js_const(os.path.join(new, 'po-data.js'), 'PO_LINES')
+
+    def item_month_units(its):
+        c = collections.Counter()
+        for it in its:
+            for y, v in it['years'].items():
+                for m, q in enumerate(v['sales']):
+                    if q: c[(it['Item Code'], (int(y) - 2024) * 12 + m)] += q
+        return c
+    def month_units(its):
+        c = collections.Counter()
+        for (_, m), q in item_month_units(its).items(): c[m] += q
+        return c
+    def mlabel(i): return MON[i % 12][:3] + '-' + str(2024 + i // 12)
+
+    # 1. sales reconcile with the raw sheets
+    # per item x month: the app rounds each item-month to whole units, sales
+    # values round each (month, band, cons) group, so only item-months with a
+    # fractional-qty line get any slack (0.5 per such line)
+    raw, frac = collections.Counter(), collections.Counter()
+    for y in D.sales_years(sales):
+        ix, rs = D.sheet(sales, 'Sales ' + y)
+        for r in rs:
+            c = D.s(r[ix['Item No']])
+            if c:
+                k, q = (c, (int(y) - 2024) * 12 + MON.index(D.s(r[ix['Month Name']]))), D.num(r[ix['Tot Sold Quantity']])
+                raw[k] += q; frac[k] += q != int(q)
+    app = item_month_units(items + only)
+    val = collections.Counter()
+    for c, rows in sv.items():
+        for r in rows: val[(c, r[0])] += r[3]
+    off = collections.Counter()
+    for k in set(raw) | set(app) | set(val):
+        if abs(xl_round(raw[k]) - app[k]) > 0.01 or abs(raw[k] - val[k]) > 0.5 * frac[k] + 0.01: off[k[1]] += 1
+    for m in sorted(off): err.append('sales %s: %d items differ from the raw sales sheets' % (mlabel(m), off[m]))
+    months = sorted({m for _, m in raw})
+    if not off: note.append('sales units reconcile item by item for %d months (%s .. %s), %d units, %d fractional-qty lines rounded'
+                % (len(months), mlabel(months[0]), mlabel(months[-1]), round(sum(raw.values())), sum(frac.values())))
+
+    # 2. copied fields match the raw stock sheet
+    ix, rs = D.sheet(stock, 'Raw - Stock Data')
+    byc = {D.s(r[ix['Item Code']]): r for r in rs}
+    copied = {'Vendor Code': ('Vendor Code', D.s), 'Description': ('Description', D.s),
+              'L-Cost (Aed)': ('U-Landede Unit Cost (Aed)', lambda v: xl_round(D.num(v), 2)),
+              'Was (Aed)': ('U-WAS Unit Price (Aed)', lambda v: xl_round(D.num(v), 2)),
+              'Now (Aed)': ('U-Now Unit Price (Aed)', lambda v: xl_round(D.num(v), 2)),
+              'Latest FOB Cost': ('Latest FOB Cost', lambda v: xl_round(D.num(v), 2))}
+    bad = collections.Counter()
+    for it in items:
+        r = byc.get(it['Item Code'])
+        if r is None: bad['not in raw stock'] += 1; continue
+        for f, (c, conv) in copied.items():
+            if conv(r[ix[c]]) != it[f]: bad[f] += 1
+    for f, k in bad.items(): err.append('%s: %d items differ from the raw stock sheet' % (f, k))
+    if not bad: note.append('copied fields match the raw stock for %d items (%s)' % (len(items), ', '.join(copied)))
+
+    # 3. invariants
+    codes = [it['Item Code'] for it in items]
+    if len(codes) != len(set(codes)): err.append('%d duplicate item codes in ITEMS' % (len(codes) - len(set(codes))))
+    both = set(codes) & {it['Item Code'] for it in only}
+    if both: err.append('%d items are in both ITEMS and SALES_ONLY_ITEMS' % len(both))
+    poq = collections.Counter()
+    for l in po: poq[l[1]] += l[3]
+    off = [it['Item Code'] for it in items if abs(poq.get(it['Item Code'], 0) - (it['PO-Qty'] or 0)) > 0.5]
+    if off: err.append('PO-Qty differs from the open PO lines for %d items (e.g. %s)' % (len(off), off[:5]))
+
+    # run-to-run vs the previous data
+    if os.path.exists(os.path.join(old, 'data.js')):
+        o_items = js_const(os.path.join(old, 'data.js'), 'ITEMS')
+        o_app = month_units(o_items + js_const(os.path.join(old, 'sales-only.js'), 'SALES_ONLY_ITEMS'))
+        o_last = js_const(os.path.join(old, 'sales-values.js'), 'SALES_LAST_MONTH')
+        n_app = month_units(items + only)
+        moved = ['%s %g -> %g' % (mlabel(m), o_app[m], n_app[m]) for m in sorted(o_app) if m < o_last and abs(o_app[m] - n_app[m]) > 0.5]
+        note.append('closed months changed since last refresh: ' + (', '.join(moved) if moved else 'none'))
+        note.append('items %d -> %d (%+.1f%%)' % (len(o_items), len(items), 100.0 * (len(items) - len(o_items)) / max(len(o_items), 1)))
+        ob = {it['Item Code']: it for it in o_items}
+        big = [c for c, it in ((it['Item Code'], it) for it in items) if c in ob and ob[c]['L-Cost (Aed)'] and it['L-Cost (Aed)']
+               and abs(it['L-Cost (Aed)'] / ob[c]['L-Cost (Aed)'] - 1) > 0.5]
+        note.append('L-Cost moved over 50%%: %d items%s' % (len(big), ' (e.g. %s)' % big[:5] if big else ''))
+        cpc = collections.Counter('%s->%s' % (ob[it['Item Code']]['Current Plan Code'], it['Current Plan Code']) for it in items
+                                  if it['Item Code'] in ob and ob[it['Item Code']]['Current Plan Code'] != it['Current Plan Code'])
+        note.append('plan code moves: %s' % (dict(cpc.most_common()) or 'none'))
+        note.append('new items %d, gone %d' % (len(set(codes) - set(ob)), len(set(ob) - set(codes))))
+        note.append('PO lines %d -> %d' % (len(js_const(os.path.join(old, 'po-data.js'), 'PO_LINES')), len(po)))
+    return err, note
+
 def main():
     os.makedirs(CACHE, exist_ok=True)
+    if '--check-only' in sys.argv:            # re-check the last build in onedrive-cache/out against js/
+        stock, sales = (pickle.load(open(os.path.join(CACHE, f), 'rb')) for f in ('stock.pkl', 'sales.pkl'))
+        err, note = check(stock, sales, os.path.join(CACHE, 'out'), sys.argv[sys.argv.index('--check-only') + 1] if len(sys.argv) > sys.argv.index('--check-only') + 1 else os.path.join(REPO, 'js'))
+        print('\n'.join(['CHECK ' + n for n in note] + ['ERROR ' + e for e in err])); return
     if '--no-download' not in sys.argv: download()
     meta = json.load(open(os.path.join(CACHE, 'meta.json')))
     book = os.path.join(CACHE, BOOK)
@@ -152,6 +267,11 @@ def main():
     src = 'OneDrive ' + BOOK + ' (' + modified.strftime('%d-%b-%y %H:%M') + ')'
     subprocess.run([sys.executable, os.path.join(TOOLS, 'stock_import.py'), sp, 'Raw - Stock Data', ap, os.path.join(REPO, 'js'), out,
                     asof, src, src, sales_asof, asof], check=True)
+    err, note = check(stock, sales, out, os.path.join(REPO, 'js'))
+    report = '\n'.join(['CHECK ' + n for n in note] + ['ERROR ' + e for e in err])
+    open(os.path.join(CACHE, 'check-report.txt'), 'w', encoding='utf8').write(report + '\n')
+    print(report, flush=True)
+    if err: sys.exit('STOP: %d check(s) failed, js/ was NOT updated (report in onedrive-cache/check-report.txt)' % len(err))
     for f in os.listdir(out): shutil.copy(os.path.join(out, f), os.path.join(REPO, 'js', f))
     log('done -> js/', sorted(os.listdir(out)))
 
