@@ -519,7 +519,8 @@ function dashActions(R){
         '</div>' +
         (dashReorderMode === 'recovery'
           ? '<label class="page-jump" title="Items qualify when Recovery% is over this. Default is 30.">Over<input type="number" id="dashReorderRecoveryInput" min="0" step="1" value="' + dashReorderRecoveryPct + '">%</label>'
-          : DASH_REORDER_LIM_NAMES.map(([k, n]) => '<label class="page-jump" title="Items qualify when ' + n + ' is under this many months. Empty = no limit.">' + n + ' &lt;<input type="number" class="dash-reorder-lim" data-lim="' + k + '" min="0" step="0.5" placeholder="any" value="' + (dashReorderLim[k] == null ? '' : dashReorderLim[k]) + '"></label>').join('') + '<span class="page-jump">months</span>') : '') +
+          : DASH_REORDER_LIM_NAMES.map(([k, n]) => '<label class="page-jump" title="Items qualify when ' + n + ' is under this many months. Empty = no limit.">' + n + ' &lt;<input type="number" class="dash-reorder-lim" data-lim="' + k + '" min="0" step="0.5" placeholder="any" value="' + (dashReorderLim[k] == null ? '' : dashReorderLim[k]) + '"></label>').join('') + '<span class="page-jump">months</span>' +
+            (DASH_REORDER_LIM_NAMES.some(([k]) => dashReorderLim[k] !== DASH_REORDER_LIM_DEFAULT[k]) ? '<button type="button" class="dash-btn ghost dash-mover-clear" id="dashReorderLimClear" title="Back to SIM < 5, PIM and TIM any">Clear</button>' : '')) : '') +
       (cur.n ? '<button type="button" class="dash-btn" id="dashOpenAll">Open ' + (cur.id === 'late' ? 'their ' + dashInt(cur.codes.length) + ' items' : 'all ' + dashInt(cur.n)) + ' in All Products &rarr;</button>' : '') +
       (cur.n && cur.vendors ? '<button type="button" class="dash-btn ghost" id="dashOpenVendors" title="Every item from the vendors on this list, not just the flagged ones">All items from these ' + dashInt(cur.vendors.length) + ' vendors &rarr;</button>' : '') + '</div>' +
       '<p class="dash-note">' + dashEsc(cur.note) + '</p>' +
@@ -2581,7 +2582,9 @@ function renderDashboard(){
     inp.addEventListener('blur', commit);
     inp.addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); commit(); } });
   });
-  root.querySelectorAll('.dash-mover-clear').forEach(b => b.addEventListener('click', () => { dashMoverCut[b.dataset.cut] = DASH_MOVER_CUT_DEFAULT[b.dataset.cut]; renderDashboard(); }));
+  const reorderLimClear = $('dashReorderLimClear');
+  if(reorderLimClear) reorderLimClear.addEventListener('click', () => { dashReorderLim = { ...DASH_REORDER_LIM_DEFAULT }; renderDashboard(); });
+  root.querySelectorAll('.dash-mover-clear[data-cut]').forEach(b => b.addEventListener('click', () => { dashMoverCut[b.dataset.cut] = DASH_MOVER_CUT_DEFAULT[b.dataset.cut]; renderDashboard(); }));
   root.querySelectorAll('.dash-mover-cut').forEach(inp => {
     const k = inp.dataset.cut;
     const commit = () => { const v = inp.value === '' ? NaN : Number(inp.value), next = v >= 0 ? v : DASH_MOVER_CUT_DEFAULT[k];
