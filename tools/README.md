@@ -2,6 +2,15 @@
 
 Rebuilds the app's data files in `js/` from a "2XL Data" workbook. Not loaded by the app.
 
+## OneDrive refresh (current source), `onedrive_import.py`
+
+```
+python tools/onedrive_import.py          # download from IT's OneDrive folder, build, copy into js/ (~8 min first run)
+python tools/onedrive_import.py --no-download   # rebuild from the files already downloaded
+```
+
+Reads IT's Purchase_Planning folder through its share link, kept only in `../onedrive-link.txt` next to the repo (never commit it). Downloads go to `../onedrive-cache/`. The 2XL sheets of `OC_2XL_Purchase_Sales_Stock_Analysis.xlsx` and `PO Logistic Status.xlsx` are reshaped into the old "2XL Data" layout (see the script's docstring) and run through `stock_import.py`, so every rule below still applies. It also stops if a month of UAE or Oman sales is missing. GRN history starts in 2024 (IT's official backup); older receipts will come as a separate dump.
+
 ## Import checks
 
 `stock_import.py` stops before building anything (`check_sources` in `derive.py`) when:
