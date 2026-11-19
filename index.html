@@ -372,6 +372,20 @@
   </div>
 </div>
 
+<!-- Missing Pictures (admin only) — see openMissingPics() in js/app.js -->
+<div id="picsOverlay" class="login-overlay export-pw-overlay" hidden>
+  <div class="login-card access-card pics-card">
+    <h2>Missing Pictures</h2>
+    <p id="picsSub" class="login-sub"></p>
+    <div class="pics-tools">
+      <input id="picsSearch" type="search" placeholder="Item code, vendor code or description…" autocomplete="off">
+      <select id="picsCpc" aria-label="Plan code"></select>
+    </div>
+    <div id="picsList" class="pics-list"></div>
+    <div class="po-up-actions"><button type="button" id="picsExport">Export to Excel</button><button type="button" id="picsClose" class="po-up-ghost">Close</button></div>
+  </div>
+</div>
+
 <!-- User Access (admin only) — see openAccessScreen() in js/auth.js -->
 <div id="accessOverlay" class="login-overlay export-pw-overlay" hidden>
   <div class="login-card access-card">

@@ -908,6 +908,17 @@ table.grid td.img-cell .item-thumb, table.grid td.img-cell .trip-photo-ph{width:
 .login-card .po-up-actions button.po-up-ghost{flex:0 1 auto;background:var(--panel);color:var(--ink);border-color:var(--line-strong);}
 .access-row small.access-last{color:var(--ink-soft);}
 .access-row small.access-last.away{color:var(--neg);font-weight:600;}
+/* Admin > Missing Pictures (openMissingPics in app.js): wider than the
+   other admin cards, the list scrolls inside under a sticky header. */
+.access-card.pics-card{width:min(820px,100%);height:calc(100vh - 32px);}
+.pics-tools{display:flex;gap:8px;margin:0 0 var(--sp-3);}
+.pics-tools input{flex:1;min-width:0;margin:0;}
+.pics-tools select{flex:none;width:auto;margin:0;}
+.pics-list{flex:1;min-height:0;overflow:auto;margin:0 0 var(--sp-3);border:1px solid var(--line);border-radius:var(--r-sm);}
+.pics-table{width:100%;}
+table.matrix.pics-table th,table.matrix.pics-table td{text-align:left;}
+table.matrix.pics-table th:last-child,table.matrix.pics-table td:last-child{text-align:center;}
+.pics-table thead th{position:sticky;top:0;z-index:1;}
 .access-credit{margin:0 0 var(--sp-3);font-size:var(--fs-2xs);color:var(--ink-faint);}
 /* Sign-ins from outside the UAE, popped up for Javaid / admin (checkSignInAlerts in auth.js) */
 .signin-alerts{position:fixed;right:16px;bottom:16px;z-index:600;display:flex;flex-direction:column;gap:8px;max-width:min(360px,calc(100vw - 32px));}

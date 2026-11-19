@@ -1672,6 +1672,53 @@ function itemThumb(code){
     : '<span class="trip-photo-ph" title="No picture yet"></span>';
 }
 
+/* Admin > Missing Pictures: every item in ITEMS with no entry in IMG_VER,
+   worked out live, so the list empties by itself as pictures are added
+   (tools/images_import.py --upload, then push js/img-index.js). Active plan
+   codes first, then by item code -- same order as the Excel list. */
+const PICS_CPC_ORDER = 'ACKPNHDUWOSB';
+function missingPicItems(){
+  const has = typeof IMG_VER !== 'undefined' ? IMG_VER : {};
+  const rank = c => { const i = PICS_CPC_ORDER.indexOf(c || '?'); return i < 0 ? 99 : i; };
+  return ITEMS.filter(it => !has[it['Item Code']])
+    .sort((a, b) => rank(a['Current Plan Code']) - rank(b['Current Plan Code']) || a['Item Code'].localeCompare(b['Item Code']));
+}
+function openMissingPics(){
+  const $ = id => document.getElementById(id), all = missingPicItems();
+  const search = $('picsSearch'), cpcSel = $('picsCpc');
+  const byCpc = {};
+  all.forEach(it => { const c = it['Current Plan Code'] || '—'; byCpc[c] = (byCpc[c] || 0) + 1; });
+  cpcSel.innerHTML = '<option value="">All CPC</option>' + Object.keys(byCpc).map(c => '<option value="' + escHtml(c) + '">CPC ' + escHtml(c) + ' (' + fmtInt(byCpc[c]) + ')</option>').join('');
+  search.value = '';
+  const shown = () => {
+    const q = search.value.trim().toLowerCase(), c = cpcSel.value;
+    return all.filter(it => (!c || (it['Current Plan Code'] || '—') === c) &&
+      (!q || (it['Item Code'] + ' ' + it['Vendor Code'] + ' ' + it['Description']).toLowerCase().includes(q)));
+  };
+  const draw = () => {
+    const rows = shown();
+    $('picsSub').textContent = fmtInt(all.length) + ' of ' + fmtInt(ITEMS.length) + ' items have no picture' +
+      (rows.length !== all.length ? ' · ' + fmtInt(rows.length) + ' shown' : '') + '. The list shrinks as pictures are added.';
+    $('picsList').innerHTML = !rows.length ? '<p class="dr-empty">' + (all.length ? 'No items match.' : 'Every item has a picture.') + '</p>'
+      : '<table class="matrix dr-table pics-table"><thead><tr><th>Item Code</th><th>Vendor Code</th><th class="l">Item Description</th><th>CPC</th></tr></thead><tbody>' +
+        rows.map(it => '<tr><td class="mono">' + escHtml(it['Item Code']) + '</td><td>' + escHtml(it['Vendor Code']) + '</td><td class="l">' + escHtml(it['Description']) + '</td><td class="c">' + escHtml(it['Current Plan Code']) + '</td></tr>').join('') +
+        '</tbody></table>';
+  };
+  search.oninput = draw; cpcSel.onchange = draw;
+  $('picsClose').onclick = () => { $('picsOverlay').hidden = true; };
+  $('picsExport').onclick = () => withExportPassword(() => {
+    const rows = shown();
+    downloadXlsx('Items Without Pictures.xlsx', 'No Picture', { title: 'Items Without Pictures',
+      subtitle: 'MISSING PICTURES   ·   ' + fmtInt(rows.length) + ' items   ·   ' + dashAsOfText(),
+      header: ['Item Code', 'Vendor Code', 'Item Description', 'CPC'],
+      rows: rows.map(it => [it['Item Code'], it['Vendor Code'], it['Description'], it['Current Plan Code']]),
+      widths: [12, 13, 50, 8], types: ['center', 'center', 'text', 'center'] });
+  });
+  draw();
+  $('picsOverlay').hidden = false;
+  search.focus();
+}
+
 /* ============================================================
    ALL PRODUCTS — grid with collapsible column groups + filters
    ============================================================ */
