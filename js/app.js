@@ -601,6 +601,8 @@ function poUnitCost(it){
   const rate = FX_TO_AED[it['Currency Code'] || it['Vendor Currency']];
   return rate ? round2(fob * rate * FOB_LANDED_FACTOR) : null;
 }
+// All Products' L-Cost column shows PO Unit Cost; amber when it is the FOB estimate
+const lcostEstimated = it => !(Number(it['L-Cost (Aed)']) || 0) && !!it['PO Unit Cost'];
 // PO Qty from the PO lines (open POs only), so an uploaded PO file reaches All
 // Products without a new data.js
 const poQtyByItem = {};
@@ -1753,7 +1755,8 @@ const COLUMN_LAYOUT = [
       { field:'PUDA Desc', label:'PUDA Desc' } ] },
   { type:'core', field:'Current Plan Code', label:'CPC', sortable:true },
   { type:'group', key:'price', title:'Pricing', short:'Pricing', cols:[
-      { field:'L-Cost (Aed)', label:'L-Cost', fmt:'money2' },
+      { field:'L-Cost (Aed)', label:'L-Cost', fmt:'money2',
+        tip:'Landed cost. Amber = no landed cost yet: latest, previous, then first FOB, converted to AED x 1.25.\nRates: USD 3.674, EUR 4.2.' },
       { field:'Was (Aed)', label:'Was', fmt:'money0' },
       { field:'Now (Aed)', label:'Now', fmt:'money0' },
       { field:'Disct%', label:'Disct%', fmt:'pct' },
@@ -1766,10 +1769,8 @@ const COLUMN_LAYOUT = [
   { type:'core', field:'__whsoh', label:'WH SOH', sortable:true },
   { type:'core', field:'SR Qty', label:'SR QTY', sortable:true, stack:true },
   { type:'core', field:'PO-Qty', label:'PO Qty', sortable:true },
-  { type:'core', field:'PO Unit Cost', label:'PO Unit Cost', fmt:'money2', sortable:true,
-    tip:'Landed cost. If that is 0: latest, previous, then first FOB, converted to AED x 1.25. All 0 = 0.\nRates: USD 3.674, EUR 4.2.' },
   { type:'core', field:'PO Cost', label:'PO Cost', fmt:'money2', sortable:true,
-    tip:'PO Qty x PO Unit Cost.' },
+    tip:'PO Qty x L-Cost (an amber L-Cost is the FOB estimate).' },
   { type:'core', field:'AVG', label:'AVG', sortable:true },
   { type:'core', field:'SM', label:'SM', sortable:true },
   { type:'core', field:'PM', label:'PM', sortable:true },
@@ -2664,8 +2665,11 @@ function buildGridBody(items, cols, pageStart){
             makeWeeklyCell(td, item, w ? { year: w.year, month: w.m } : undefined);
           }
         } else {
-          td.textContent = fmtCell(item[col.field], col.fmt);
-          if(col.field === 'L-Cost (Aed)') td.classList.add('cell-lcost');
+          td.textContent = fmtCell(col.field === 'L-Cost (Aed)' ? item['PO Unit Cost'] : item[col.field], col.fmt);
+          if(col.field === 'L-Cost (Aed)'){
+            td.classList.add('cell-lcost');
+            if(lcostEstimated(item)){ td.classList.add('lcost-est'); td.title = 'No landed cost: FOB converted to AED x 1.25'; }
+          }
           else if(col.field === 'Now (Aed)') td.classList.add('cell-now');
           else if((col.field === 'Lrcv Date' || col.field === 'Lrcv Qty') && lrcvEstimated(item)){ td.classList.add('lrcv-est'); td.title = lrcvTip(item); }
         }
@@ -3757,7 +3761,7 @@ function gridExportRows(items){
     if(c.field === '__totalRcvd') return totalReceivedQty(it);
     if(c.field === 'SR Qty') return srQtyValue(it);
     if(c.field === 'Nav Stock') return navStockValue(it);
-    const v = cellValueForItem(it, c.field);
+    const v = c.field === 'L-Cost (Aed)' ? it['PO Unit Cost'] : cellValueForItem(it, c.field);
     if(c.fmt === 'pct') return v == null || v === '' ? null : Math.round(Number(v) * 1000) / 10;
     if(v == null || v === '' || type(c) === 'text' || type(c) === 'center') return c.fmt === 'lifestyle' || c.fmt === 'lrcvDate' || c.fmt === 'lastSoldDate' ? (v ? fmtCell(v, c.fmt) : null) : v;
     return num(v);
