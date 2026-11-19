@@ -176,7 +176,9 @@ const PRIMARY_VIEWS = [
   { label: 'Stock Dashboard',  desc: 'Sales, stock cover and what needs attention', hash: 'dashboard', roles: ['buyer', 'manager', 'ceo', 'admin'] },
   { label: 'SIM PIM Summary',  desc: 'Stock and orders in months of sales',          hash: 'simpim',    roles: ['buyer', 'manager', 'ceo', 'admin'] },
   { label: 'Option Count',     desc: 'Options in stock and on order, by PUDA',       hash: 'options',   roles: ['buyer', 'manager', 'ceo', 'admin'] },
-  { label: 'Sales Dashboard',  desc: 'Sales, COGS and margin by department',         hash: 'sales',     roles: ['buyer', 'manager', 'ceo', 'admin'] },
+  // One page, two versions by role (salesNoCogs() in dashboard.js): buyers get it without COGS or margin
+  { label: 'Sales Dashboard (Management)', desc: 'Sales, COGS and margin by department', hash: 'sales', roles: ['manager', 'ceo', 'admin'] },
+  { label: 'Sales Dashboard',  desc: 'Sales and stock by department',               hash: 'sales',     roles: ['buyer'] },
   { label: 'Compare',          desc: 'PUDA vs PUDA, vendor vs vendor, store vs store', hash: 'compare',   roles: ['buyer', 'manager', 'ceo', 'admin'] },
   { label: 'All Products',    desc: 'Every item with its stock, sales and pricing', hash: 'products',  roles: ['buyer', 'manager', 'ceo'] },
   { label: 'Trip Requirement', desc: 'Plan the next order with a vendor',            hash: 'trip',      roles: ['buyer', 'manager', 'ceo', 'admin'] },
@@ -400,7 +402,11 @@ function hideLoginOverlay(){
   if(overlay) overlay.hidden = true;
 }
 // Lets CSS hide restricted bits (see .vendor-name-only and the export buttons in styles.css).
-function applyRoleClass(){ document.body.classList.toggle('no-vendor', !canSeeVendorName()); document.body.classList.toggle('no-export', !canExport()); document.body.classList.toggle('role-admin', CURRENT_ROLE === 'admin'); }
+function applyRoleClass(){
+  const ns = document.getElementById('navSales');
+  // the top bar has no room for the full "(Management)" on a laptop screen; the page title and Menu tile carry it
+  if(ns){ ns.textContent = CURRENT_ROLE === 'buyer' ? 'Sales Dashboard' : 'Sales (Mgmt)'; ns.title = CURRENT_ROLE === 'buyer' ? '' : 'Sales Dashboard (Management)'; }
+  document.body.classList.toggle('no-vendor', !canSeeVendorName()); document.body.classList.toggle('no-export', !canExport()); document.body.classList.toggle('role-admin', CURRENT_ROLE === 'admin'); }
 function updateTopbarUser(){
   const label = document.getElementById('topbarUserLabel');
   if(!label || !CURRENT_ROLE) return;
