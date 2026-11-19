@@ -584,7 +584,7 @@ function stkAgeFor(it){
   if(ageMonths < 24) return { label: '18-24', sno: 6 };
   return { label: '24 Above', sno: 7 };
 }
-/* All Products' PO Cost (other pages use the PO file's Tot Order Cost AED). Unit
+/* All Products' L-Cost column (other pages use the raw landed cost). Unit
    cost: landed cost, else the latest, previous, then first non-zero FOB converted
    to AED x 1.25, else 0. FX_TO_AED: the company's USD rate, and the fixed EUR rate
    logistics gave (the bank's actual EUR rate varies). A FOB with no
@@ -610,7 +610,6 @@ PO_LINES.forEach(l => { if((PO_SHIP[l[0]] || [])[2] !== 'Cancelled') poQtyByItem
 ITEMS.forEach(it => {
   it['PO-Qty'] = poQtyByItem[it['Item Code']] || 0;
   it['PO Unit Cost'] = poUnitCost(it);
-  it['PO Cost'] = it['PO Unit Cost'] === null ? null : round2(it['PO Unit Cost'] * (Number(it['PO-Qty']) || 0));
   it['SOH'] = sohValue(it);
   it['AVG'] = itemAvg(it);
   it['SM'] = monthsOfCover(Number(it['SOH']) || 0, it['AVG']);
@@ -1769,8 +1768,6 @@ const COLUMN_LAYOUT = [
   { type:'core', field:'__whsoh', label:'WH SOH', sortable:true },
   { type:'core', field:'SR Qty', label:'SR QTY', sortable:true, stack:true },
   { type:'core', field:'PO-Qty', label:'PO Qty', sortable:true },
-  { type:'core', field:'PO Cost', label:'PO Cost', fmt:'money2', sortable:true,
-    tip:'PO Qty x L-Cost (an amber L-Cost is the FOB estimate).' },
   { type:'core', field:'AVG', label:'AVG', sortable:true },
   { type:'core', field:'SM', label:'SM', sortable:true },
   { type:'core', field:'PM', label:'PM', sortable:true },
