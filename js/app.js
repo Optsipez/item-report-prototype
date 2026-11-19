@@ -1547,6 +1547,9 @@ function renderReport(item){
   emptyState.style.display = 'none';
   report.classList.add('visible');
 
+  const photo = document.getElementById('hPhoto'), big = itemImg(item['Item Code'], 'm');
+  photo.hidden = !big;
+  if(big){ photo.href = big; photo.firstElementChild.src = big; }
   document.getElementById('hCode').textContent = item['Item Code'];
   document.getElementById('hDesc').textContent = item['Description'];
   document.getElementById('hPlan').textContent = 'Plan ' + item['Current Plan Code'];
@@ -1655,6 +1658,20 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
   });
 });
 
+/* Product photos: img/t/<code>.jpg (96 px) and img/m/<code>.jpg (480 px) on
+   the server, listed with a cache-busting version in IMG_VER (js/img-index.js,
+   built by tools/images_import.py). No entry = no picture, so nothing 404s. */
+function itemImg(code, size){
+  const v = typeof IMG_VER !== 'undefined' && IMG_VER[code];
+  return v ? 'img/' + size + '/' + encodeURIComponent(code) + '.jpg?v=' + v : '';
+}
+// Small thumbnail (grid, Trip Requirement); clicking opens the 480 px picture.
+function itemThumb(code){
+  const t = itemImg(code, 't');
+  return t ? '<a href="' + itemImg(code, 'm') + '" target="_blank" rel="noopener" class="thumb-link" title="Open picture"><img class="item-thumb" src="' + t + '" loading="lazy" alt=""></a>'
+    : '<span class="trip-photo-ph" title="No picture yet"></span>';
+}
+
 /* ============================================================
    ALL PRODUCTS — grid with collapsible column groups + filters
    ============================================================ */
@@ -1663,6 +1680,8 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
 // while scrolling), then classification/pricing/sourcing detail — most of
 // which is collapsible — then the monthly time series at the far right.
 const COLUMN_LAYOUT = [
+  // Product photo (js/img-index.js, see itemImg()) — blank box when the item has none.
+  { type:'core', field:'__img', label:'Photo', fz:'fz-img' },
   // Rolling row number — the row's position in the current filtered/sorted/
   // paginated list (1-based, continues across pages: page 2 starts at 201,
   // not back at 1). Computed fresh per render in buildGridBody(), not a
@@ -2542,6 +2561,9 @@ function buildGridBody(items, cols, pageStart){
         if(col.field === '__sno'){
           if(col.fz) td.classList.add(col.fz);
           td.textContent = (pageStart || 0) + itemIdx + 1;
+        } else if(col.field === '__img'){
+          td.classList.add(col.fz, 'img-cell');
+          td.innerHTML = itemThumb(item['Item Code']);
         } else if(col.field === '__spark'){
           td.classList.add('spark-cell', 'left', 'wk-cell');
           td.innerHTML = trendMiniBar(item);
@@ -3313,7 +3335,7 @@ function renderTripTable(rows){
       '<td class="l">' + escHtml(it['PUDA Code']) + '</td>' +
       '<td class="l">' + escHtml(it['PUDA Desc']) + '</td>' +
       '<td>' + escHtml(code) + '</td>' +
-      '<td class="c"><span class="trip-photo-ph" title="Not yet available"></span></td>' +
+      '<td class="c">' + itemThumb(code) + '</td>' +
       '<td class="l">' + escHtml(it['Description']) + '</td>' +
       '<td class="trip-po' + lrcvCls(it) + '"' + lrcvTitle(it) + '>' + fmtLrcvDate(it['Lrcv Date']) + '</td>' +
       '<td class="trip-po">' + fmtInt(it['PO-Qty']) + '</td>' +
@@ -3677,7 +3699,7 @@ function gridExportRows(items){
   const cols = activeColumnLayout().flatMap(e => e.type === 'core' ? [e] : e.cols.map(c => {
     const prefix = e.key.startsWith('soldby') ? 'Sold ' : e.key.startsWith('stockin') ? 'Stock In ' : '';
     return prefix ? Object.assign({}, c, { label: prefix + c.label, monthly: true }) : c;
-  })).filter(c => c.field !== '__spark');
+  })).filter(c => c.field !== '__spark' && c.field !== '__img');
   const type = c => c.field === '__sno' || c.field === 'Item Code' || c.field === 'Current Plan Code' ? 'center' : c.field === 'SOH' ? 'soh'
     : c.fmt === 'pct' ? 'pct1' : c.fmt === 'x2' ? 'x' : c.monthly || c.fmt === 'money0' || INT.has(c.field) ? 'int'
     : c.fmt === 'money2' || c.field === 'AVG' || c.field === 'SM' || c.field === 'PM' ? 'num' : 'text';

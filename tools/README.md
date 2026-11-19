@@ -11,6 +11,16 @@ python tools/onedrive_import.py --no-download   # rebuild from the files already
 
 Reads IT's Purchase_Planning folder through its share link, kept only in `../onedrive-link.txt` next to the repo (never commit it). Downloads go to `../onedrive-cache/`. The 2XL sheets of `OC_2XL_Purchase_Sales_Stock_Analysis.xlsx` and `PO Logistic Status.xlsx` are reshaped into the old "2XL Data" layout (see the script's docstring) and run through `stock_import.py`, so every rule below still applies. It also stops if a month of UAE or Oman sales is missing. GRN history starts in 2024 (IT's official backup); older receipts will come as a separate dump.
 
+## Product images, `images_import.py`
+
+```
+python tools/images_import.py --upload   # new/changed pictures from OneDrive 2XL_Pics -> server img/, rebuilds js/img-index.js
+```
+
+The pictures are named by item code. Each becomes `img/t/<code>.jpg` (96 px, used in the All Products Photo column and Trip Requirement) and `img/m/<code>.jpg` (480 px, used in Item Lookup; clicking any picture opens this one).
+
+The pictures go to the server over ssh, not through git, and `img/` is in `.gitignore`. The cPanel deploy only copies files, so it never deletes them. `js/img-index.js` lists which codes have a picture; commit it and push it as usual. Only new or changed pictures are downloaded, tracked in `onedrive-cache/img-manifest.json`. `--upload-all` re-sends every picture, for example if the server folder is lost.
+
 ## Import checks
 
 `stock_import.py` stops before building anything (`check_sources` in `derive.py`) when:

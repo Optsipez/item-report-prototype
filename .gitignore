@@ -8,3 +8,6 @@ Thumbs.db
 graphify-out/
 __pycache__/
 *.pyc
+
+# product images live on the server only (tools/images_import.py --upload)
+img/
