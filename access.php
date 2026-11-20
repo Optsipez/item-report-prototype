@@ -17,7 +17,8 @@
 //   POST {"action": "login", "id", "password"} -> {"allowed", "changed", "ok", "removed", "user"}
 //        (ok: the password matches the changed one; null when not changed.
 //         user: an added user's details, only once the password matches)
-//   POST {"token", "action": "addUser", "id", "name", "role", "userPassword"} -> admin only
+//   POST {"token", "action": "addUser", "id", "name", "role", "title", "userPassword"} -> admin only
+//        (title: a role the admin typed; it is shown, and the person gets Manager access)
 //   POST {"token", "action": "removeUser", "id"} -> admin only
 //   POST {"action": "adminPassword", "password", "newPassword"} -> changes the admin's
 //        password, needs the current one; every open admin pass stops working
@@ -118,9 +119,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!preg_match('/^[A-Za-z0-9_-]{1,20}$/', $rawId)) done(400, array('error' => 'The ID can only use letters, numbers, - and _ (20 at most)'));
     if ($name === '' || strlen($name) > 60) done(400, array('error' => 'Enter a name (60 characters at most)'));
     if (!in_array($role, array('buyer', 'manager', 'ceo'), true)) done(400, array('error' => 'Pick a role'));
+    // A role typed by the admin: only a title, the person gets Manager access
+    $title = trim(isset($in['title']) ? (string)$in['title'] : '');
+    if (strlen($title) > 30) done(400, array('error' => 'Keep the role to 30 characters'));
+    if ($title !== '') $role = 'manager';
     if (strlen($pw) < 4) done(400, array('error' => 'Use at least 4 characters for the password'));
     if (isset($data['users'][$id])) done(409, array('error' => 'That ID is already in use'));
     $data['users'][$id] = array('id' => $rawId, 'name' => $name, 'role' => $role);
+    if ($title !== '') $data['users'][$id]['title'] = $title;
     $data['passwords'][$id] = password_hash($pw, PASSWORD_DEFAULT);
     $data['removed'] = array_values(array_diff($data['removed'], array($id)));   // an ID removed earlier can come back
   } elseif ($action === 'removeUser') {
