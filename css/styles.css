@@ -988,7 +988,7 @@ table.matrix.pics-table th:last-child,table.matrix.pics-table td:last-child{text
   box-shadow:0 2px 4px rgba(15,23,42,.05),0 24px 44px -24px rgba(163,120,29,.45);}
 .primary-row:focus-visible{outline:2px solid var(--pl-brass);outline-offset:3px;}
 .primary-row-name{
-  font-family:'Cormorant Garamond',Georgia,serif;font-size:27px;white-space:nowrap;line-height:1.1;font-weight:500;color:var(--pl-ink);
+  font-family:'Cormorant Garamond',Georgia,serif;font-size:27px;text-wrap:balance;overflow-wrap:anywhere;line-height:1.1;font-weight:500;color:var(--pl-ink);
   transition:color .25s ease;
 }
 .primary-row:hover .primary-row-name,.primary-row:focus-visible .primary-row-name{color:var(--pl-brass);}
