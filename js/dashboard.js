@@ -1971,7 +1971,10 @@ const CMP_MEASURES = [
   ['mPct', 'Margin %', true], ['disc', 'Discount %', true], ['asp', 'Avg price', true],
 ];   // third value: a ratio, so it can't be added up, shared or put per day
 const CMP_SHOW = [['value', 'Actual'], ['perday', 'Per day'], ['running', 'Running total'], ['share', 'Share of all'], ['growth', 'Growth']];
-const CMP_VS = [['', 'Nothing'], ['ly', 'Same months last year'], ['2y', 'Same months 2 years back'], ['prev', 'The period just before']];
+// Against: like for like = the same months a year back; All = the whole calendar year before the period's end.
+// Per period (chart, monthly growth) both use the same month a year back; All changes the totals only.
+const CMP_VS = [['ly', 'Like for like'], ['fy', 'All']];
+const cmpVsText = () => cmp.vs === 'fy' ? 'all of ' + (2023 + Math.floor(cmp.to / 12)) : 'the same months last year';
 const CMP_MAX = 10, CMP_F = ['qty', 'cost', 'rsp', 'net', 'disc', 'cCost', 'cNet'], CMP_GROWTH_CLIP = 300;
 const CMP_COLORS = Array.from({ length: CMP_MAX }, (_, i) => '--cmp-' + (i + 1));
 let cmp = { dim: 'puda', picks: [], auto: true, measure: 'net', show: 'value', from: null, to: null, grain: 'm', vs: 'ly', scope: { ...DASH_SCOPE_DEFAULTS }, amb: null, filtersOpen: false, earlierLines: false };
@@ -2051,10 +2054,12 @@ function cmpBuckets(){
     b.ms.push(m);
     if(m === partial) b.star = true;
   }
-  const shift = { ly: 12, '2y': 24, prev: cmp.to - cmp.from + 1 }[cmp.vs] || 0;
-  out.forEach(b => { b.pm = shift && b.ms[0] - shift >= 0 ? b.ms.map(m => m - shift) : null; });
-  const allMs = out.flatMap(b => b.ms);
-  return { list: out, shift, allMs, allPm: shift && allMs[0] - shift >= 0 ? allMs.map(m => m - shift) : null };
+  const shift = 12;
+  out.forEach(b => { b.pm = b.ms[0] - shift >= 0 ? b.ms.map(m => m - shift) : null; });
+  const allMs = out.flatMap(b => b.ms), y0 = (Math.floor(cmp.to / 12) - 1) * 12;
+  const allPm = cmp.vs === 'fy' ? (y0 >= 0 ? Array.from({ length: 12 }, (_, i) => y0 + i) : null)
+    : allMs[0] - shift >= 0 ? allMs.map(m => m - shift) : null;
+  return { list: out, shift, allMs, allPm };
 }
 // what one cell shows for this measure and Show choice
 function cmpShown(b, allB, prevB){
@@ -2152,14 +2157,13 @@ function cmpSpark(r, labels){
 }
 function cmpHtml(){
   const P = salesPeriod(), D = cmpData(), last = cmpMonths() - 1;
-  // First visit: this year, January to the latest complete month
-  if(cmp.from == null){ cmp.from = P.y0; cmp.to = P.done; }
+  // First visit: the last 12 complete months
+  if(cmp.from == null){ cmp.from = Math.max(0, P.done - 11); cmp.to = P.done; }
   cmp.to = Math.min(cmp.to, last); cmp.from = Math.min(cmp.from, cmp.to);
   const isStore = cmp.dim === 'store', hasStock = D.stock && D.stock.size > 0;
   const measures = CMP_MEASURES.filter(m => !isStore || !['qty', 'disc', 'asp'].includes(m[0]));
   if(!measures.some(m => m[0] === cmp.measure)) cmp.measure = 'net';
   if(cmpMeasure()[2] && !['value', 'growth'].includes(cmp.show)) cmp.show = 'value';
-  if(cmp.show === 'growth' && !cmp.vs) cmp.vs = 'ly';
   const B = cmpBuckets(), ranked = [...D.vals.keys()].map(v => [v, cmpSum(D.vals.get(v), B.allMs).net]).sort((a, b) => b[1] - a[1]);
   // Top 10 follows the filters and months until picks are changed by hand; colours stay with the pick
   if(cmp.auto) cmp.picks = ranked.slice(0, CMP_MAX).map(([v], i) => ({ v, slot: i }));
@@ -2169,7 +2173,7 @@ function cmpHtml(){
   rows.sort((a, b) => sortKey(b) - sortKey(a));
   const all = cmpRow(D.all, D.all, B), n = B.list.length, partial = B.list.some(b => b.star);
   const dimName = CMP_DIMS.find(d => d[0] === cmp.dim)[1], mName = cmpMeasure()[1], ratio = cmpMeasure()[2];
-  const vsName = (CMP_VS.find(v => v[0] === cmp.vs) || [])[1] || '', vsLow = vsName.toLowerCase();
+  const vsLow = cmpVsText();
   const perText = B.list[0].label + (n > 1 ? ' – ' + B.list[n - 1].label : '');
   const hasEarlier = !!B.allPm, showVs = hasEarlier && cmp.show !== 'growth';
   const labels = B.list.map(b => b.label + (b.star ? '*' : ''));
@@ -2183,16 +2187,17 @@ function cmpHtml(){
   const opt = (arr, cur) => arr.map(([v, l]) => '<option value="' + dashEsc(v) + '"' + (String(v) === String(cur) ? ' selected' : '') + '>' + dashEsc(l) + '</option>').join('');
   const seg = (id, arr, cur, off) => '<div class="dash-seg" id="' + id + '">' + arr.map(([v, l]) => '<button type="button" data-v="' + v + '" class="' + (v === cur ? 'on' : '') + '"' + (off && off(v) ? ' disabled' : '') + '>' + dashEsc(l) + '</button>').join('') + '</div>';
   const monthOpts = Array.from({ length: cmpMonths() }, (_, m) => [m, dashMonthLabel(m) + (m === cmpPartial() ? '*' : '')]);
-  const quick = cmpQuick(P);
+  const quick = cmpQuick(P), qOn = (quick.find(q => q.from === cmp.from && q.to === cmp.to) || { k: 'custom' }).k;
   const scopeOn = DASH_CHIP_LABELS.flatMap(([k]) => [].concat(cmp.scope[k] || []).map(v => k === 'life' ? lifestyleLabel(v) : v));
   if(cmp.scope.grp) scopeOn.unshift(cmp.scope.grp);
   const controls = '<section class="dash-card wide cmp-bar' + (cmp.filtersOpen ? '' : ' stuck') + '">' +
-    '<div class="sales-filters cmp-bar-row"><label>Compare<select id="cmpDim">' + opt(CMP_DIMS, cmp.dim) + '</select></label>' +
+    '<div class="sales-filters cmp-bar-row">' +
+      '<div class="sales-ctl"><span>Narrow</span><button type="button" class="dash-btn ghost cmp-filter-btn' + (scopeOn.length ? ' set' : '') + '" id="cmpFilters">Filters' + (scopeOn.length ? ' (' + scopeOn.length + ')' : '') + ' ' + (cmp.filtersOpen ? '▴' : '▾') + '</button></div>' +
+      '<label>Compare<select id="cmpDim">' + opt(CMP_DIMS, cmp.dim) + '</select></label>' +
       '<label>Measure<select id="cmpMeasure">' + opt(measures, cmp.measure) + '</select></label>' +
-      '<div class="sales-ctl"><span>Period</span><div class="dash-seg" id="cmpQuick">' + quick.map(q => '<button type="button" data-q="' + q.k + '" class="' + (q.from === cmp.from && q.to === cmp.to ? 'on' : '') + '">' + q.l + '</button>').join('') + '</div></div>' +
+      '<label>Period<select id="cmpQuick">' + opt(quick.map(q => [q.k, q.l]).concat(qOn === 'custom' ? [['custom', 'Custom']] : []), qOn) + '</select></label>' +
       '<label>From<select id="cmpFrom">' + opt(monthOpts, cmp.from) + '</select></label><label>To<select id="cmpTo">' + opt(monthOpts, cmp.to) + '</select></label>' +
-      '<label>Against<select id="cmpVs">' + opt(CMP_VS, cmp.vs) + '</select></label>' +
-      '<div class="sales-ctl"><span>Narrow</span><button type="button" class="dash-btn ghost cmp-filter-btn' + (scopeOn.length ? ' set' : '') + '" id="cmpFilters">Filters' + (scopeOn.length ? ' (' + scopeOn.length + ')' : '') + ' ' + (cmp.filtersOpen ? '▴' : '▾') + '</button></div></div>' +
+      '<label>Against<select id="cmpVs" title="Like for like: the same months last year. All: the whole of last year.">' + opt(CMP_VS, cmp.vs) + '</select></label></div>' +
     (!cmp.filtersOpen && scopeOn.length ? '<p class="cmp-scope-note">Only: ' + dashEsc(scopeOn.join(' · ')) + '</p>' : '') + '</section>';
   const filters = cmp.filtersOpen ? dashScopeBar(cmp.scope, cmp.amb, { headless: true, listPrefix: 'cmp', baseItems: ITEMS.concat(SALES_ONLY_ITEMS) }) : '';
   if(!D.vals.size) return hero + controls + filters + '<p class="dash-empty">No sales match these filters.</p>';
@@ -2241,7 +2246,7 @@ function cmpHtml(){
     const head = '<div class="cmp-chart-tools">' + seg('cmpGrain', [['m', 'Month'], ['q', 'Quarter'], ['y', 'Year']], cmp.grain) + seg('cmpShow', CMP_SHOW, cmp.show, v => ratio && !['value', 'growth'].includes(v)) +
       (showVs ? '<button type="button" class="dash-btn ghost' + (cmp.earlierLines ? ' cmp-on' : '') + '" id="cmpEarlier">Earlier period marks</button>' : '') + '</div>';
     const legend = '<div class="sales-legend">' + rows.map(r => '<span data-focus="' + r.p.slot + '"><i style="background:var(' + r.color + ')"></i>' + dashEsc(r.name) + '</span>').join('') + '</div>';
-    return salesChartCard(mName + ' over time', (earlier ? 'dark ticks: ' + vsLow : 'hover a name to pick out its bars') + (clipped ? ' · above ' + CMP_GROWTH_CLIP + '% pinned to the top' : ''), head + legend + '<div class="cmp-chart">' + cmpLineChart(labels, series) + '</div>');
+    return salesChartCard(mName + ' over time', (earlier ? 'dark ticks: the same months last year' : 'hover a name to pick out its bars') + (clipped ? ' · above ' + CMP_GROWTH_CLIP + '% pinned to the top' : ''), head + legend + '<div class="cmp-chart">' + cmpLineChart(labels, series) + '</div>');
   })() : '';
   // What moved it: units against avg price (needs units, so not for stores)
   const canSplit = hasEarlier && !isStore && rows.length;
@@ -2285,10 +2290,9 @@ function cmpHtml(){
   // The picks down the left, the charts on the right
   return hero + controls + filters + verdict + '<div class="cmp-layout">' + cards + main + drivers + '</div>' + movers + table;
 }
-// Period buttons, from the latest complete month back
+// Period choices, from the latest complete month back; All = 13 months rolling (12 + 1)
 function cmpQuick(P){
-  return [{ k: 'm1', l: 'Latest month', from: P.done, to: P.done }, { k: '3', l: '3M', from: Math.max(0, P.done - 2), to: P.done }, { k: 'ytd', l: 'This year', from: P.y0, to: P.done },
-    { k: '12', l: '12M', from: Math.max(0, P.done - 11), to: P.done }, { k: 'ly', l: 'Last year', from: P.y0 - 12, to: P.y0 - 1 }, { k: 'all', l: 'All', from: 0, to: P.done }];
+  return [[3, '3M'], [6, '6M'], [9, '9M'], [12, '12M'], [13, 'All']].map(([n, l]) => ({ k: String(n), l, from: Math.max(0, P.done - n + 1), to: P.done }));
 }
 let cmpExportData = null;
 function cmpExport(){
@@ -2317,16 +2321,15 @@ function cmpWire(root){
   $('cmpFilters').addEventListener('click', () => set('filtersOpen', !cmp.filtersOpen));
   $('cmpDim').addEventListener('change', e => { cmp.dim = e.target.value; cmp.picks = []; cmp.auto = true; renderCompare(); });
   $('cmpMeasure').addEventListener('change', e => set('measure', e.target.value));
-  $('cmpVs').addEventListener('change', e => { cmp.vs = e.target.value; if(!cmp.vs && cmp.show === 'growth') cmp.show = 'value'; renderCompare(); });
+  $('cmpVs').addEventListener('change', e => set('vs', e.target.value));
   $('cmpFrom').addEventListener('change', e => { cmp.from = Number(e.target.value); if(cmp.to < cmp.from) cmp.to = cmp.from; renderCompare(); });
   $('cmpTo').addEventListener('change', e => { cmp.to = Number(e.target.value); if(cmp.from > cmp.to) cmp.from = cmp.to; renderCompare(); });
   root.querySelectorAll('#cmpShow button').forEach(b => b.addEventListener('click', () => set('show', b.dataset.v)));
   root.querySelectorAll('#cmpGrain button').forEach(b => b.addEventListener('click', () => set('grain', b.dataset.v)));
-  root.querySelectorAll('#cmpQuick button').forEach(b => b.addEventListener('click', () => {
-    const q = cmpQuick(salesPeriod()).find(x => x.k === b.dataset.q);
-    cmp.from = q.from; cmp.to = q.to;
-    renderCompare();
-  }));
+  $('cmpQuick').addEventListener('change', e => {
+    const q = cmpQuick(salesPeriod()).find(x => x.k === e.target.value);
+    if(q){ cmp.from = q.from; cmp.to = q.to; renderCompare(); }
+  });
   root.querySelectorAll('.cmp-card-x').forEach(c => c.addEventListener('click', () => { cmp.picks = cmp.picks.filter(p => p.v !== c.dataset.v); cmp.auto = false; renderCompare(); }));
   root.querySelectorAll('.cmp-move-add').forEach(b => b.addEventListener('click', () => { cmpAddPick(b.dataset.v); renderCompare(); }));
   const add = $('cmpAdd');
