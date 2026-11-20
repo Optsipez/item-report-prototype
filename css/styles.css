@@ -2728,3 +2728,15 @@ body.adm-on{overflow:hidden;}
   .adm-body{padding:16px;}
   .adm-kpis{grid-template-columns:1fr;}
 }
+
+/* ===== Pictures page (#pictures) ===== */
+.gal-head{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;margin:4px 0 18px;}
+.gal-count{font-size:13px;color:var(--ink-soft);}
+.gal-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:16px;padding-bottom:32px;}
+.gal-card{margin:0;background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden;display:flex;flex-direction:column;}
+.gal-card img{display:block;width:100%;aspect-ratio:1;object-fit:contain;background:#fff;border-bottom:1px solid var(--line);}
+.gal-card figcaption{padding:9px 11px 11px;font-size:12.5px;line-height:1.35;color:var(--ink);}
+.gal-name{overflow-wrap:anywhere;}
+.gal-qty{margin-top:5px;color:var(--ink-soft);font-variant-numeric:tabular-nums;}
+.gal-qty b{color:var(--ink);}
+.gal-empty{color:var(--ink-soft);}

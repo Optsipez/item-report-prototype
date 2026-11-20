@@ -711,8 +711,13 @@ const navCompare = document.getElementById('navCompare');
 const viewCompare = document.getElementById('viewCompare');
 const navOpt = document.getElementById('navOpt');
 const viewOpt = document.getElementById('viewOpt');
+const navGallery = document.getElementById('navGallery');
+const viewGallery = document.getElementById('viewGallery');
 
 function setView(view){
+  const isGal = view === 'gallery';
+  navGallery.classList.toggle('active', isGal);
+  viewGallery.classList.toggle('active', isGal);
   const isLookup = view === 'lookup', isDash = view === 'dashboard', isAll = view === 'all', isTrip = view === 'trip', isPO = view === 'po', isPOData = view === 'podata', isSim = view === 'simpim', isSales = view === 'sales', isCompare = view === 'compare', isOpt = view === 'options';
   navOpt.classList.toggle('active', isOpt);
   viewOpt.classList.toggle('active', isOpt);
@@ -725,7 +730,7 @@ function setView(view){
   navSales.classList.toggle('active', isSales);
   navCompare.classList.toggle('active', isCompare);
   railLookup.classList.toggle('active', isLookup);
-  railAll.classList.toggle('active', isAll);
+  railAll.classList.toggle('active', isAll || isGal);   // Pictures uses the All Products filters
   viewDash.classList.toggle('active', isDash);
   viewLookup.classList.toggle('active', isLookup);
   viewAll.classList.toggle('active', isAll);
@@ -744,8 +749,8 @@ function setView(view){
   // Item Lookup has no such column to align with, so that tight padding just
   // read as its title/text crowding the rail's edge. .flush restores the
   // fuller padding for this view only, leaving the grid's alignment alone.
-  document.querySelector('.main').classList.toggle('flush', isLookup || isDash || isTrip || isPO || isPOData || isSim || isSales || isCompare || isOpt);
-  if(isAll) renderGrid();
+  document.querySelector('.main').classList.toggle('flush', isGal || isLookup || isDash || isTrip || isPO || isPOData || isSim || isSales || isCompare || isOpt);
+  if(isAll || isGal) renderGrid();
   if(isTrip) renderTrip();
   if(typeof syncTopbarWidth === 'function') syncTopbarWidth();
 }
@@ -812,6 +817,7 @@ function routeFromHash(){
   if(h === 'options') return { view: 'options' };
   if(h === 'sales') return { view: 'sales' };
   if(h === 'compare') return { view: 'compare' };
+  if(h === 'pictures') return { view: 'gallery' };
   // No hash = a fresh visit or a just-signed-in user: land on the dashboard.
   if(h === '' || h === 'dashboard') return { view: 'dashboard' };
   return { view: 'all' };
@@ -856,6 +862,9 @@ function applyRoute(route){
     if(typeof renderSales === 'function') renderSales();
     setView('sales');
     window.scrollTo({ top: 0, left: 0 });
+  } else if(route.view === 'gallery'){
+    setView('gallery');                   // renderGrid() hands over to renderGallery()
+    window.scrollTo({ top: 0, left: 0 });
   } else if(route.view === 'compare'){
     if(typeof renderCompare === 'function') renderCompare();
     setView('compare');
@@ -896,6 +905,7 @@ window.addEventListener('hashchange', () => applyRoute(routeFromHash()));
 navLookup.addEventListener('click', () =>
   navigate(selectedItem ? 'item=' + encodeURIComponent(selectedItem['Item Code']) : 'lookup'));
 navAll.addEventListener('click', () => navigate('products'));
+navGallery.addEventListener('click', () => navigate('pictures'));
 navDash.addEventListener('click', () => navigate('dashboard'));
 navTrip.addEventListener('click', () => navigate('trip'));
 navPOData.addEventListener('click', () => navigate('podata'));
@@ -1605,6 +1615,25 @@ function itemThumb(code){
   const t = itemImg(code, 't');
   return t ? '<a href="' + itemImg(code, 'm') + '" target="_blank" rel="noopener" class="thumb-link" title="Open picture"><img class="item-thumb" src="' + t + '" loading="lazy" alt=""></a>'
     : '<span class="trip-photo-ph" title="No picture yet"></span>';
+}
+
+/* Pictures page (#pictures): the items the All Products filters leave, in the
+   grid's order, as picture cards: code - description, then SOH - PO Qty.
+   Items without a picture are counted, not shown. */
+function renderGallery(){
+  const items = sortGridItems(getFilteredItems());
+  const pics = items.filter(it => itemImg(it['Item Code'], 'm'));
+  const none = items.length - pics.length;
+  document.getElementById('galCount').textContent = fmtInt(pics.length) + ' pictures' +
+    (none ? ' · ' + fmtInt(none) + ' of the filtered items have no picture yet' : '');
+  document.getElementById('galGrid').innerHTML = pics.map(it => {
+    const c = it['Item Code'];
+    return '<figure class="gal-card">' +
+      '<img src="' + itemImg(c, 'm') + '" loading="lazy" alt="">' +
+      '<figcaption><div class="gal-name"><b>' + escHtml(c) + '</b> - ' + escHtml(it['Description']) + '</div>' +
+      '<div class="gal-qty">SOH <b>' + fmtInt(Number(it['SOH']) || 0) + '</b> - PO <b>' + fmtInt(Number(it['PO-Qty']) || 0) + '</b></div></figcaption>' +
+    '</figure>';
+  }).join('') || '<p class="gal-empty">No pictures for these filters.</p>';
 }
 
 /* Admin > Missing Pictures: every item in ITEMS with no entry in IMG_VER,
@@ -3757,6 +3786,8 @@ function computeGridPages(items, pageSize){
 }
 
 function renderGrid(){
+  // every filter change calls renderGrid(); on the Pictures page it redraws the pictures instead
+  if(viewGallery.classList.contains('active')) return renderGallery();
   const oldTbody = document.querySelector('#gridTable tbody');
   const oldRowTops = flipGridRows && oldTbody ? captureRowTops(oldTbody, 'tr[data-code]', 'code') : null;
 

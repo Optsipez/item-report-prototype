@@ -184,6 +184,7 @@ const PRIMARY_VIEWS = [
   { label: 'Sales Dashboard',  desc: 'Sales and stock by department',               hash: 'sales',     roles: ['buyer'] },
   { label: 'Compare',          desc: 'PUDA vs PUDA, vendor vs vendor, store vs store', hash: 'compare',   roles: ['buyer', 'manager', 'ceo'] },
   { label: 'All Products',    desc: 'Every item with its stock, sales and pricing', hash: 'products',  roles: ['buyer', 'manager', 'ceo'] },
+  { label: 'Pictures',         desc: 'Item pictures with stock and orders, by filter', hash: 'pictures', roles: ['buyer', 'manager', 'ceo'] },
   { label: 'Trip Requirement', desc: 'Plan the next order with a vendor',            hash: 'trip',      roles: ['buyer', 'manager', 'ceo'] },
   { label: 'Item Lookup',      desc: 'Everything about a single item',               hash: 'lookup',    roles: ['buyer', 'manager', 'ceo'] },
   { label: 'PO Data',          desc: 'Every open purchase order, by vendor',         hash: 'podata',    roles: ['buyer', 'manager', 'ceo'] },
@@ -255,6 +256,7 @@ function fillPrimaryStats(){
     primaryStats = {
       dashboard: n(late) + ' late POs to follow up',
       products: n(ITEMS.length) + ' items',
+      pictures: n(typeof IMG_VER === 'undefined' ? 0 : ITEMS.filter(i => IMG_VER[i['Item Code']]).length) + ' items with pictures',
       lookup: 'Search ' + n(ITEMS.length) + ' items',
       trip: n(vendors) + ' vendors',
       podata: n(pos) + ' open',
