@@ -18,9 +18,9 @@ assert.strictEqual(lcostEstimated({ 'L-Cost (Aed)': 0, 'PO Unit Cost': 42 }), tr
 assert.strictEqual(lcostEstimated({ 'L-Cost (Aed)': 50, 'PO Unit Cost': 50 }), false);
 assert.strictEqual(lcostEstimated({ 'L-Cost (Aed)': 0, 'PO Unit Cost': 0 }), false);
 assert.strictEqual(lcostEstimated({ 'L-Cost (Aed)': 0, 'PO Unit Cost': null }), false);
-// CPC N with an estimated cost and no price: Was = cost x 2.93, Now = Was x 0.8, both to 0
+// CPC N with an estimated cost and no price: Was = cost x 2.93, Now = cost x 0.8, both to 0
 const n = (cpc, lc, cost, was, now) => ({ 'Current Plan Code': cpc, 'L-Cost (Aed)': lc, 'PO Unit Cost': cost, 'Was (Aed)': was, 'Now (Aed)': now });
-assert.deepStrictEqual(estPrices(n('N', 0, 208.96, 0, 0)), { 'Was (Aed)': 612, 'Now (Aed)': 490, 'Disct%': 0.1993 });   // 612.25, 489.6
+assert.deepStrictEqual(estPrices(n('N', 0, 208.96, 0, 0)), { 'Was (Aed)': 612, 'Now (Aed)': 167, 'Disct%': 0.7271 });   // 612.25, 167.17
 assert.strictEqual(estPrices(n('N', 0, 100, 0, 0))['Was (Aed)'], 293);
 assert.strictEqual(estPrices(n('A', 0, 100, 0, 0)), null);      // other CPCs: untouched
 assert.strictEqual(estPrices(n('N', 50, 50, 0, 0)), null);      // real landed cost: untouched

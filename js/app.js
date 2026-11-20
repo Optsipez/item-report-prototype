@@ -604,19 +604,19 @@ function poUnitCost(it){
 // All Products' L-Cost column shows PO Unit Cost; amber when it is the FOB estimate
 const lcostEstimated = it => !(Number(it['L-Cost (Aed)']) || 0) && !!it['PO Unit Cost'];
 /* User's rule (20-Nov-2026): CPC N items with that estimated L-Cost and no price from IT get
-   Was = L-Cost x 2.93 and Now = Was x 0.8, each rounded to 0 (half up). All Products only;
+   Was = L-Cost x 2.93 and Now = L-Cost x 0.8, each rounded to 0 (half up). All Products only;
    the raw Was/Now stay as IT gives them for every other page. */
 const EST_WAS_FACTOR = 2.93, EST_NOW_FACTOR = 0.8;
 function estPrices(it){
   if(String(it['Current Plan Code']).trim().toUpperCase() !== 'N' || !lcostEstimated(it) || Number(it['Was (Aed)']) || Number(it['Now (Aed)'])) return null;
-  const was = Math.round(it['PO Unit Cost'] * EST_WAS_FACTOR + 1e-6), now = Math.round(was * EST_NOW_FACTOR + 1e-6);
+  const was = Math.round(it['PO Unit Cost'] * EST_WAS_FACTOR + 1e-6), now = Math.round(it['PO Unit Cost'] * EST_NOW_FACTOR + 1e-6);
   return { 'Was (Aed)': was, 'Now (Aed)': now, 'Disct%': was ? Math.round((was - now) / was * 1e4) / 1e4 : 0 };
 }
 // What All Products shows (and exports) for a column: estimates where the rules above give one
 function gridShown(it, field){
   if(field === 'L-Cost (Aed)') return { v: it['PO Unit Cost'], est: lcostEstimated(it) && 'No landed cost: FOB converted to AED x 1.25' };
   const e = it['__estPrices'];
-  if(e && field in e) return { v: e[field], est: 'CPC N, no price yet: Was = L-Cost x ' + EST_WAS_FACTOR + ', Now = Was x ' + EST_NOW_FACTOR };
+  if(e && field in e) return { v: e[field], est: 'CPC N, no price yet: Was = L-Cost x ' + EST_WAS_FACTOR + ', Now = L-Cost x ' + EST_NOW_FACTOR };
   return { v: it[field], est: false };
 }
 // PO Qty from the PO lines (open POs only), so an uploaded PO file reaches All
