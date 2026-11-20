@@ -176,22 +176,18 @@ function restoreSession(){
 // set of boxed destinations under a greeting. Every role gets every view for now; restrict one
 // later by trimming its `roles` array.
 const PRIMARY_VIEWS = [
-  { label: 'Stock Dashboard',  desc: 'Sales, stock cover and what needs attention', hash: 'dashboard', roles: ['buyer', 'manager', 'ceo', 'admin'] },
-  { label: 'SIM PIM Summary',  desc: 'Stock and orders in months of sales',          hash: 'simpim',    roles: ['buyer', 'manager', 'ceo', 'admin'] },
-  { label: 'Option Count',     desc: 'Options in stock and on order, by PUDA',       hash: 'options',   roles: ['buyer', 'manager', 'ceo', 'admin'] },
+  { label: 'Stock Dashboard',  desc: 'Sales, stock cover and what needs attention', hash: 'dashboard', roles: ['buyer', 'manager', 'ceo'] },
+  { label: 'SIM PIM Summary',  desc: 'Stock and orders in months of sales',          hash: 'simpim',    roles: ['buyer', 'manager', 'ceo'] },
+  { label: 'Option Count',     desc: 'Options in stock and on order, by PUDA',       hash: 'options',   roles: ['buyer', 'manager', 'ceo'] },
   // One page, two versions by role (salesNoCogs() in dashboard.js): buyers get it without COGS or margin
-  { label: 'Sales Dashboard (Management)', desc: 'Sales, COGS and margin by department', hash: 'sales', roles: ['manager', 'ceo', 'admin'] },
+  { label: 'Sales Dashboard (Management)', desc: 'Sales, COGS and margin by department', hash: 'sales', roles: ['manager', 'ceo'] },
   { label: 'Sales Dashboard',  desc: 'Sales and stock by department',               hash: 'sales',     roles: ['buyer'] },
-  { label: 'Compare',          desc: 'PUDA vs PUDA, vendor vs vendor, store vs store', hash: 'compare',   roles: ['buyer', 'manager', 'ceo', 'admin'] },
+  { label: 'Compare',          desc: 'PUDA vs PUDA, vendor vs vendor, store vs store', hash: 'compare',   roles: ['buyer', 'manager', 'ceo'] },
   { label: 'All Products',    desc: 'Every item with its stock, sales and pricing', hash: 'products',  roles: ['buyer', 'manager', 'ceo'] },
-  { label: 'Trip Requirement', desc: 'Plan the next order with a vendor',            hash: 'trip',      roles: ['buyer', 'manager', 'ceo', 'admin'] },
+  { label: 'Trip Requirement', desc: 'Plan the next order with a vendor',            hash: 'trip',      roles: ['buyer', 'manager', 'ceo'] },
   { label: 'Item Lookup',      desc: 'Everything about a single item',               hash: 'lookup',    roles: ['buyer', 'manager', 'ceo'] },
-  { label: 'PO Data',          desc: 'Every open purchase order, by vendor',         hash: 'podata',    roles: ['buyer', 'manager', 'ceo', 'admin'] },
-  { label: 'User Access',      desc: 'Choose who can sign in',                       hash: 'access',    roles: ['admin'] },
-  { label: 'Upload PO Data',   desc: 'PO Data from IT, Logistics Status from logistics', hash: 'poupload', roles: ['admin'] },
-  { label: 'Upload CDGSP', desc: 'Option CDGSP: benchmark options per PUDA', hash: 'optupload', roles: ['admin'] },
-  { label: 'Missing Pictures', desc: 'Items with no product picture yet',     hash: 'nopics',    roles: ['admin'] },
-];
+  { label: 'PO Data',          desc: 'Every open purchase order, by vendor',         hash: 'podata',    roles: ['buyer', 'manager', 'ceo'] },
+];   // the admin gets the admin console instead (js/admin.js)
 // Home-screen greeting: a random line from a pool that changes with the time
 // of day and the day of the week (UAE weekend = Sat/Sun), never the same
 // line twice in a row.
@@ -227,10 +223,6 @@ function renderPrimaryOverlay(){
   ).join('');
   fillPrimaryStats();
   grid.querySelectorAll('.primary-row').forEach(btn => btn.addEventListener('click', () => {
-    if(btn.dataset.hash === 'access') return openAccessScreen();
-    if(btn.dataset.hash === 'poupload') return openPoUpload();
-    if(btn.dataset.hash === 'optupload') return openOptUpload();
-    if(btn.dataset.hash === 'nopics'){ if(typeof openMissingPics === 'function') openMissingPics(); return; }
     hidePrimaryOverlay();
     // This overlay shows before the 38MB data.js and app.js have finished
     // downloading. Clicked that early, navigate() doesn't exist yet -- set
@@ -270,16 +262,18 @@ function fillPrimaryStats(){
       options: 'Stock vs benchmark options',
       sales: 'L-4-L, year on year',
       compare: 'Any 6, any months',
-      nopics: typeof IMG_VER === 'undefined' ? '' : n(ITEMS.filter(i => !IMG_VER[i['Item Code']]).length) + ' items',
       foot: (typeof dashAsOfText === 'function' ? dashAsOfText() : 'Figures as of ' + DATA_AS_OF),
     };
   }
+  if(typeof adminDataReady === 'function') adminDataReady();
   document.querySelectorAll('#primaryGrid [data-stat]').forEach(el => { el.textContent = primaryStats[el.dataset.stat] || ''; });
   const foot = document.getElementById('primaryFoot');
   if(foot) foot.textContent = primaryStats.foot;
 }
 
 function showPrimaryOverlay(){
+  // The admin gets the admin console (js/admin.js) instead of the report Menu
+  if(CURRENT_ROLE === 'admin' && typeof showAdminConsole === 'function') return showAdminConsole();
   renderPrimaryOverlay();
   const overlay = document.getElementById('primaryOverlay');
   if(overlay) overlay.hidden = false;
@@ -292,14 +286,16 @@ function hidePrimaryOverlay(){
 // User Access (admin only): everyone in EMPLOYEES plus anyone added here, less anyone
 // removed, each with a Yes/No switch, all saved straight to the server. The admin
 // account itself can't be switched off or removed.
+// Everyone who can be given access: EMPLOYEES (less the admin and anyone removed) plus anyone added on the server
+function accessPeople(state){
+  const added = (state.users || []).map(u => Object.assign({ added: true }, u)), gone = (state.removed || []).concat(added.map(u => u.id.toUpperCase()));
+  return EMPLOYEES.filter(e => e.role !== 'admin' && !gone.includes(e.id.toUpperCase())).concat(added);
+}
 const accessEsc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 function openAccessScreen(){
   const overlay = document.getElementById('accessOverlay'), list = document.getElementById('accessList');
   const err = document.getElementById('accessError');
-  const people = () => {
-    const added = (state.users || []).map(u => Object.assign({ added: true }, u)), gone = (state.removed || []).concat(added.map(u => u.id.toUpperCase()));
-    return EMPLOYEES.filter(e => e.role !== 'admin' && !gone.includes(e.id.toUpperCase())).concat(added);
-  };
+  const people = () => accessPeople(state);
   const nameOf = id => { const p = people().find(e => e.id === id); return (p && p.name) || id; };
   const roleLabel = r => r === 'ceo' ? 'CEO' : r === 'manager' ? 'Manager' : 'Buyer';
   // Password opens a box under that person: Save sets a new password, "Use
