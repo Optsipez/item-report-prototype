@@ -311,7 +311,7 @@ function openAccessScreen(){
       const seen = L ? '<small class="access-last' + (L.country && L.country !== 'AE' ? ' away' : '') + '">Last sign-in ' + whenText(L.t) + ' · ' + placeText(L) + '</small>' : '<small class="access-last">No sign-in recorded yet</small>';
       const idE = accessEsc(e.id), nameE = accessEsc(e.name || e.id), P = (state.perms || {})[id] || {};
       const vOn = typeof P.vendor === 'boolean' ? P.vendor : e.role !== 'buyer', xOn = P.export !== false;
-      return '<div class="access-row"><span><b>' + nameE + '</b><small>' + idE + ' · ' + (e.title ? accessEsc(e.title) + ' (Manager access)' : roleLabel(e.role)) + (e.added ? ' · added here' : ch ? ' · password changed' : '') + '</small>' + seen + '</span>' +
+      return '<div class="access-row"><span><b>' + nameE + '</b><small>' + idE + ' · ' + (e.title ? accessEsc(e.title) + ' (' + roleLabel(e.role) + ' access)' : roleLabel(e.role)) + (e.added ? ' · added here' : ch ? ' · password changed' : '') + '</small>' + seen + '</span>' +
         '<span class="access-btns"><button type="button" class="access-pw-btn" data-id="' + idE + '">Password</button>' +
         sw(idE, '', on, 'Sign in') + sw(idE, 'vendor', vOn, 'Vendor names') + sw(idE, 'export', xOn, 'Export') +
         '<button type="button" class="access-remove" data-id="' + idE + '" aria-label="Remove ' + nameE + '" title="Remove ' + nameE + '">&times;</button></span></div>' +
@@ -360,9 +360,9 @@ function openAccessScreen(){
     e.preventDefault();
     const f = addForm.elements, id = f.id.value.trim();
     if(people().some(p => p.id.toUpperCase() === id.toUpperCase()) || id.toUpperCase() === 'ADMIN') return fail('That ID is already in use.');
-    // A typed role is the person's title; they get Manager access (user's rule, 20-Nov-2026)
+    // A typed role is only the name shown; access follows the Role picked (user's rule, 20-Nov-2026)
     const name = f.name.value.trim(), title = f.roleName.value.trim();
-    save({ action: 'addUser', id, name, role: title ? 'manager' : f.role.value, title, userPassword: f.userPassword.value }, () => { addForm.reset(); note = name + ' has been added and can sign in now.'; });
+    save({ action: 'addUser', id, name, role: f.role.value, title, userPassword: f.userPassword.value }, () => { addForm.reset(); note = name + ' has been added and can sign in now.'; });
   };
   // Change the admin's own password: needs the current one, and signs the admin in again
   const pwForm = document.getElementById('accessAdminForm');
