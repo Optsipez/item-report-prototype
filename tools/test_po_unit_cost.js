@@ -2,7 +2,7 @@
 const fs = require('fs'), path = require('path'), assert = require('assert');
 const src = fs.readFileSync(path.join(__dirname, '../js/app.js'), 'utf8');
 const code = src.slice(src.indexOf('const FX_TO_AED'), src.indexOf('// PO Qty from the PO lines'));
-const { poUnitCost, round2, lcostEstimated } = new Function(code + 'return { poUnitCost, round2, lcostEstimated };')();
+const { poUnitCost, round2, lcostEstimated, estPrices } = new Function(code + 'return { poUnitCost, round2, lcostEstimated, estPrices };')();
 const it = (lc, latest, prev, first, cur, vendorCur) => ({ 'L-Cost (Aed)': lc, 'Latest FOB Cost': latest, 'Previous FOB Cost': prev, 'First FOB': first, 'Currency Code': cur, 'Vendor Currency': vendorCur });
 assert.strictEqual(poUnitCost(it(50, 9, 9, 9, 'USD')), 50);              // landed wins, no factor
 assert.strictEqual(poUnitCost(it(0, 218, 9, 9, 'USD')), 1001.17);        // 218 x 3.674 x 1.25 = 1001.165
@@ -18,4 +18,12 @@ assert.strictEqual(lcostEstimated({ 'L-Cost (Aed)': 0, 'PO Unit Cost': 42 }), tr
 assert.strictEqual(lcostEstimated({ 'L-Cost (Aed)': 50, 'PO Unit Cost': 50 }), false);
 assert.strictEqual(lcostEstimated({ 'L-Cost (Aed)': 0, 'PO Unit Cost': 0 }), false);
 assert.strictEqual(lcostEstimated({ 'L-Cost (Aed)': 0, 'PO Unit Cost': null }), false);
+// CPC N with an estimated cost and no price: Was = cost x 2.93, Now = Was x 0.8, both to 0
+const n = (cpc, lc, cost, was, now) => ({ 'Current Plan Code': cpc, 'L-Cost (Aed)': lc, 'PO Unit Cost': cost, 'Was (Aed)': was, 'Now (Aed)': now });
+assert.deepStrictEqual(estPrices(n('N', 0, 208.96, 0, 0)), { 'Was (Aed)': 612, 'Now (Aed)': 490, 'Disct%': 0.1993 });   // 612.25, 489.6
+assert.strictEqual(estPrices(n('N', 0, 100, 0, 0))['Was (Aed)'], 293);
+assert.strictEqual(estPrices(n('A', 0, 100, 0, 0)), null);      // other CPCs: untouched
+assert.strictEqual(estPrices(n('N', 50, 50, 0, 0)), null);      // real landed cost: untouched
+assert.strictEqual(estPrices(n('N', 0, 100, 699, 559)), null);  // IT's price wins
+assert.strictEqual(estPrices(n('N', 0, null, 0, 0)), null);     // no cost: nothing to price from
 console.log('ok');

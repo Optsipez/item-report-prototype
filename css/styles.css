@@ -1918,8 +1918,8 @@ table.grid td.neg{color:var(--neg);}
    background + text color so they stand out from the plain Was column
    between them. */
 table.grid tbody tr.row-item td.cell-lcost{color:var(--neg);background:var(--neg-bg);}
-table.grid tbody tr.row-item td.cell-lcost.lcost-est{color:var(--warn);background:var(--warn-bg);font-style:italic;font-weight:600;}
 table.grid tbody tr.row-item td.cell-now{color:var(--royal);background:var(--royal-bg);}
+table.grid tbody tr.row-item td.price-est{color:var(--warn);background:var(--warn-bg);font-style:italic;font-weight:600;}
 
 /* AVG column — its own cool accent so the demand figure reads apart from the
    plain counts (SOH / PO Qty). zero/neg still win where they apply.

@@ -603,6 +603,22 @@ function poUnitCost(it){
 }
 // All Products' L-Cost column shows PO Unit Cost; amber when it is the FOB estimate
 const lcostEstimated = it => !(Number(it['L-Cost (Aed)']) || 0) && !!it['PO Unit Cost'];
+/* User's rule (20-Nov-2026): CPC N items with that estimated L-Cost and no price from IT get
+   Was = L-Cost x 2.93 and Now = Was x 0.8, each rounded to 0 (half up). All Products only;
+   the raw Was/Now stay as IT gives them for every other page. */
+const EST_WAS_FACTOR = 2.93, EST_NOW_FACTOR = 0.8;
+function estPrices(it){
+  if(String(it['Current Plan Code']).trim().toUpperCase() !== 'N' || !lcostEstimated(it) || Number(it['Was (Aed)']) || Number(it['Now (Aed)'])) return null;
+  const was = Math.round(it['PO Unit Cost'] * EST_WAS_FACTOR + 1e-6), now = Math.round(was * EST_NOW_FACTOR + 1e-6);
+  return { 'Was (Aed)': was, 'Now (Aed)': now, 'Disct%': was ? Math.round((was - now) / was * 1e4) / 1e4 : 0 };
+}
+// What All Products shows (and exports) for a column: estimates where the rules above give one
+function gridShown(it, field){
+  if(field === 'L-Cost (Aed)') return { v: it['PO Unit Cost'], est: lcostEstimated(it) && 'No landed cost: FOB converted to AED x 1.25' };
+  const e = it['__estPrices'];
+  if(e && field in e) return { v: e[field], est: 'CPC N, no price yet: Was = L-Cost x ' + EST_WAS_FACTOR + ', Now = Was x ' + EST_NOW_FACTOR };
+  return { v: it[field], est: false };
+}
 // PO Qty from the PO lines (open POs only), so an uploaded PO file reaches All
 // Products without a new data.js
 const poQtyByItem = {};
@@ -610,6 +626,7 @@ PO_LINES.forEach(l => { if((PO_SHIP[l[0]] || [])[2] !== 'Cancelled') poQtyByItem
 ITEMS.forEach(it => {
   it['PO-Qty'] = poQtyByItem[it['Item Code']] || 0;
   it['PO Unit Cost'] = poUnitCost(it);
+  it['__estPrices'] = estPrices(it);
   it['SOH'] = sohValue(it);
   it['AVG'] = itemAvg(it);
   it['SM'] = monthsOfCover(Number(it['SOH']) || 0, it['AVG']);
@@ -2662,11 +2679,10 @@ function buildGridBody(items, cols, pageStart){
             makeWeeklyCell(td, item, w ? { year: w.year, month: w.m } : undefined);
           }
         } else {
-          td.textContent = fmtCell(col.field === 'L-Cost (Aed)' ? item['PO Unit Cost'] : item[col.field], col.fmt);
-          if(col.field === 'L-Cost (Aed)'){
-            td.classList.add('cell-lcost');
-            if(lcostEstimated(item)){ td.classList.add('lcost-est'); td.title = 'No landed cost: FOB converted to AED x 1.25'; }
-          }
+          const sh = gridShown(item, col.field);
+          td.textContent = fmtCell(sh.v, col.fmt);
+          if(sh.est){ td.classList.add('price-est'); td.title = sh.est; }
+          if(col.field === 'L-Cost (Aed)') td.classList.add('cell-lcost');
           else if(col.field === 'Now (Aed)') td.classList.add('cell-now');
           else if((col.field === 'Lrcv Date' || col.field === 'Lrcv Qty') && lrcvEstimated(item)){ td.classList.add('lrcv-est'); td.title = lrcvTip(item); }
         }
@@ -3758,7 +3774,7 @@ function gridExportRows(items){
     if(c.field === '__totalRcvd') return totalReceivedQty(it);
     if(c.field === 'SR Qty') return srQtyValue(it);
     if(c.field === 'Nav Stock') return navStockValue(it);
-    const v = c.field === 'L-Cost (Aed)' ? it['PO Unit Cost'] : cellValueForItem(it, c.field);
+    const v = c.monthly ? cellValueForItem(it, c.field) : gridShown(it, c.field).v;
     if(c.fmt === 'pct') return v == null || v === '' ? null : Math.round(Number(v) * 1000) / 10;
     if(v == null || v === '' || type(c) === 'text' || type(c) === 'center') return c.fmt === 'lifestyle' || c.fmt === 'lrcvDate' || c.fmt === 'lastSoldDate' ? (v ? fmtCell(v, c.fmt) : null) : v;
     return num(v);
