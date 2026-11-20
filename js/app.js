@@ -1839,11 +1839,13 @@ const ALL_GROUP_KEYS = COLUMN_LAYOUT.filter(e => e.type === 'group').map(e => e.
 // and buildGridHeader() read from, so a role restriction only needs adding
 // here once rather than in every render function that touches columns.
 // CURRENT_ROLE comes from js/auth.js (loaded before this file).
+// Leaves out what this person may not see (User Access): vendor names, the FOB group, L-Cost
 function activeColumnLayout(){
-  if(canSeeVendorName()) return COLUMN_LAYOUT;
-  return COLUMN_LAYOUT.map(entry => {
+  const v = canSeeVendorName(), f = canSeeFob(), l = canSeeLCost();
+  if(v && f && l) return COLUMN_LAYOUT;
+  return COLUMN_LAYOUT.filter(e => f || e.key !== 'fob').map(entry => {
     if(entry.type !== 'group') return entry;
-    return Object.assign({}, entry, { cols: entry.cols.filter(c => c.field !== 'Vendor Name') });
+    return Object.assign({}, entry, { cols: entry.cols.filter(c => (v || c.field !== 'Vendor Name') && (l || c.field !== 'L-Cost (Aed)')) });
   });
 }
 // Sensible default: keep the essentials visible first. soldby-old/stockin-old

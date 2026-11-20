@@ -117,15 +117,18 @@ let CURRENT_EMPLOYEE_ID = null;
 let CURRENT_EMPLOYEE_NAME = '';
 // Per person, switched by the admin in User Access (access.php): sees vendor names,
 // may export. null = not set, so the default: vendor names for everyone but buyers,
-// export for everyone. The admin always has both. A gate, not real security.
-let CURRENT_PERMS = { vendor: null, export: null };
+// export, FOB and L-Cost for everyone. The admin always has all. A gate, not real security.
+const PERM_KEYS = ['vendor', 'export', 'fob', 'lcost'];
+let CURRENT_PERMS = { vendor: null, export: null, fob: null, lcost: null };
 function canSeeVendorName(){ return CURRENT_ROLE === 'admin' || (CURRENT_PERMS.vendor != null ? CURRENT_PERMS.vendor : CURRENT_ROLE !== 'buyer'); }
 function canExport(){ return CURRENT_ROLE === 'admin' || CURRENT_PERMS.export !== false; }
-const permsFrom = j => ({ vendor: j && typeof j.vendor === 'boolean' ? j.vendor : null, export: j && typeof j.export === 'boolean' ? j.export : null });
+function canSeeFob(){ return CURRENT_ROLE === 'admin' || CURRENT_PERMS.fob !== false; }
+function canSeeLCost(){ return CURRENT_ROLE === 'admin' || CURRENT_PERMS.lcost !== false; }
+const permsFrom = j => Object.fromEntries(PERM_KEYS.map(k => [k, j && typeof j[k] === 'boolean' ? j[k] : null]));
 // A change made by the admin reaches an open tab on its next page change or refresh
 function setPerms(j){
   const p = permsFrom(j);
-  if(p.vendor === CURRENT_PERMS.vendor && p.export === CURRENT_PERMS.export) return;
+  if(PERM_KEYS.every(k => p[k] === CURRENT_PERMS[k])) return;
   CURRENT_PERMS = p;
   saveSession({ id: CURRENT_EMPLOYEE_ID, name: CURRENT_EMPLOYEE_NAME, role: CURRENT_ROLE });
   applyRoleClass();
@@ -314,6 +317,7 @@ function openAccessScreen(){
       return '<div class="access-row"><span><b>' + nameE + '</b><small>' + idE + ' · ' + (e.title ? accessEsc(e.title) + ' (' + roleLabel(e.role) + ' access)' : roleLabel(e.role)) + (e.added ? ' · added here' : ch ? ' · password changed' : '') + '</small>' + seen + '</span>' +
         '<span class="access-btns"><button type="button" class="access-pw-btn" data-id="' + idE + '">Password</button>' +
         sw(idE, '', on, 'Sign in') + sw(idE, 'vendor', vOn, 'Vendor names') + sw(idE, 'export', xOn, 'Export') +
+        sw(idE, 'fob', P.fob !== false, 'FOB') + sw(idE, 'lcost', P.lcost !== false, 'L-Cost') +
         '<button type="button" class="access-remove" data-id="' + idE + '" aria-label="Remove ' + nameE + '" title="Remove ' + nameE + '">&times;</button></span></div>' +
         (pwOpen === e.id ? '<form class="access-pw-form" data-id="' + idE + '"><input type="text" class="access-pw-input" placeholder="New password for ' + nameE + '" autocomplete="off">' +
           '<button type="submit">Save</button>' + (ch && !e.added ? '<button type="button" class="access-pw-reset">Use original</button>' : '') + '</form>' : '');
@@ -407,7 +411,7 @@ function applyRoleClass(){
   const ns = document.getElementById('navSales');
   // the top bar has no room for the full "(Management)" on a laptop screen; the page title and Menu tile carry it
   if(ns){ ns.textContent = CURRENT_ROLE === 'buyer' ? 'Sales Dashboard' : 'Sales (Mgmt)'; ns.title = CURRENT_ROLE === 'buyer' ? '' : 'Sales Dashboard (Management)'; }
-  document.body.classList.toggle('no-vendor', !canSeeVendorName()); document.body.classList.toggle('no-export', !canExport()); document.body.classList.toggle('role-admin', CURRENT_ROLE === 'admin'); }
+  document.body.classList.toggle('no-vendor', !canSeeVendorName()); document.body.classList.toggle('no-export', !canExport()); document.body.classList.toggle('no-fob', !canSeeFob()); document.body.classList.toggle('no-lcost', !canSeeLCost()); document.body.classList.toggle('role-admin', CURRENT_ROLE === 'admin'); }
 function updateTopbarUser(){
   const label = document.getElementById('topbarUserLabel');
   if(!label || !CURRENT_ROLE) return;
