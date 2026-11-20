@@ -19,7 +19,8 @@ saved to onedrive-cache/check-report.txt.
 Reshaping (the only differences from the old "2XL Data" workbook):
   2XL-Stock Report      -> "Raw - Stock Data" as is (same 133 columns)
   2XL AE/OM sales sheets -> "Sales YYYY": one row per sale line as before; the
-                           line's Date becomes Year Name + Month Name
+                           line's Date adds Year Name + Month Name (Date stays,
+                           for the weekly sales)
   2XL -GRN Report        -> "GRN Data" as is
   2XL -PO Data           -> "PO Data" as is
   PO Logistic Status     -> "Logistics Status": header row 4, B:E = PO No,
@@ -72,19 +73,18 @@ def rows_of(ws, min_row=1):
     return rows
 
 def sales_rows(wb, name):
-    """Rows with Date -> Year Name + Month Name (header first). The 24-25 sheets
-    don't change between refreshes, so their result is cached by the sheet's
-    CRC inside the .xlsx."""
+    """Rows with Year Name + Month Name added from Date (header first; Date is
+    kept for the real weekly sales). The 24-25 sheets don't change between
+    refreshes, so their result is cached by the sheet's CRC inside the .xlsx."""
     it = wb[name].iter_rows(values_only=True)
     h = [('' if v is None else str(v).strip()) for v in next(it)]
     while h and not h[-1]: h.pop()                         # blank columns on the end (OM Live has 3)
-    di = h.index('Date')
-    keep = [i for i, x in enumerate(h) if i != di]
-    out = [('Year Name', 'Month Name') + tuple(h[i] for i in keep)]
+    di, n = h.index('Date'), len(h)
+    out = [('Year Name', 'Month Name') + tuple(h)]
     for r in it:
         d = r[di]
         if not hasattr(d, 'year'): continue
-        out.append((str(d.year), MON[d.month - 1]) + tuple(r[i] for i in keep))
+        out.append((str(d.year), MON[d.month - 1]) + tuple(r[:n]))
     return out
 
 def sheet_crc(zf, wb_xml, rels, name):
@@ -148,6 +148,18 @@ def check(stock, sales, new, old):
     for k in set(raw) | set(app) | set(val):
         if abs(xl_round(raw[k]) - app[k]) > 0.01 or abs(raw[k] - val[k]) > 0.5 * frac[k] + 0.01: off[k[1]] += 1
     for m in sorted(off): err.append('sales %s: %d items differ from the raw sales sheets' % (mlabel(m), off[m]))
+    # weekly sales add back up to the same raw lines, item by item
+    wf = os.path.join(new, 'sales-weekly.js')
+    if not os.path.exists(wf): err.append('sales-weekly.js was not built')
+    else:
+        wsum = {c: sum(v[1::2]) for c, v in js_const(wf, 'WEEKLY_SOLD_BY_ITEM').items()}
+        rt, rf = collections.Counter(), collections.Counter()
+        for (c, _), q in raw.items(): rt[c] += q
+        for (c, _), n in frac.items(): rf[c] += n
+        kept = {it['Item Code'] for it in items}
+        woff = [c for c in kept if abs(wsum.get(c, 0) - rt[c]) > 0.5 * rf[c] + 0.01]
+        if woff: err.append('weekly sales differ from the raw sales sheets for %d items (e.g. %s)' % (len(woff), woff[:5]))
+        else: note.append('weekly sales add up to the raw sales sheets for all %d items' % len(kept))
     months = sorted({m for _, m in raw})
     if not off: note.append('sales units reconcile item by item for %d months (%s .. %s), %d units, %d fractional-qty lines rounded'
                 % (len(months), mlabel(months[0]), mlabel(months[-1]), round(sum(raw.values())), sum(frac.values())))
@@ -221,7 +233,7 @@ def main():
     stock = {'Raw - Stock Data': rows_of(wb['2XL-Stock Report'])}
     log('stock rows', len(stock['Raw - Stock Data']) - 1)
 
-    hist = os.path.join(CACHE, 'sales-history.pkl')
+    hist = os.path.join(CACHE, 'sales-history-v2.pkl')    # v2: rows keep their Date
     cached = pickle.load(open(hist, 'rb')) if os.path.exists(hist) else {}
     by_year, months, last_day = collections.defaultdict(list), collections.defaultdict(set), None
     header = None

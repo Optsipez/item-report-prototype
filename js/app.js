@@ -1137,51 +1137,19 @@ function buildYearMatrices(wrapEl, item){
 }
 
 /* ============================================================
-   WEEKLY SOLD — month-click popup breakdown  (prototype)
+   WEEKLY SOLD — month-click popup breakdown
    ------------------------------------------------------------
-   The source data is monthly totals only, so weekly figures are
-   ESTIMATED: each month's total is spread across its days, weighted
-   so Fri–Sun carry more (retail weekend peak) with a small stable
-   per-day wobble. Weeks are Mon–Sun and cross month boundaries
-   freely. The most recent week is partial (Mon → the day before the
-   anchor day; skipped entirely if the anchor day is a Monday). Shows
-   every week touching the last 3 calendar months; current year only.
-   Swap in a real weekly/daily export later and this all goes real.
+   Real weekly sales from sales-weekly.js (each sales line's own Date,
+   summed per Mon–Sun week by the import). Weeks cross month boundaries
+   freely. The newest week runs Mon → SALES_AS_OF, the last day the
+   sales file covers, and is marked partial when that isn't a Sunday.
    ============================================================ */
 const DAY_MS = 86400000;
 
-/* Where "now" sits for the weekly view.
-   - Live: the real date. The current week runs Mon → yesterday (today is
-     still in progress, so it's left out); if today is Monday there's no
-     partial week and the newest column is last week.
-   - Prototype/stale: if the calendar has run past the last month we hold
-     data for, clamp to that month's last day and count it as complete, so
-     the popup still lands on populated weeks. Real data reaching the
-     current month flips this back to the live path automatically. */
-/* How many of the anchor day's own week have actually happened, counting
-   Monday THROUGH the anchor day itself (inclusive) — Tue = 2, Wed = 3, ...,
-   Sun = 7 (a genuinely full week). Monday is the one exception: on a Monday
-   almost nothing has posted yet (especially on a morning run), so that
-   bucket isn't shown at all rather than as a near-empty 1-day sliver. */
-function partialWeekElapsed(d){
-  const dow = (d.getDay() + 6) % 7;   // Monday=0 ... Sunday=6
-  return dow === 0 ? 0 : dow + 1;
-}
-const WEEK_VIEW = (function(){
-  const now = new Date();
-  const y = now.getFullYear();
-  let lastM = -1;
-  ITEMS.forEach(it => {
-    const a = it.years[String(y)];
-    if(a) a.sales.forEach((v, i) => { if(v) lastM = Math.max(lastM, i); });
-  });
-  const dataEnd = lastM === -1 ? null : new Date(y, lastM + 1, 0);
-  if(!dataEnd || now <= dataEnd){
-    return { anchor: now, elapsed: partialWeekElapsed(now) };
-  }
-  return { anchor: dataEnd, elapsed: partialWeekElapsed(dataEnd) };  // clamped to the last month with real data
-})();
-const WEEK_ANCHOR = WEEK_VIEW.anchor;
+/* The weekly view ends on the last day of sales data, not today: the days
+   after it haven't been reported yet. elapsed = days Mon..anchor (1-7). */
+const WEEK_ANCHOR = (function(){ const [y, m, d] = SALES_AS_OF.split('-').map(Number); return new Date(y, m - 1, d); })();
+const WEEK_VIEW = { anchor: WEEK_ANCHOR, elapsed: (WEEK_ANCHOR.getDay() + 6) % 7 + 1 };
 
 function mondayOf(d){
   const x = new Date(d.getFullYear(), d.getMonth(), d.getDate());
@@ -1191,50 +1159,15 @@ function mondayOf(d){
 function fmtDay(d){ return d.getDate() + ' ' + MONTHS[d.getMonth()]; }
 function fmtDayYear(d){ return fmtDay(d) + " '" + String(d.getFullYear()).slice(-2); }
 
-/* Stable ±12% wobble from a string key (FNV-1a). */
-function seededWobble(key){
-  let h = 2166136261;
-  for(let i = 0; i < key.length; i++){ h ^= key.charCodeAt(i); h = Math.imul(h, 16777619); }
-  return 0.88 + ((h >>> 0) % 1000) / 1000 * 0.24;
-}
-/* Month total spread across its days: Fri ×1.35, Sat/Sun ×1.9, else ×1. */
-function dailySales(item, year, monthIdx){
-  const arr = item.years[String(year)];
-  const total = arr ? (arr.sales[monthIdx] || 0) : 0;
-  const days = new Date(year, monthIdx + 1, 0).getDate();
-  if(total === 0) return new Array(days).fill(0);
-  const w = [];
-  for(let d = 1; d <= days; d++){
-    const dow = new Date(year, monthIdx, d).getDay();
-    const peak = dow === 5 ? 1.35 : (dow === 0 || dow === 6) ? 1.9 : 1.0;
-    w.push(peak * seededWobble((item._wobbleKey || item['Item Code']) + '|' + year + '|' + monthIdx + '|' + d));
-  }
-  const sum = w.reduce((a, b) => a + b, 0);
-  if(item._integerDays){
-    // Whole units per day that add back up to the month total exactly
-    // (largest-remainder rounding), so per-branch weeks — where a month may
-    // be just 1-3 units — sum to the real monthly figure instead of drifting
-    // from rounding each week on its own. Negative months (returns) work on
-    // the magnitude and flip the sign back.
-    const sign = total < 0 ? -1 : 1, mag = Math.abs(total);
-    const raw = w.map(x => mag * x / sum);
-    const out = raw.map(Math.floor);
-    let left = Math.round(mag) - out.reduce((a, b) => a + b, 0);
-    raw.map((x, i) => ({ i, r: x - out[i] })).sort((a, b) => b.r - a.r)
-      .slice(0, Math.max(0, left)).forEach(o => { out[o.i] += 1; });
-    return out.map(x => x * sign);
-  }
-  return w.map(x => total * x / sum);
-}
-function weekUnits(item, weekStart, dayCount, cache){
-  let sum = 0;
-  for(let i = 0; i < dayCount; i++){
-    const d = new Date(weekStart.getTime() + i * DAY_MS);
-    const ck = d.getFullYear() + '-' + d.getMonth();
-    if(!cache[ck]) cache[ck] = dailySales(item, d.getFullYear(), d.getMonth());
-    sum += cache[ck][d.getDate() - 1] || 0;
-  }
-  return Math.round(sum);
+/* Week number as the import counts it: Mon 1 Jan 2024 = week 0. */
+function weekNo(d){ return Math.floor((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(2024, 0, 1)) / DAY_MS / 7); }
+/* item._weekly is the flat [week, qty, ...] list; All Products items read it
+   from WEEKLY_SOLD_BY_ITEM, a branch's wrapper (branchWeeklyItem) carries its own. */
+function weekUnits(item, weekStart){
+  const flat = item._weekly || WEEKLY_SOLD_BY_ITEM[item['Item Code']] || [];
+  const w = weekNo(weekStart);
+  for(let i = 0; i < flat.length; i += 2) if(flat[i] === w) return flat[i + 1];
+  return 0;
 }
 /* Does this week belong to the given month — i.e. do most of its days fall
    there? A week straddling a month boundary (e.g. Mon 23 Feb – Sun 1 Mar)
@@ -1261,17 +1194,15 @@ function weekBelongsToMonth(weekStart, dayCount, year, month){
    touching the clicked month come back flagged `highlight:true`. */
 function weeklyBreakdown(item, monthCtx){
   const anchorMon = mondayOf(WEEK_ANCHOR);
-  const cache = {};
   const isAnchorWeek = ws => ws.getTime() === anchorMon.getTime();
   const weekEntry = ws => {
-    const isCurrent = isAnchorWeek(ws);
-    const dayCount = isCurrent ? WEEK_VIEW.elapsed : 7;
+    const dayCount = isAnchorWeek(ws) ? WEEK_VIEW.elapsed : 7;
     return {
       start: new Date(ws),
       end: new Date(ws.getTime() + (dayCount - 1) * DAY_MS),
-      partial: isCurrent,
+      partial: dayCount < 7,
       dayCount,
-      units: weekUnits(item, ws, dayCount, cache),
+      units: weekUnits(item, ws),
       highlight: monthCtx ? weekBelongsToMonth(ws, dayCount, monthCtx.year, monthCtx.month) : false,
     };
   };
@@ -1279,10 +1210,7 @@ function weeklyBreakdown(item, monthCtx){
   const weeks = [];
   if(!monthCtx){
     const firstMon = mondayOf(new Date(WEEK_ANCHOR.getFullYear(), WEEK_ANCHOR.getMonth() - 2, 1));
-    for(let ws = new Date(anchorMon); ws >= firstMon; ws = new Date(ws.getTime() - 7 * DAY_MS)){
-      if(isAnchorWeek(ws) && WEEK_VIEW.elapsed === 0) continue;      // anchor is a Monday — skip
-      weeks.push(weekEntry(ws));
-    }
+    for(let ws = new Date(anchorMon); ws >= firstMon; ws = new Date(ws.getTime() - 7 * DAY_MS)) weeks.push(weekEntry(ws));
     return weeks;
   }
 
@@ -1291,10 +1219,7 @@ function weeklyBreakdown(item, monthCtx){
   const cappedEnd = nominalEnd < WEEK_ANCHOR ? nominalEnd : WEEK_ANCHOR;
   const lastMon = mondayOf(cappedEnd);
   if(ws > lastMon) ws = lastMon;         // clicked month is entirely beyond the data anchor
-  for(; ws <= lastMon; ws = new Date(ws.getTime() + 7 * DAY_MS)){
-    if(isAnchorWeek(ws) && WEEK_VIEW.elapsed === 0) continue;
-    weeks.push(weekEntry(ws));
-  }
+  for(; ws <= lastMon; ws = new Date(ws.getTime() + 7 * DAY_MS)) weeks.push(weekEntry(ws));
   return weeks;
 }
 
@@ -1308,20 +1233,12 @@ function makeWeeklyCell(td, item, monthCtx){
   td.addEventListener('click', e => { e.stopPropagation(); openWeekModal(item, monthCtx); });
 }
 
-/* The weekly popup only reads item.years[year].sales, so a single branch's
-   monthly sales (from BRANCH_MONTHLY_SOLD_BY_ITEM) can be wrapped as an
-   item-shaped object and fed to it unchanged. Weeks are estimated from those
-   monthly totals exactly as they are for All Products. */
+/* One branch's real weekly sales, wrapped as an item for the same popup. */
 function branchWeeklyItem(item, branchCode){
-  const byYear = (BRANCH_MONTHLY_SOLD_BY_ITEM[item['Item Code']] || {})[branchCode] || {};
-  const years = {};
-  Object.keys(byYear).forEach(y => { years[y] = { sales: byYear[y] }; });
   return {
     'Item Code': item['Item Code'],
     'Description': item['Description'] + ' — ' + branchDisplayLabel(branchCode),
-    _wobbleKey: item['Item Code'] + '|' + branchCode,
-    _integerDays: true,
-    years,
+    _weekly: (BRANCH_WEEKLY_SOLD_BY_ITEM[item['Item Code']] || {})[branchCode] || [],
   };
 }
 

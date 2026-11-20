@@ -236,6 +236,16 @@ w('branch-monthly.js', '/* =====================================================
   '   item\'s years[year].sales). Covers ITEMS only. See branchMonthlySold() in app.js.\n'
   '   ============================================================ */\n'
   'const BRANCH_MONTHLY_SOLD_BY_ITEM = ' + dump({c: b for c, b in R['branch_monthly'].items() if c in kept}) + ';\n')
+if R['weekly']:   # only sales sheets with a Date column (OneDrive) have it
+    w('sales-weekly.js', '/* ============================================================\n'
+      '   REAL WEEKLY SOLD -- from each sales line\'s Date in "' + SALES_NAME + '".\n'
+      '   Weeks run Mon-Sun, numbered from Mon 1 Jan 2024 = 0. Per item a flat\n'
+      '   [week, qty, week, qty, ...] list, whole units, zero weeks left out.\n'
+      '   WEEKLY_SOLD_BY_ITEM: all stores. BRANCH_WEEKLY_SOLD_BY_ITEM: per store.\n'
+      '   Covers ITEMS only. Sales run to SALES_AS_OF. See weeklyBreakdown() in app.js.\n'
+      '   ============================================================ */\n'
+      'const WEEKLY_SOLD_BY_ITEM = ' + dump({c: v for c, v in R['weekly'].items() if c in kept and v}) + ';\n'
+      'const BRANCH_WEEKLY_SOLD_BY_ITEM = ' + dump({c: {st: v for st, v in b.items() if v} for c, b in R['branch_weekly'].items() if c in kept}) + ';\n')
 w('sales-only.js', '/* ============================================================\n'
   '   SALES-ONLY ITEMS -- items that sold but are not in ITEMS (dropped by the\n'
   '   Stock SetUp keep/drop logic, or not in the stock sheet at all). The keep/\n'

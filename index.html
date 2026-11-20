@@ -296,7 +296,7 @@
       <button id="wkClose" class="wk-x" type="button" data-wk-close aria-label="Close">&times;</button>
     </div>
     <div id="wkBody" class="wk-body"></div>
-    <p class="wk-note">Weekly figures are estimated — the source data is monthly totals, spread across days with a weekend weighting. Weeks run Monday–Sunday. The chart re-centres on whichever month cell you clicked, showing it plus the two months before it; that month's own weeks are highlighted in blue. The most recent week is partial only when it's still in progress.</p>
+    <p class="wk-note">Actual units sold each week, Monday–Sunday, from the dated sales lines. Clicking a month cell shows that month and the two after it, with that month's weeks highlighted in blue. The newest week stops at the last day of sales data and is marked partial if it isn't a full week.</p>
   </div>
 </div>
 
@@ -434,6 +434,7 @@
 <script src="js/auth.js"></script>
 <script src="js/data.js"></script>
 <script src="js/branch-monthly.js"></script>
+<script src="js/sales-weekly.js"></script>
 <script src="po-data.php"></script>
 <script>if(typeof PO_LINES === 'undefined') document.write('<script src="js/po-data.js"><\/script>');</script>
 <script src="js/lead-times.js"></script>

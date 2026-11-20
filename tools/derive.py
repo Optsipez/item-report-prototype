@@ -70,19 +70,38 @@ def check_sources(stock_header, D):
         if moved: problems.append('Logistics Status (row 2): %s' % moved)
     if problems: sys.exit('STOP: nothing was built.\n  ' + '\n  '.join(problems))
 
+WEEK0 = datetime.date(2024, 1, 1).toordinal()   # a Monday
+
+def weeks_flat(counter):
+    """{week: qty} -> [week, qty, week, qty, ...], whole units, zero weeks left out."""
+    out = []
+    for w in sorted(counter):
+        q = xl_round(counter[w])
+        if q: out += [w, q]
+    return out
+
 def derive(D, item_codes, vendor_of, retail_stores):
     R = {}
     # ---- sales ----
     pm = collections.defaultdict(lambda: collections.defaultdict(lambda: [0.0]*12))
     br = collections.defaultdict(lambda: collections.defaultdict(lambda: collections.defaultdict(lambda: [0.0]*12)))
+    # real weekly sales from each line's Date (OneDrive sheets only; the old
+    # workbook had no Date). Week = Mon-Sun, numbered from Mon 1 Jan 2024 = 0.
+    wk = collections.defaultdict(collections.Counter)
+    bwk = collections.defaultdict(lambda: collections.defaultdict(collections.Counter))
     for y in sales_years(D):
         ix, rows = sheet(D, 'Sales ' + y)
+        di = ix.get('Date')
         for r in rows:
             c = s(r[ix['Item No']])
             if not c or c not in item_codes: continue
             m = MON.index(s(r[ix['Month Name']])); yy = s(r[ix['Year Name']]); q = num(r[ix['Tot Sold Quantity']])
+            st = s(r[ix['Store No']])
             pm[c][yy][m] += q
-            br[c][s(r[ix['Store No']])][yy][m] += q
+            br[c][st][yy][m] += q
+            if di is not None and hasattr(r[di], 'year'):
+                w = (r[di].toordinal() - WEEK0) // 7
+                wk[c][w] += q; bwk[c][st][w] += q
     # ---- GRN ----
     ix, rows = sheet(D, 'GRN Data'); qc = qty_col(ix)
     g = collections.defaultdict(lambda: collections.defaultdict(lambda: [0.0]*12))
@@ -115,6 +134,8 @@ def derive(D, item_codes, vendor_of, retail_stores):
     R['branch_monthly'] = {c: {st: {y: [xl_round(a) for a in arr] for y, arr in ys.items()} for st, ys in b.items()} for c, b in br.items()}
     R['branch_sold'] = {c: {st: xl_round(sum(sum(arr) for arr in ys.values())) for st, ys in b.items() if st in retail_stores} for c, b in br.items()}
     R['branch_sold'] = {c: b for c, b in R['branch_sold'].items() if b}
+    R['weekly'] = {c: weeks_flat(v) for c, v in wk.items()}
+    R['branch_weekly'] = {c: {st: weeks_flat(v) for st, v in b.items()} for c, b in bwk.items()}
     half_up = lambda m: int(m + 0.5)
     R['lead_times'] = {'overall': half_up(statistics.median([x for v in leads.values() for x in v])),
                        'vendors': {v: [half_up(statistics.median(x)), len(x)] for v, x in leads.items() if v}}
