@@ -46,13 +46,17 @@ t0 = time.time()
 def log(*a): print('[%3ds]' % (time.time() - t0), *a, flush=True)
 
 # ---- download ----
-def download():
+def folder_files():
+    """(opener, {name: file}) for the Purchase_Planning folder."""
     link = open(LINK_FILE, encoding='utf8').read().strip()
     op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
     op.open(link).read()                                   # guest session cookie
     q = "/_api/web/GetFolderByServerRelativeUrl('%s')/Files?$select=Name,UniqueId,TimeLastModified,Length" % FOLDER
     req = urllib.request.Request(WEB + urllib.parse.quote(q, safe="/_()'?$=,&"), headers={'Accept': 'application/json;odata=nometadata'})
-    files = {f['Name']: f for f in json.load(op.open(req))['value']}
+    return op, {f['Name']: f for f in json.load(op.open(req))['value']}
+
+def download():
+    op, files = folder_files()
     meta = {}
     for name in (BOOK, LOGI):
         if name not in files: sys.exit('STOP: "%s" is not in the OneDrive folder' % name)
