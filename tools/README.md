@@ -11,6 +11,10 @@ python tools/onedrive_import.py --no-download   # rebuild from the files already
 
 Reads IT's Purchase_Planning folder through its share link, kept only in `../onedrive-link.txt` next to the repo (never commit it). Downloads go to `../onedrive-cache/`. The 2XL sheets of `OC_2XL_Purchase_Sales_Stock_Analysis.xlsx` and `PO Logistic Status.xlsx` are reshaped into the old "2XL Data" layout (see the script's docstring) and run through `stock_import.py`, so every rule below still applies. It also stops if a month of UAE or Oman sales is missing. GRN history starts in 2024 (IT's official backup); older receipts will come as a separate dump.
 
+## Scheduled refresh, `auto_refresh.py`
+
+Windows Task Scheduler task **2XL Data Refresh** on the PC runs it every 15 min from 07:30 to 09:00 and from 13:00 to 14:00. Each run asks SharePoint whether the workbook or PO Logistic Status was saved since the last import. If so, it runs `onedrive_import.py`. Either way, it runs `images_import.py --upload`. If `js/` changed, it commits `js/` and pushes to GitHub and cPanel. A failed check publishes nothing, and the same file is not retried. It skips the run if `js/` has uncommitted changes. The log is in `onedrive-cache/auto-refresh.log`, and a line starting `LIVE` means the update was published. The PC must be on (it is woken from sleep) and the user signed in.
+
 ## Product images, `images_import.py`
 
 ```
