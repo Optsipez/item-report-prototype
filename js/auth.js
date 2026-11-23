@@ -187,7 +187,7 @@ const PRIMARY_VIEWS = [
   { label: 'Sales Dashboard',  desc: 'Sales and stock by department',               hash: 'sales',     roles: ['buyer'] },
   { label: 'Compare',          desc: 'PUDA vs PUDA, vendor vs vendor, store vs store', hash: 'compare',   roles: ['buyer', 'manager', 'ceo'] },
   { label: 'All Products',    desc: 'Every item with its stock, sales and pricing', hash: 'products',  roles: ['buyer', 'manager', 'ceo'] },
-  { label: 'Pictures',         desc: 'Item pictures with stock and orders, by filter', hash: 'pictures', roles: ['buyer', 'manager', 'ceo'] },
+  { label: 'Pictures',         desc: 'Item pictures with stock and orders, by filter', hash: 'pictures', roles: [] },   // hidden for now (user, 2026-11-23), was buyer/manager/ceo
   { label: 'Trip Requirement', desc: 'Plan the next order with a vendor',            hash: 'trip',      roles: ['buyer', 'manager', 'ceo'] },
   { label: 'Item Lookup',      desc: 'Everything about a single item',               hash: 'lookup',    roles: ['buyer', 'manager', 'ceo'] },
   { label: 'PO Data',          desc: 'Every open purchase order, by vendor',         hash: 'podata',    roles: ['buyer', 'manager', 'ceo'] },

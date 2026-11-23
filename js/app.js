@@ -711,6 +711,9 @@ const navCompare = document.getElementById('navCompare');
 const viewCompare = document.getElementById('viewCompare');
 const navOpt = document.getElementById('navOpt');
 const viewOpt = document.getElementById('viewOpt');
+// Pictures page is built but hidden from everyone for now (user, 2026-11-23): true + un-hide
+// #navGallery in index.html + roles on its PRIMARY_VIEWS tile in auth.js brings it back.
+const GALLERY_ON = false;
 const navGallery = document.getElementById('navGallery');
 const viewGallery = document.getElementById('viewGallery');
 
@@ -817,7 +820,7 @@ function routeFromHash(){
   if(h === 'options') return { view: 'options' };
   if(h === 'sales') return { view: 'sales' };
   if(h === 'compare') return { view: 'compare' };
-  if(h === 'pictures') return { view: 'gallery' };
+  if(h === 'pictures' && GALLERY_ON) return { view: 'gallery' };
   // No hash = a fresh visit or a just-signed-in user: land on the dashboard.
   if(h === '' || h === 'dashboard') return { view: 'dashboard' };
   return { view: 'all' };
