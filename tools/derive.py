@@ -11,6 +11,38 @@ def num(v):
     except: return 0.0
 def iso(v): return v.strftime('%Y-%m-%d') if isinstance(v, (datetime.datetime, datetime.date)) else None
 
+class Lines:
+    """A sheet's rows kept on disk (pickled chunks) instead of in memory, so the
+    1.6M sales lines never all sit in memory at once (the server has ~1.7 GB
+    free). Behaves like the row list where this code uses one: len(), rows[i],
+    rows[:k] and rows[k:] (iterated, streamed from the file on every pass)."""
+    def __init__(self, path, header, n, skip=0): self.path, self.header, self.n, self.skip = path, header, n, skip
+    def __len__(self): return self.n + 1 - self.skip
+    def __iter__(self):
+        if self.skip == 0: yield self.header
+        k = max(self.skip - 1, 0)
+        with open(self.path, 'rb') as f:
+            while True:
+                try: chunk = pickle.load(f)
+                except EOFError: return
+                if k >= len(chunk): k -= len(chunk); continue
+                yield from chunk[k:]; k = 0
+    def __getitem__(self, i):
+        if isinstance(i, int) and i >= 0: return self[i:i + 1][0]   # sheet() reads the header row this way
+        if not isinstance(i, slice) or i.step: raise TypeError('Lines supports rows[i], rows[:k] and rows[k:] only')
+        if i.stop is None: return Lines(self.path, self.header, self.n, self.skip + (i.start or 0))
+        import itertools
+        return list(itertools.islice(iter(self), i.start, i.stop))
+
+class LinesWriter:
+    def __init__(self, path, header): self.path, self.header, self.n, self.buf, self.f = path, header, 0, [], open(path, 'wb')
+    def add(self, r):
+        self.buf.append(r); self.n += 1
+        if len(self.buf) == 20000: pickle.dump(self.buf, self.f, protocol=4); self.buf = []
+    def close(self):
+        if self.buf: pickle.dump(self.buf, self.f, protocol=4)
+        self.f.close(); return Lines(self.path, self.header, self.n)
+
 HEADER_KEYS = ('SKU', 'Item No', 'PO No', 'Item Code')
 def sheet(D, name):
     """(column index by header, data rows). The header is the LAST of the first

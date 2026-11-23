@@ -8,7 +8,7 @@ into js/. OC HOME sheets are ignored.
 The link lives ONLY in ../../onedrive-link.txt (next to the repo, never in git).
 Downloads and caches go to ../../onedrive-cache/.
 
-usage: python tools/onedrive_import.py [--no-download | --check-only [old-js-dir]]
+usage: python tools/onedrive_import.py [--no-download | --check-only [old-js-dir]]   (--read is internal: step 1 only)
   --no-download  reuse the files already in onedrive-cache/
   --check-only   re-run the checks on the last build (onedrive-cache/out) vs js/
 
@@ -30,6 +30,8 @@ Stops before building anything if a month is missing for UAE or Oman."""
 import sys, os, json, re, shutil, pickle, zipfile, subprocess, datetime, time, collections
 import urllib.request, urllib.parse, http.cookiejar
 import openpyxl
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from derive import SALES_COLUMNS, Lines, LinesWriter
 
 TOOLS = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(TOOLS)
@@ -71,25 +73,35 @@ def download():
     json.dump(meta, open(os.path.join(CACHE, 'meta.json'), 'w'))
 
 # ---- read ----
+# Memory (the server has ~1.7 GB free): openpyxl hands back a new str object for
+# every cell, so the same store / category / description is held millions of
+# times. One shared copy per distinct value cuts the sales lines to a fraction.
+_pool = {}
+def shared(r): return tuple(_pool.setdefault(v, v) if type(v) is str else v for v in r)
+
 def rows_of(ws, min_row=1):
-    rows = list(ws.iter_rows(min_row=min_row, values_only=True))
+    rows = [shared(r) for r in ws.iter_rows(min_row=min_row, values_only=True)]
     while rows and all(v is None or v == '' for v in rows[-1]): rows.pop()
     return rows
 
+SALES_KEEP = ('Date',) + tuple(c for c in SALES_COLUMNS if c not in ('Year Name', 'Month Name'))   # the only columns the build reads
+
+SALES_HEADER = ('Year Name', 'Month Name') + SALES_KEEP
+
 def sales_rows(wb, name):
-    """Rows with Year Name + Month Name added from Date (header first; Date is
-    kept for the real weekly sales). The 24-25 sheets don't change between
-    refreshes, so their result is cached by the sheet's CRC inside the .xlsx."""
+    """Yields the sheet's lines with Year Name + Month Name added from Date
+    (Date is kept for the real weekly sales), only the SALES_KEEP columns, in
+    SALES_HEADER order."""
     it = wb[name].iter_rows(values_only=True)
     h = [('' if v is None else str(v).strip()) for v in next(it)]
-    while h and not h[-1]: h.pop()                         # blank columns on the end (OM Live has 3)
-    di, n = h.index('Date'), len(h)
-    out = [('Year Name', 'Month Name') + tuple(h)]
+    gone = [c for c in SALES_KEEP if c not in h]
+    if gone: sys.exit('STOP: "%s" is missing column(s) %s' % (name, gone))
+    ci = [h.index(c) for c in SALES_KEEP]
+    di = ci[0]
     for r in it:
         d = r[di]
         if not hasattr(d, 'year'): continue
-        out.append((str(d.year), MON[d.month - 1]) + tuple(r[:n]))
-    return out
+        yield shared((str(d.year), MON[d.month - 1]) + tuple(r[i] if i < len(r) else None for i in ci))
 
 def sheet_crc(zf, wb_xml, rels, name):
     rid = re.search(r'<sheet [^>]*name="%s"[^>]*r:id="([^"]+)"' % re.escape(name.replace('&', '&amp;')), wb_xml).group(1)
@@ -221,7 +233,27 @@ def main():
         stock, sales = (pickle.load(open(os.path.join(CACHE, f), 'rb')) for f in ('stock.pkl', 'sales.pkl'))
         err, note = check(stock, sales, os.path.join(CACHE, 'out'), sys.argv[sys.argv.index('--check-only') + 1] if len(sys.argv) > sys.argv.index('--check-only') + 1 else os.path.join(REPO, 'js'))
         print('\n'.join(['CHECK ' + n for n in note] + ['ERROR ' + e for e in err])); return
+    if '--read' in sys.argv: return read()
     if '--no-download' not in sys.argv: download()
+    # three steps, one after the other, so their memory never adds up:
+    # read the workbook (own process) -> stock_import.py (own process) -> checks
+    rc = subprocess.run([sys.executable, os.path.abspath(__file__), '--read']).returncode
+    if rc: sys.exit(rc)
+    b = json.load(open(os.path.join(CACHE, 'build-info.json')))
+    sp, ap, out = os.path.join(CACHE, 'stock.pkl'), os.path.join(CACHE, 'sales.pkl'), os.path.join(CACHE, 'out')
+    subprocess.run([sys.executable, os.path.join(TOOLS, 'stock_import.py'), sp, 'Raw - Stock Data', ap, os.path.join(REPO, 'js'), out,
+                    b['asof'], b['src'], b['src'], b['sales_asof'], b['asof']], check=True)
+    stock, sales = pickle.load(open(sp, 'rb')), pickle.load(open(ap, 'rb'))
+    err, note = check(stock, sales, out, os.path.join(REPO, 'js'))
+    report = '\n'.join(['CHECK ' + n for n in note] + ['ERROR ' + e for e in err])
+    open(os.path.join(CACHE, 'check-report.txt'), 'w', encoding='utf8').write(report + '\n')
+    print(report, flush=True)
+    if err: sys.exit('STOP: %d check(s) failed, js/ was NOT updated (report in onedrive-cache/check-report.txt)' % len(err))
+    for f in os.listdir(out): shutil.copy(os.path.join(out, f), os.path.join(REPO, 'js', f))
+    log('done -> js/', sorted(os.listdir(out)))
+
+def read():
+    """The workbook -> onedrive-cache/stock.pkl, sales.pkl, build-info.json."""
     meta = json.load(open(os.path.join(CACHE, 'meta.json')))
     book = os.path.join(CACHE, BOOK)
     modified = datetime.datetime.strptime(meta[BOOK], '%Y-%m-%dT%H:%M:%SZ') + DUBAI
@@ -237,21 +269,25 @@ def main():
     stock = {'Raw - Stock Data': rows_of(wb['2XL-Stock Report'])}
     log('stock rows', len(stock['Raw - Stock Data']) - 1)
 
-    hist = os.path.join(CACHE, 'sales-history-v2.pkl')    # v2: rows keep their Date
-    cached = pickle.load(open(hist, 'rb')) if os.path.exists(hist) else {}
-    by_year, months, last_day = collections.defaultdict(list), collections.defaultdict(set), None
-    header = None
+    # sales lines go straight to disk, one file per year (derive.Lines), in sheet
+    # order. The 24-25 sheets don't change between refreshes, so their lines are
+    # also kept in onedrive-cache/lines/ keyed by the sheet's CRC inside the .xlsx.
+    ld = os.path.join(CACHE, 'lines'); os.makedirs(ld, exist_ok=True)
+    hist = os.path.join(ld, 'history.json')
+    cached = json.load(open(hist)) if os.path.exists(hist) else {}
+    years, months, last_day = {}, collections.defaultdict(set), None
     for name, country in SALES_SHEETS.items():
-        crc = sheet_crc(zf, wb_xml, rels, name)
-        if name in cached and cached[name][0] == crc: rows = cached[name][1]; log(name, 'unchanged, from cache')
-        else:
-            rows = sales_rows(wb, name); log(name, len(rows) - 1, 'lines')
-            if '24-25' in name: cached[name] = (crc, rows); pickle.dump(cached, open(hist, 'wb'))
-        if header is None: header = rows[0]
-        elif rows[0] != header: sys.exit('STOP: "%s" has different columns from the other sales sheets' % name)
-        di = rows[0].index('Month Name')
-        for r in rows[1:]:
-            by_year[r[0]].append(r); months[country].add((int(r[0]), MON.index(r[di])))
+        crc, keep = sheet_crc(zf, wb_xml, rels, name), os.path.join(ld, re.sub(r'\W+', '_', name) + '.lines')
+        if cached.get(name) == crc and os.path.exists(keep): rows, store = iter(Lines(keep, SALES_HEADER, 0, 1)), None; log(name, 'unchanged, from cache')
+        else: rows, store = sales_rows(wb, name), (LinesWriter(keep + '.part', SALES_HEADER) if '24-25' in name else None)
+        n = 0
+        for r in rows:
+            if r[0] not in years: years[r[0]] = LinesWriter(os.path.join(ld, 'sales-%s.lines' % r[0]), SALES_HEADER)
+            years[r[0]].add(r); months[country].add((int(r[0]), MON.index(r[1]))); n += 1
+            if store: store.add(r)
+        if store:
+            store.close(); os.replace(keep + '.part', keep); cached[name] = crc; json.dump(cached, open(hist, 'w'))
+        log(name, n, 'lines')
     # every month from Jan 2024 to the latest one, for both countries
     last = max(max(m) for m in months.values())
     problems = []
@@ -267,7 +303,7 @@ def main():
                 if hasattr(r[0], 'year') and (last_day is None or r[0] > last_day): last_day = r[0]
     sales_asof = last_day.strftime('%Y-%m-%d')
 
-    sales = {'Sales ' + y: [header] + by_year[y] for y in sorted(by_year)}
+    sales = {'Sales ' + y: years[y].close() for y in sorted(years)}
     sales['GRN Data'] = rows_of(wb['2XL -GRN Report'])
     sales['PO Data'] = rows_of(wb['2XL -PO Data'])
     lg = rows_of(openpyxl.load_workbook(os.path.join(CACHE, LOGI), read_only=True, data_only=True).active)
@@ -279,16 +315,7 @@ def main():
 
     sp, ap = os.path.join(CACHE, 'stock.pkl'), os.path.join(CACHE, 'sales.pkl')
     pickle.dump(stock, open(sp, 'wb')); pickle.dump(sales, open(ap, 'wb'))
-    out = os.path.join(CACHE, 'out')
-    src = 'OneDrive ' + BOOK + ' (' + modified.strftime('%d-%b-%y %H:%M') + ')'
-    subprocess.run([sys.executable, os.path.join(TOOLS, 'stock_import.py'), sp, 'Raw - Stock Data', ap, os.path.join(REPO, 'js'), out,
-                    asof, src, src, sales_asof, asof], check=True)
-    err, note = check(stock, sales, out, os.path.join(REPO, 'js'))
-    report = '\n'.join(['CHECK ' + n for n in note] + ['ERROR ' + e for e in err])
-    open(os.path.join(CACHE, 'check-report.txt'), 'w', encoding='utf8').write(report + '\n')
-    print(report, flush=True)
-    if err: sys.exit('STOP: %d check(s) failed, js/ was NOT updated (report in onedrive-cache/check-report.txt)' % len(err))
-    for f in os.listdir(out): shutil.copy(os.path.join(out, f), os.path.join(REPO, 'js', f))
-    log('done -> js/', sorted(os.listdir(out)))
+    json.dump({'asof': asof, 'sales_asof': sales_asof, 'src': 'OneDrive ' + BOOK + ' (' + modified.strftime('%d-%b-%y %H:%M') + ')'},
+              open(os.path.join(CACHE, 'build-info.json'), 'w'))
 
 if __name__ == '__main__': main()
