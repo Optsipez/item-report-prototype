@@ -33,9 +33,6 @@ const EMPLOYEES = [
   // add/remove Buyer IDs here, same password as the ones above
   { id: '3111', name: 'Javaid', password: 'Jav@1113', role: 'manager' },
   { id: 'CEO', name: 'CEO', password: 'CEO', role: 'ceo' },
-  // TEMPORARY (GitHub Pages demo, 2026-11-20): only works with no server; on the live site
-  // access.php handles ADMIN itself and ignores this. Remove after the demo.
-  { id: 'admin', name: 'Admin', password: 'GhDemo@7342', role: 'admin' },
   // The admin's login is not here: only the server knows its password (access.php)
 ];
 
