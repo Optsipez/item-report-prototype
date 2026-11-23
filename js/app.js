@@ -1619,22 +1619,30 @@ function itemThumb(code){
 
 /* Pictures page (#pictures): the items the All Products filters leave, in the
    grid's order, as picture cards: code - description, then SOH - PO Qty.
-   Items without a picture are counted, not shown. */
+   CPC tag in the picture's corner; red when SOH is 0 and nothing is on order.
+   Items without a picture are only counted unless "Show items with no
+   picture" is ticked, then they come as grey placeholders. */
 function renderGallery(){
   const items = sortGridItems(getFilteredItems());
-  const pics = items.filter(it => itemImg(it['Item Code'], 'm'));
-  const none = items.length - pics.length;
-  document.getElementById('galCount').textContent = fmtInt(pics.length) + ' pictures' +
-    (none ? ' · ' + fmtInt(none) + ' of the filtered items have no picture yet' : '');
-  document.getElementById('galGrid').innerHTML = pics.map(it => {
-    const c = it['Item Code'];
-    return '<figure class="gal-card">' +
-      '<img src="' + itemImg(c, 'm') + '" loading="lazy" alt="">' +
+  const showMissing = document.getElementById('galMissing').checked;
+  const nPics = items.filter(it => itemImg(it['Item Code'], 'm')).length, none = items.length - nPics;
+  const shown = showMissing ? items : items.filter(it => itemImg(it['Item Code'], 'm'));
+  const out = shown.filter(it => (Number(it['SOH']) || 0) <= 0 && (Number(it['PO-Qty']) || 0) <= 0).length;
+  document.getElementById('galCount').textContent = fmtInt(nPics) + ' pictures' +
+    (none ? ' · ' + fmtInt(none) + ' of the filtered items have no picture yet' : '') +
+    (out ? ' · ' + fmtInt(out) + ' shown with no stock and nothing on order' : '');
+  document.getElementById('galGrid').innerHTML = shown.map(it => {
+    const c = it['Item Code'], src = itemImg(c, 'm'), cpc = String(it['Current Plan Code'] || '').trim();
+    const soh = Number(it['SOH']) || 0, po = Number(it['PO-Qty']) || 0;
+    return '<figure class="gal-card' + (soh <= 0 && po <= 0 ? ' gal-out' : '') + '">' +
+      '<div class="gal-pic">' + (src ? '<img src="' + src + '" loading="lazy" alt="">' : '<span class="gal-nopic">No picture</span>') +
+      (cpc ? '<span class="gal-cpc" title="Plan code (CPC)">' + escHtml(cpc) + '</span>' : '') + '</div>' +
       '<figcaption><div class="gal-name"><b>' + escHtml(c) + '</b> - ' + escHtml(it['Description']) + '</div>' +
-      '<div class="gal-qty">SOH <b>' + fmtInt(Number(it['SOH']) || 0) + '</b> - PO <b>' + fmtInt(Number(it['PO-Qty']) || 0) + '</b></div></figcaption>' +
+      '<div class="gal-qty"' + (soh <= 0 && po <= 0 ? ' title="No stock and nothing on order"' : '') + '>SOH <b>' + fmtInt(soh) + '</b> - PO <b>' + fmtInt(po) + '</b></div></figcaption>' +
     '</figure>';
-  }).join('') || '<p class="gal-empty">No pictures for these filters.</p>';
+  }).join('') || '<p class="gal-empty">No ' + (showMissing ? 'items' : 'pictures') + ' for these filters.</p>';
 }
+document.getElementById('galMissing').addEventListener('change', renderGallery);
 
 /* Admin > Missing Pictures: every item in ITEMS with no entry in IMG_VER,
    worked out live, so the list empties by itself as pictures are added
