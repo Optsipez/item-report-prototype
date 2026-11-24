@@ -1655,11 +1655,13 @@ function renderGallery(){
   document.getElementById('galCount').textContent = fmtInt(nPics) + ' pictures' +
     (none ? ' · ' + fmtInt(none) + ' of the filtered items have no picture yet' : '') +
     (out ? ' · ' + fmtInt(out) + ' shown with no stock and nothing on order' : '');
-  // Grouped under a header per vendor code (A-Z); the grid's order holds inside each vendor.
+  // Grouped under a header per vendor code (A-Z); inside each vendor by Range Name,
+  // then PUDA Desc (blanks last), then the grid's order.
   const vend = it => String(it['Vendor Code'] || '').trim();
+  const key = (it, f) => String(it[f] || '').trim() || '￿';
   const nOf = {};
   shown.forEach(it => { nOf[vend(it)] = (nOf[vend(it)] || 0) + 1; });
-  shown.sort((a, b) => (vend(a) || '￿').localeCompare(vend(b) || '￿', 'en', { numeric: true }));
+  shown.sort((a, b) => ['Vendor Code', 'Range Name', 'PUDA Desc'].reduce((r, f) => r || key(a, f).localeCompare(key(b, f), 'en', { numeric: true }), 0));
   document.getElementById('galGrid').innerHTML = shown.map((it, i) => {
     const c = it['Item Code'], src = itemImg(c, 'm'), cpc = String(it['Current Plan Code'] || '').trim();
     const soh = Number(it['SOH']) || 0, po = Number(it['PO-Qty']) || 0, v = vend(it);
