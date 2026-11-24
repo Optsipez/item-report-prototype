@@ -1631,10 +1631,18 @@ function renderGallery(){
   document.getElementById('galCount').textContent = fmtInt(nPics) + ' pictures' +
     (none ? ' · ' + fmtInt(none) + ' of the filtered items have no picture yet' : '') +
     (out ? ' · ' + fmtInt(out) + ' shown with no stock and nothing on order' : '');
-  document.getElementById('galGrid').innerHTML = shown.map(it => {
+  // Grouped under a header per vendor code (A-Z); the grid's order holds inside each vendor.
+  const vend = it => String(it['Vendor Code'] || '').trim();
+  const nOf = {};
+  shown.forEach(it => { nOf[vend(it)] = (nOf[vend(it)] || 0) + 1; });
+  shown.sort((a, b) => (vend(a) || '￿').localeCompare(vend(b) || '￿', 'en', { numeric: true }));
+  document.getElementById('galGrid').innerHTML = shown.map((it, i) => {
     const c = it['Item Code'], src = itemImg(c, 'm'), cpc = String(it['Current Plan Code'] || '').trim();
-    const soh = Number(it['SOH']) || 0, po = Number(it['PO-Qty']) || 0;
-    return '<figure class="gal-card' + (soh <= 0 && po <= 0 ? ' gal-out' : '') + '">' +
+    const soh = Number(it['SOH']) || 0, po = Number(it['PO-Qty']) || 0, v = vend(it);
+    const head = i && vend(shown[i - 1]) === v ? '' : '<h3 class="gal-vendor">' + (v ? 'Vendor ' + escHtml(v) : 'No vendor code') +
+      (v && canSeeVendorName() && it['Vendor Name'] ? ' <span>' + escHtml(it['Vendor Name']) + '</span>' : '') +
+      '<em>' + fmtInt(nOf[v]) + (nOf[v] === 1 ? ' item' : ' items') + '</em></h3>';
+    return head + '<figure class="gal-card' + (soh <= 0 && po <= 0 ? ' gal-out' : '') + '">' +
       '<div class="gal-pic">' + (src ? '<img src="' + src + '" loading="lazy" alt="">' : '<span class="gal-nopic">No picture</span>') +
       (cpc ? '<span class="gal-cpc" title="Plan code (CPC)">' + escHtml(cpc) + '</span>' : '') + '</div>' +
       '<figcaption><div class="gal-name"><b>' + escHtml(c) + '</b> - ' + escHtml(it['Description']) + '</div>' +
