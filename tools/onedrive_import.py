@@ -237,7 +237,7 @@ def main():
     if '--no-download' not in sys.argv: download()
     # three steps, one after the other, so their memory never adds up:
     # read the workbook (own process) -> stock_import.py (own process) -> checks
-    rc = subprocess.run([sys.executable, os.path.abspath(__file__), '--read']).returncode
+    rc = subprocess.run([sys.executable, os.path.abspath(__file__), '--read'] + [a for a in sys.argv if a == '--reread-24-25']).returncode
     if rc: sys.exit(rc)
     b = json.load(open(os.path.join(CACHE, 'build-info.json')))
     sp, ap, out = os.path.join(CACHE, 'stock.pkl'), os.path.join(CACHE, 'sales.pkl'), os.path.join(CACHE, 'out')
@@ -270,15 +270,19 @@ def read():
     log('stock rows', len(stock['Raw - Stock Data']) - 1)
 
     # sales lines go straight to disk, one file per year (derive.Lines), in sheet
-    # order. The 24-25 sheets don't change between refreshes, so their lines are
-    # also kept in onedrive-cache/lines/ keyed by the sheet's CRC inside the .xlsx.
+    # order. 2024 and 2025 are closed (the user, 24-Nov-26: IT won't change them),
+    # so the 24-25 sheets are read once and kept in onedrive-cache/lines/; later
+    # runs use that copy even when Excel re-saved the sheet (CRC differs). If IT
+    # ever corrects 24-25, run with --reread-24-25 to read them again.
     ld = os.path.join(CACHE, 'lines'); os.makedirs(ld, exist_ok=True)
     hist = os.path.join(ld, 'history.json')
     cached = json.load(open(hist)) if os.path.exists(hist) else {}
     years, months, last_day = {}, collections.defaultdict(set), None
     for name, country in SALES_SHEETS.items():
         crc, keep = sheet_crc(zf, wb_xml, rels, name), os.path.join(ld, re.sub(r'\W+', '_', name) + '.lines')
-        if cached.get(name) == crc and os.path.exists(keep): rows, store = iter(Lines(keep, SALES_HEADER, 0, 1)), None; log(name, 'unchanged, from cache')
+        if '24-25' in name and name in cached and os.path.exists(keep) and '--reread-24-25' not in sys.argv:
+            rows, store = iter(Lines(keep, SALES_HEADER, 0, 1)), None
+            log(name, 'from cache' + ('' if cached[name] == crc else ' (sheet re-saved in Excel, contents assumed unchanged)'))
         else: rows, store = sales_rows(wb, name), (LinesWriter(keep + '.part', SALES_HEADER) if '24-25' in name else None)
         n = 0
         for r in rows:
