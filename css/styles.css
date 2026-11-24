@@ -906,6 +906,14 @@ table.grid td.img-cell .item-thumb, table.grid td.img-cell .trip-photo-ph{width:
 .po-up-table td{text-align:right;padding:6px;border-bottom:1px solid var(--line);color:var(--ink-soft);}
 .po-up-table td.l{text-align:left;}
 .po-up-table td b{color:var(--ink);}
+.po-up-eg{margin:0 0 var(--sp-3);font-size:var(--fs-xs);color:var(--ink-soft);line-height:1.5;}
+.po-up-eg summary{cursor:pointer;color:var(--primary);font-weight:600;}
+.po-up-eg p{margin:var(--sp-2) 0 6px;}
+.po-up-eg p b{color:var(--ink);}
+.po-up-eg-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--r-sm);}
+.po-up-eg-table{border-collapse:collapse;font-size:var(--fs-2xs);white-space:nowrap;}
+.po-up-eg-table th{background:var(--sunken);color:var(--ink);font-weight:700;text-align:left;padding:5px 8px;border-bottom:1px solid var(--line-strong);}
+.po-up-eg-table td{padding:5px 8px;color:var(--ink-soft);}
 .po-up-actions{display:flex;flex-wrap:wrap;gap:6px;}
 .login-card .po-up-actions button{flex:1 1 auto;width:auto;margin:0;padding:10px 12px;}
 .login-card .po-up-actions button.po-up-ghost{flex:0 1 auto;background:var(--panel);color:var(--ink);border-color:var(--line-strong);}

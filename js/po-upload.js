@@ -22,10 +22,12 @@ function poUpReadSheets(wb){
   let plan = null;
   wb.SheetNames.forEach(name => {
     const rows = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: true, defval: null, blankrows: true });
-    const headAt = test => { for(let i = Math.min(4, rows.length - 1); i >= 0; i--) if(test((rows[i] || []).map(poUpText))) return i; return -1; };
+    // headers may end in "-FNL" (logistics renamed theirs that way on 24-Nov-26)
+    const hdr = r => (r || []).map(v => poUpText(v).replace(/-FNL$/i, ''));
+    const headAt = test => { for(let i = Math.min(4, rows.length - 1); i >= 0; i--) if(test(hdr(rows[i]))) return i; return -1; };
     const poAt = headAt(h => h.includes('PO No') && h.includes('PO Qty'));
     if(poAt >= 0 && !out.po){
-      const h = rows[poAt].map(poUpText), ix = {};
+      const h = hdr(rows[poAt]), ix = {};
       Object.keys(PO_UP_COLS).forEach(k => { ix[k] = h.indexOf(PO_UP_COLS[k]); if(ix[k] < 0) out.missing.push(PO_UP_COLS[k]); });
       if(out.missing.length) return;
       // CPC: the item's corrected stock CPC, else the PO's own
@@ -41,16 +43,35 @@ function poUpReadSheets(wb){
       out.poSheet = name;
       return;
     }
-    // Logistics Status is read by position: A PO No, B status, C New ETD, D New ETA, H Correction
-    const logAt = headAt(h => h[0] === 'PO No' && /^(sataus|status)$/i.test(h[1] || '') && h[2] === 'New ETD' && h[3] === 'New ETA');
+    // Logistics Status: PO No, Sataus, New ETD, New ETA side by side, wherever PO No is
+    // (column A in the old layout, B since "CHK Rem" came first); Correction 7 columns
+    // after PO No when the sheet still has it (the old layout's column H).
+    const logCol = h => { const c = h.indexOf('PO No'); return c >= 0 && /^(sataus|status)$/i.test(h[c + 1] || '') && h[c + 2] === 'New ETD' && h[c + 3] === 'New ETA' ? c : -1; };
+    const logAt = headAt(h => logCol(h) >= 0);
     if(logAt >= 0 && !out.log){
-      out.log = rows.slice(logAt + 1).filter(r => r && poUpText(r[0])).map(r => [poUpText(r[0]), poUpText(r[1]), poUpDate(r[2], bad), poUpDate(r[3], bad), poUpNum(r[7])]);
+      const h = hdr(rows[logAt]), c = logCol(h), corr = h[c + 7] === 'Correction' ? c + 7 : -1;
+      out.log = rows.slice(logAt + 1).filter(r => r && poUpText(r[c])).map(r => [poUpText(r[c]), poUpText(r[c + 1]), poUpDate(r[c + 2], bad), poUpDate(r[c + 3], bad), corr < 0 ? null : poUpNum(r[corr])]);
       out.logSheet = name;
     }
   });
   out.badDates = bad.n;
   return out;
 }
+/* For whoever does the upload next: the header row and first line of each sheet,
+   copied from the real files of 24-Nov-26. */
+const PO_UP_EXAMPLE = (() => {
+  const t = (head, row) => '<div class="po-up-eg-wrap"><table class="po-up-eg-table"><thead><tr>' + head.map(h => '<th>' + h + '</th>').join('') +
+    '</tr></thead><tbody><tr>' + row.map(v => '<td>' + v + '</td>').join('') + '</tr></tbody></table></div>';
+  return '<details class="po-up-eg"><summary>What the sheets should look like</summary>' +
+    '<p><b>PO Data (from IT)</b>: the header row first, one line per PO line below it. These 17 columns must be there with exactly these names; ' +
+    'the order does not matter and any other columns are ignored. Dates must be real Excel dates, not text.</p>' +
+    t(Object.values(PO_UP_COLS),
+      ['PO-23270', '129022', 'Blanes Console 200X50X80 Brown/Grey', '30', '12-Nov-26', '27-May-27', '(blank)', '26-Jun-27', '1146.288', 'A', 'V0740', 'Living', 'Furniture', 'UAE', '3X40HQ', 'ID110-SHJ', 'SHARJAH']) +
+    '<p><b>Logistics Status (from logistics)</b>: PO No, Sataus, New ETD, New ETA next to each other in that order, header within the first 5 rows ' +
+    '(the file has it in row 4, with the file date above). Names may end in "-FNL"; other columns are ignored.</p>' +
+    t(['CHK Rem', 'PO No-FNL', 'Sataus-FNL', 'New ETD-FNL', 'New ETA-FNL'], ['8', 'PO-20155', 'In Transit', '23-Nov-26', '23-Jan-27']) +
+    '</details>';
+})();
 function openPoUpload(){
   const overlay = document.getElementById('poUpOverlay'), $ = id => document.getElementById(id);
   const body = $('poUpBody'), err = $('poUpError');
@@ -73,7 +94,7 @@ function openPoUpload(){
   const form = () => {
     read = null;
     body.innerHTML = statusLine() + '<label class="login-label" for="poUpFile">Spreadsheet</label><input id="poUpFile" type="file" accept=".xlsx,.xlsm,.xlsb,.xls,.csv">' +
-      '<p class="po-up-hint">PO Data, Logistics Status, or one file with both. Under ' + PO_UP_MAX_MB + ' MB, so not the full workbook.</p>';
+      '<p class="po-up-hint">PO Data, Logistics Status, or one file with both. Under ' + PO_UP_MAX_MB + ' MB, so not the full workbook.</p>' + PO_UP_EXAMPLE;
     $('poUpFile').onchange = e => pick(e.target.files[0]);
     actions('');
   };
@@ -100,7 +121,7 @@ function openPoUpload(){
     loadReader().then(() => file.arrayBuffer()).then(buf => {
       read = poUpReadSheets(XLSX.read(buf, { type: 'array', cellFormula: false, cellHTML: false, cellText: false, bookVBA: false }));
       if(read.missing.length) throw new Error('The PO sheet is missing column(s): ' + read.missing.join(', '));
-      if(!read.po && !read.log) throw new Error('No PO Data or Logistics Status sheet found. PO Data needs "PO No" and "PO Qty" headers; Logistics Status needs PO No, Sataus, New ETD, New ETA in columns A to D.');
+      if(!read.po && !read.log) throw new Error('No PO Data or Logistics Status sheet found. PO Data needs "PO No" and "PO Qty" headers; Logistics Status needs PO No, Sataus, New ETD, New ETA side by side. See "What the sheets should look like" below the file picker.');
       if(read.po && !read.po.length) throw new Error('The PO sheet has no lines.');
       if(read.log && !read.log.length) throw new Error('The Logistics Status sheet has no rows.');
       say('');
