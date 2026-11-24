@@ -3719,6 +3719,9 @@ let gridFocus = null;   // { label, codes: Set of item codes } or null
 function openGridFocus(label, codes, sort){
   gridFocus = { label, codes: new Set(codes) };
   if(sort) gridSort = sort;
+  // KAF/WOS would hide every focused item (e.g. a Wall Paper item picked in search
+  // while KAF is on, which left an empty grid): show them under All instead.
+  if(gridCatGroup && !ITEMS.some(it => gridFocus.codes.has(it['Item Code']) && inCatGroup(it['Catg Code'], gridCatGroup))) setGridCatGroup('');
   navigate('products');
   renderFilterChips();
   if(document.getElementById('viewAll').classList.contains('active')) renderGrid();
@@ -3729,15 +3732,18 @@ function clearGridFocus(){
   renderGrid();
 }
 let gridCatGroup = '';   // All Products' own All / KAF / WOS switch
+function setGridCatGroup(g){
+  gridCatGroup = g;
+  document.querySelectorAll('#gridCatSeg button').forEach(x => x.classList.toggle('on', x.dataset.g === g));
+  gridPage = 0;
+}
 (() => {
   const box = document.getElementById('gridCatSeg');
   if(!box) return;
   box.outerHTML = catGroupSeg('gridCatSeg', gridCatGroup);
   document.getElementById('gridCatSeg').addEventListener('click', e => {
     const b = e.target.closest('button[data-g]'); if(!b) return;
-    gridCatGroup = b.dataset.g;
-    document.querySelectorAll('#gridCatSeg button').forEach(x => x.classList.toggle('on', x === b));
-    gridPage = 0;
+    setGridCatGroup(b.dataset.g);
     renderGrid();
   });
 })();
@@ -3781,10 +3787,10 @@ document.getElementById('gridExportBtn').addEventListener('click', e => withExpo
   // let the label paint first: a full export takes a moment
   setTimeout(() => { try { gridExport(); } finally { btn.disabled = false; btn.textContent = 'Export to Excel'; } }, 30);
 }));
-function getFilteredItems(){
+function getFilteredItems(ignoreCatGroup){
   return ITEMS.filter(item => {
     if(gridFocus && !gridFocus.codes.has(item['Item Code'])) return false;
-    if(!inCatGroup(item['Catg Code'], gridCatGroup)) return false;
+    if(!ignoreCatGroup && !inCatGroup(item['Catg Code'], gridCatGroup)) return false;
     for(const key of Object.keys(activeFilters)){
       const selected = activeFilters[key];
       if(selected.size === 0) continue;
@@ -3856,7 +3862,8 @@ function renderGrid(){
   if(activeCellCode != null) paintActiveCell();
   const rangeEnd = Math.min(items.length, pageStart + pageItems.length);
   gridTotalPages = totalPages;
-  document.getElementById('gridRowCount').textContent = items.length === 0 ? '0 of ' + ITEMS.length + ' items'
+  document.getElementById('gridRowCount').textContent = items.length === 0
+    ? '0 of ' + ITEMS.length + ' items' + (gridCatGroup && getFilteredItems(true).length ? ' · ' + fmtInt(getFilteredItems(true).length) + ' hidden by ' + gridCatGroup + ', press All' : '')
     : (pageStart + 1) + '–' + rangeEnd + ' of ' + items.length + (items.length !== ITEMS.length ? ' (of ' + ITEMS.length + ')' : '');
   const jumpEl = document.getElementById('gridPageJump');
   jumpEl.max = String(totalPages);
