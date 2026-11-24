@@ -117,7 +117,7 @@ function checkRefreshStatus(){
     if(!el){ el = document.createElement('div'); el.id = 'refreshNote'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
     el.dataset.state = state; el.className = 'refresh-note refresh-' + state;
     el.innerHTML = state === 'done' ? '<b>Data refreshed</b><span>Please press Ctrl + R</span><button type="button" aria-label="Close">&times;</button>'
-                                    : '<b>New data being refreshed</b><span>This takes about 15 minutes</span><button type="button" aria-label="Close">&times;</button>';
+                                    : '<b>New data being refreshed</b><span>This can take up to 30 minutes</span><button type="button" aria-label="Close">&times;</button>';
     el.querySelector('button').onclick = () => el.remove();
   }).catch(() => {});
 }

@@ -57,7 +57,7 @@ def stamp_index(v):
 
 def deployed(head, wait=600):
     """True once cPanel has copied this commit's index.html into the web folder (the deploy is queued, not instant)."""
-    want = hashlib.md5(git('show', 'HEAD:index.html').stdout.replace('\r', '').encode('utf8')).hexdigest()
+    want = hashlib.md5(subprocess.run(['git', 'show', 'HEAD:index.html'], cwd=O.REPO, capture_output=True, text=True, encoding='utf8').stdout.replace('\r', '').encode('utf8')).hexdigest()
     for _ in range(wait // 20):
         if run('ssh', SERVER, "tr -d '\\r' < %s/index.html | md5sum" % WEBDIR).stdout.split(' ')[0] == want: return True
         time.sleep(20)
