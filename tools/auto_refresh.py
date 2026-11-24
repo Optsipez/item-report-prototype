@@ -21,6 +21,7 @@ or index.html already has uncommitted changes (someone is working on it) or
 another run is still going."""
 import sys, os, re, json, time, hashlib, subprocess, datetime, traceback
 import onedrive_import as O
+import refresh_log as L
 
 LOG = os.path.join(O.CACHE, 'auto-refresh.log')
 LOCK = os.path.join(O.CACHE, 'auto-refresh.lock')
@@ -65,7 +66,7 @@ def deployed(head, wait=600):
 
 def main():
     if git('branch', '--show-current').stdout.strip() != 'main': return log('SKIP: not on main')
-    if git('status', '--porcelain', 'js/', 'index.html').stdout.strip(): return log('SKIP: js/ or index.html has uncommitted changes')
+    if git('status', '--porcelain', 'js/', 'index.html', 'refresh-log.json').stdout.strip(): return log('SKIP: js/, index.html or refresh-log.json has uncommitted changes')
 
     op, files = O.folder_files()
     meta = json.load(open(os.path.join(O.CACHE, 'meta.json')))
@@ -84,7 +85,12 @@ def main():
         return log('no change')
     if not what: what.append('Data refresh')
     stamp_index(datetime.datetime.now().strftime('%Y%m%d%H%M'))
-    if git('add', 'js/', 'index.html').returncode or git('commit', '-q', '-m', ', '.join(what), '--', 'js/', 'index.html').returncode:
+    # what this refresh added/removed (admin console > Data Changes)
+    ft = lambda n: (datetime.datetime.strptime(files[n]['TimeLastModified'], '%Y-%m-%dT%H:%M:%SZ') + O.DUBAI).strftime('%d-%b %H:%M') if n in files else '?'
+    rd = lambda p: open(os.path.join(O.REPO, p), encoding='utf8').read()
+    L.add(L.entry(L.at_commit('HEAD', 'js/data.js'), L.at_commit('HEAD', 'js/img-index.js'), rd('js/data.js'), rd('js/img-index.js'),
+                  datetime.datetime.now().strftime('%Y-%m-%dT%H:%M'), 'IT workbook %s · PO Logistic Status %s' % (ft(O.BOOK), ft(O.LOGI))))
+    if git('add', 'js/', 'index.html', 'refresh-log.json').returncode or git('commit', '-q', '-m', ', '.join(what), '--', 'js/', 'index.html', 'refresh-log.json').returncode:
         set_status('idle'); return log('COMMIT FAILED')
     head = git('rev-parse', 'HEAD').stdout.strip()
     if git('push', '-q', 'origin', 'main').returncode: log('GITHUB PUSH FAILED')

@@ -15,6 +15,7 @@ const ADMIN_ICON = {
   pics: '<rect x="3" y="4.5" width="18" height="15" rx="2"/><circle cx="8.5" cy="10" r="1.8"/><path d="m21 16-5-5-9 8.5"/>',
   logout: '<path d="M15 4h3.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H15"/><path d="M10 16.5 14.5 12 10 7.5M14.5 12H4"/>',
   refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4.5V11h-6.5"/>',
+  changes: '<path d="M4 6.5h9M4 12h9M4 17.5h6"/><path d="M18 4v6M15 7h6M15 17.5h6"/>',
 };
 const admIcon = k => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ADMIN_ICON[k] + '</svg>';
 // k: section; panel/open: an existing panel shown in the main area
@@ -24,6 +25,7 @@ const ADMIN_SECTIONS = [
   { k: 'signins', label: 'Sign-ins', group: 'People', title: 'Sign-ins', sub: 'When and from where everyone last signed in' },
   { k: 'po', label: 'PO Data', group: 'Data', title: 'Upload PO Data', sub: 'PO Data from IT and Logistics Status from logistics, each when it comes', panel: 'poUpOverlay', open: 'openPoUpload', needsData: true },
   { k: 'cdgsp', label: 'Option CDGSP', group: 'Data', title: 'Upload Option CDGSP', sub: 'Benchmark options per PUDA, for the Option Count page', panel: 'poUpOverlay', open: 'openOptUpload', needsData: true },
+  { k: 'changes', label: 'Data Changes', group: 'Data', title: 'Data Changes', sub: 'What each data refresh added to and removed from the app: items and pictures' },
   { k: 'pics', label: 'Missing Pictures', group: 'Data', title: 'Missing Pictures', sub: 'Items with no product picture yet; the list empties as pictures are added', panel: 'picsOverlay', open: 'openMissingPics', needsData: true },
 ];
 const ADMIN_PANELS = ['accessOverlay', 'poUpOverlay', 'picsOverlay'];
@@ -114,6 +116,11 @@ function adminGo(k){
   }
   delete host.dataset.k;
   page.innerHTML = '<div class="adm-card adm-wait">Loading…</div>';
+  if(S.k === 'changes'){
+    fetch('refresh-log.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.json() : []).catch(() => null)
+      .then(log => { if(adminSection === 'changes') page.innerHTML = adminChangesHtml(log); });
+    return;
+  }
   adminLoad().then(st => { if(adminSection === S.k) page.innerHTML = S.k === 'signins' ? adminSigninsHtml(st) : adminOverviewHtml(st); adminBadges(st); if(S.k === 'signins') adminWireSignins(st); });
 }
 // The data scripts load after the console shows: redraw what depends on them
@@ -187,6 +194,30 @@ function adminOverviewHtml(st){
     (todo.length ? todo.map(([t, a, b, go]) => '<div class="adm-todo"><i class="adm-dot-s ' + t + '"></i><div><b>' + a + '</b><small>' + b + '</small></div>' + (go ? '<button type="button" class="adm-link" data-go="' + go + '">Open →</button>' : '<span></span>') + '</div>').join('') : '<p class="adm-empty">Nothing needs attention.</p>') + '</div>';
   return (offline ? '<p class="adm-alert">Can’t reach the server, so people, sign-ins and uploads can’t be shown. They only work on the live site.</p>' : '') +
     kpis + '<div class="adm-grid"><div class="adm-col">' + attention + '</div><div class="adm-col">' + signins + '</div></div>' + feeds;
+}
+
+/* ---------- Data Changes ----------
+   refresh-log.json, written by tools/refresh_log.py on every data refresh:
+   newest run first; per run the items and pictures added and removed. */
+function adminChangesHtml(log){
+  if(log === null) return '<p class="adm-alert">Can’t load the change log.</p>';
+  if(!log.length) return '<div class="adm-card"><p class="adm-empty">No data refresh recorded yet.</p></div>';
+  const chip = (n, label, tone) => '<span class="adm-pill ' + (n ? tone : 'off') + '">' + (tone === 'good' ? '+' : tone === 'bad' ? '−' : '') + admN(n) + ' ' + label + '</span>';
+  const list = (title, rows, cols, empty) => '<div class="adm-chg-list"><h4>' + title + ' <em>' + admN(rows.length) + '</em></h4>' +
+    (rows.length ? '<div class="adm-table-wrap"><table class="adm-table"><thead><tr>' + cols.map((c, i) => '<th' + (i === 1 ? ' class="l"' : '') + '>' + c + '</th>').join('') + '</tr></thead><tbody>' +
+      rows.map(r => '<tr>' + r.map((v, i) => '<td' + (i === 0 ? ' class="mono"' : i === 1 ? ' class="l"' : '') + '>' + (i === 0 ? '<b>' + admEsc(v) + '</b>' : admEsc(v)) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>'
+      : '<p class="adm-empty">' + empty + '</p>') + '</div>';
+  const IC = ['Code', 'Description', 'CPC', 'Department'], PC = ['Code', 'Description'];
+  return log.map((e, i) => {
+    const it = e.items, pi = e.pictures;
+    return '<details class="adm-card adm-chg"' + (i === 0 ? ' open' : '') + '><summary class="adm-card-h"><div><h3>' + admWhen(e.at) + (i === 0 ? ' <span class="adm-pill good">Latest</span>' : '') + '</h3><small>' + admEsc(e.source) + '</small></div>' +
+        '<div class="adm-chg-chips">' + chip(it.added.length, 'items', 'good') + chip(it.removed.length, 'items', 'bad') + chip(pi.added.length, 'pictures', 'good') + chip(pi.removed.length, 'pictures', 'bad') +
+        (pi.replaced.length ? chip(pi.replaced.length, 'replaced', 'warn') : '') + '</div></summary>' +
+      '<p class="adm-chg-sum">Items ' + admN(it.before) + ' → <b>' + admN(it.after) + '</b> · Pictures ' + admN(pi.before) + ' → <b>' + admN(pi.after) + '</b></p>' +
+      '<div class="adm-chg-grid">' + list('Items added', it.added, IC, 'No new items') + list('Items removed', it.removed, IC, 'No items removed') +
+        list('Pictures added', pi.added, PC, 'No new pictures') + list('Pictures removed', pi.removed, PC, 'No pictures removed') +
+        (pi.replaced.length ? list('Pictures replaced', pi.replaced, PC, '') : '') + '</div></details>';
+  }).join('');
 }
 
 /* ---------- Sign-ins ---------- */
