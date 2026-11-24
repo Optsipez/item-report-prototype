@@ -1494,7 +1494,7 @@ function renderReport(item){
 
   const photo = document.getElementById('hPhoto'), big = itemImg(item['Item Code'], 'm');
   photo.hidden = !big;
-  if(big){ photo.href = big; photo.firstElementChild.src = big; }
+  if(big) photo.firstElementChild.src = photo.firstElementChild.dataset.big = big;   // hover pops it up bigger
   document.getElementById('hCode').textContent = item['Item Code'];
   document.getElementById('hDesc').textContent = item['Description'];
   document.getElementById('hPlan').textContent = 'Plan ' + item['Current Plan Code'];
@@ -1611,7 +1611,8 @@ function itemImg(code, size){
   return v ? 'img/' + size + '/' + encodeURIComponent(code) + '.jpg?v=' + v : '';
 }
 // Small thumbnail (grid, Trip Requirement); hovering pops up the 480 px picture
-// (anything with data-big does, also the CPC tag on the Pictures page cards).
+// (anything with data-big does: also the Item Lookup photo and the CPC tag on
+// the Pictures page cards).
 function itemThumb(code){
   const t = itemImg(code, 't');
   return t ? '<img class="item-thumb" src="' + t + '" data-big="' + itemImg(code, 'm') + '" loading="lazy" alt="">'
