@@ -635,10 +635,12 @@ body.view-dashboard .main{margin-left:0;padding-left:var(--sp-7);}
   background:var(--s-100);border:1px dashed var(--line-strong);vertical-align:middle;}
 /* Product photos (itemThumb()/itemImg() in app.js). Thumbnails sit on a white
    tile so cut-out product shots on white don't float on the grey row tint. */
-.thumb-link{display:inline-block;line-height:0;vertical-align:middle;}
 .item-thumb{width:44px;height:44px;object-fit:contain;background:#fff;border-radius:var(--r-sm);
-  box-shadow:0 0 0 1px var(--line);transition:transform .15s ease;}
-.thumb-link:hover .item-thumb{box-shadow:0 0 0 2px var(--primary);}
+  box-shadow:0 0 0 1px var(--line);transition:transform .15s ease;vertical-align:middle;}
+.item-thumb[data-big]:hover{box-shadow:0 0 0 2px var(--primary);}
+.thumb-pop{position:fixed;z-index:900;width:320px;height:320px;object-fit:contain;background:#fff;
+  border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 32px rgba(15,23,42,.22);pointer-events:none;}
+.thumb-pop[hidden]{display:none;}
 table.grid td.img-cell{padding:3px 4px;text-align:center;}
 table.grid thead th.fz-img{padding-left:2px;padding-right:2px;text-overflow:clip;text-align:center;}
 table.grid td.img-cell .item-thumb, table.grid td.img-cell .trip-photo-ph{width:calc(var(--fz-img) - 14px);height:calc(var(--fz-img) - 14px);}

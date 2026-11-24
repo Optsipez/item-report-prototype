@@ -1610,12 +1610,34 @@ function itemImg(code, size){
   const v = typeof IMG_VER !== 'undefined' && IMG_VER[code];
   return v ? 'img/' + size + '/' + encodeURIComponent(code) + '.jpg?v=' + v : '';
 }
-// Small thumbnail (grid, Trip Requirement); clicking opens the 480 px picture.
+// Small thumbnail (grid, Trip Requirement); hovering pops up the 480 px picture.
 function itemThumb(code){
   const t = itemImg(code, 't');
-  return t ? '<a href="' + itemImg(code, 'm') + '" target="_blank" rel="noopener" class="thumb-link" title="Open picture"><img class="item-thumb" src="' + t + '" loading="lazy" alt=""></a>'
+  return t ? '<img class="item-thumb" src="' + t + '" data-big="' + itemImg(code, 'm') + '" loading="lazy" alt="">'
     : '<span class="trip-photo-ph" title="No picture yet"></span>';
 }
+// One shared pop-up beside the cursor, kept inside the window.
+(() => {
+  const pop = document.createElement('img');
+  pop.className = 'thumb-pop'; pop.alt = ''; pop.hidden = true;
+  document.body.appendChild(pop);
+  const place = e => {
+    const w = pop.offsetWidth || 320, h = pop.offsetHeight || 320, gap = 18;
+    let x = e.clientX + gap, y = e.clientY - h / 2;
+    if(x + w > innerWidth - 8) x = e.clientX - gap - w;
+    pop.style.left = Math.max(8, x) + 'px';
+    pop.style.top = Math.max(8, Math.min(y, innerHeight - h - 8)) + 'px';
+  };
+  document.addEventListener('mouseover', e => {
+    const t = e.target.closest && e.target.closest('.item-thumb[data-big]');
+    if(!t) return;
+    if(pop.getAttribute('src') !== t.dataset.big) pop.src = t.dataset.big;
+    pop.hidden = false; place(e);
+  });
+  document.addEventListener('mousemove', e => { if(!pop.hidden) place(e); });
+  document.addEventListener('mouseout', e => { if(e.target.closest && e.target.closest('.item-thumb[data-big]')) pop.hidden = true; });
+  addEventListener('scroll', () => { pop.hidden = true; }, true);
+})();
 
 /* Pictures page (#pictures): the items the All Products filters leave, in the
    grid's order, as picture cards: code - description, then SOH - PO Qty.
