@@ -99,6 +99,28 @@ function checkSignInAlerts(){
     });
   }).catch(() => {});
 }
+// Data refresh popup (top right, signed-in people only). The scheduled refresh
+// (tools/auto_refresh.py) writes refresh-status.json on the server: state
+// "running" while a new file is being imported, and `done` = the id of the
+// last refresh that went live. A `done` different from the one this page
+// loaded with means the page is showing old data.
+let refreshSeen, refreshTimer = null;
+function checkRefreshStatus(){
+  if(!refreshTimer) refreshTimer = setInterval(checkRefreshStatus, 60000);
+  fetch('refresh-status.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.json() : {}).then(j => {   // no file yet = nothing refreshed yet
+    if(refreshSeen === undefined) refreshSeen = j.done || '';
+    const running = j.state === 'running' && Date.now() - Date.parse(j.since) < 3600000;   // a run that died doesn't stay "running"
+    const state = !CURRENT_EMPLOYEE_ID ? null : j.done && j.done !== refreshSeen ? 'done' : running ? 'running' : null;
+    let el = document.getElementById('refreshNote');
+    if(!state){ if(el) el.remove(); return; }
+    if(el && el.dataset.state === state) return;
+    if(!el){ el = document.createElement('div'); el.id = 'refreshNote'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
+    el.dataset.state = state; el.className = 'refresh-note refresh-' + state;
+    el.innerHTML = state === 'done' ? '<b>Data refreshed</b><span>Please press Ctrl + R</span><button type="button" aria-label="Close">&times;</button>'
+                                    : '<b>New data being refreshed</b><span>This takes about 15 minutes</span><button type="button" aria-label="Close">&times;</button>';
+    el.querySelector('button').onclick = () => el.remove();
+  }).catch(() => {});
+}
 function signOutIfSwitchedOff(){
   const id = CURRENT_EMPLOYEE_ID;
   if(!id) return;
@@ -453,6 +475,7 @@ function rerenderForUser(){
 }
 
 (function initAuth(){
+  checkRefreshStatus();
   if(restoreSession()){
     hideLoginOverlay();
     updateTopbarUser();

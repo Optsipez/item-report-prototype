@@ -15,6 +15,8 @@ Reads IT's Purchase_Planning folder through its share link, kept only in `../one
 
 Windows Task Scheduler task **2XL Data Refresh** on the PC runs it every 15 min from 07:30 to 09:00 and from 13:00 to 14:00. Each run asks SharePoint whether the workbook or PO Logistic Status was saved since the last import. If so, it runs `onedrive_import.py`. Either way, it runs `images_import.py --upload`. If `js/` changed, it commits `js/` and pushes to GitHub and cPanel. A failed check publishes nothing, and the same file is not retried. It skips the run if `js/` has uncommitted changes. The log is in `onedrive-cache/auto-refresh.log`, and a line starting `LIVE` means the update was published. The PC must be on (it is woken from sleep) and the user signed in.
 
+Signed-in users see a popup at the top right. "New data being refreshed" appears while a new file is imported. "Data refreshed, please press Ctrl + R" appears once cPanel has copied the new files. The app reads this from `refresh-status.json` in the web folder. The script writes that file over ssh, and it is not in git. Each refresh also stamps a new `?v=` on the data scripts in `index.html`, so Ctrl+R can't load a cached copy. A refresh pushes the whole `main` branch to cPanel, so anything committed to main goes live with it.
+
 ## Product images, `images_import.py`
 
 ```

@@ -928,6 +928,12 @@ table.matrix.pics-table th:last-child,table.matrix.pics-table td:last-child{text
 .signin-alert span{color:var(--ink-soft);}
 .signin-alert button{position:absolute;top:6px;right:8px;border:0;background:none;font-size:18px;line-height:1;color:var(--ink-faint);cursor:pointer;padding:4px;}
 .signin-alert button:hover{color:var(--ink);}
+.refresh-note{position:fixed;top:66px;right:16px;z-index:700;max-width:min(320px,calc(100vw - 32px));padding:11px 36px 11px 14px;background:var(--panel);border:1px solid var(--line-strong);border-left:4px solid var(--primary);border-radius:var(--r-md);box-shadow:var(--sh-lg);font-size:var(--fs-sm);color:var(--ink);}
+.refresh-note.refresh-done{border-left-color:var(--pos);}
+.refresh-note b{display:block;margin-bottom:2px;}
+.refresh-note span{color:var(--ink-soft);}
+.refresh-note button{position:absolute;top:6px;right:8px;border:0;background:none;font-size:18px;line-height:1;color:var(--ink-faint);cursor:pointer;padding:4px;}
+.refresh-note button:hover{color:var(--ink);}
 .lookup-box button:active{transform:translateY(1px);box-shadow:none;}
 
 /* Primary launcher — full-screen (z-index just below .login-overlay: the
