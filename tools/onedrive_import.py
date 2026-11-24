@@ -307,7 +307,7 @@ def read():
     sales['GRN Data'] = rows_of(wb['2XL -GRN Report'])
     sales['PO Data'] = rows_of(wb['2XL -PO Data'])
     lg = rows_of(openpyxl.load_workbook(os.path.join(CACHE, LOGI), read_only=True, data_only=True).active)
-    h = [('' if v is None else str(v).strip()) for v in lg[3]]
+    h = [re.sub(r'-FNL$', '', '' if v is None else str(v).strip()) for v in lg[3]]   # 24-Nov-26 logistics renamed them "PO No-FNL" etc., same columns
     if h[1:5] != ['PO No', 'Sataus', 'New ETD', 'New ETA']: sys.exit('STOP: PO Logistic Status row 4 should read PO No, Sataus, New ETD, New ETA in B:E, found %s' % h[1:5])
     # old layout for pologic.logistics: header in row 2, A:D, Correction (H) blank
     sales['Logistics Status'] = [(), ('PO No', 'Sataus', 'New ETD', 'New ETA', None, None, None, 'Correction')] + [tuple(r[1:5]) for r in lg[4:] if r[1]]

@@ -31,8 +31,12 @@ DATA_JS = ('data', 'branch-monthly', 'sales-weekly', 'po-data', 'lead-times', 's
 def log(*a):
     with open(LOG, 'a', encoding='utf8') as f: print(datetime.datetime.now().strftime('%Y-%m-%d %H:%M'), *a, file=f)
 
+# The task starts pythonw (no window), but pythonw drops its children's output,
+# so the import steps run under python.exe in a hidden console instead.
+PY = sys.executable.replace('pythonw.exe', 'python.exe')
+
 def run(*cmd, **kw):
-    r = subprocess.run(cmd, cwd=O.REPO, capture_output=True, text=True, encoding='utf8', errors='replace', **kw)
+    r = subprocess.run(cmd, cwd=O.REPO, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0), capture_output=True, text=True, encoding='utf8', errors='replace', **kw)
     with open(LOG, 'a', encoding='utf8') as f: f.write(r.stdout[-4000:] + r.stderr[-4000:])
     return r
 
@@ -70,9 +74,9 @@ def main():
     if new:
         log('new on SharePoint:', new, '-> importing')
         set_status('running')
-        if run(sys.executable, os.path.join(O.TOOLS, 'onedrive_import.py')).returncode: log('IMPORT FAILED, nothing published (see onedrive-cache/check-report.txt)')
+        if run(PY, os.path.join(O.TOOLS, 'onedrive_import.py')).returncode: log('IMPORT FAILED, nothing published (see onedrive-cache/check-report.txt)')
         else: what.append('Data refresh ' + (datetime.datetime.strptime(files[O.BOOK]['TimeLastModified'], '%Y-%m-%dT%H:%M:%SZ') + O.DUBAI).strftime('%d-%b %H:%M'))
-    if run(sys.executable, os.path.join(O.TOOLS, 'images_import.py'), '--upload').returncode: log('PICTURES FAILED')
+    if run(PY, os.path.join(O.TOOLS, 'images_import.py'), '--upload').returncode: log('PICTURES FAILED')
     elif git('status', '--porcelain', 'js/img-index.js').stdout.strip(): what.append('new pictures')
 
     if not git('status', '--porcelain', 'js/').stdout.strip():
