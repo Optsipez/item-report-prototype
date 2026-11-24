@@ -7,22 +7,41 @@
    upload's pop-up, reader and password; option-upload.php keeps the rows.
    ============================================================ */
 const OPT_UP_URL = 'option-upload.php';
+// Header row = the first of the top 30 rows with a "PUDA Code" or "Bench..." cell
+// (any case or spacing). PUDA Code column by its header, else the column whose
+// values look like PUDA codes (A01005). Returns { error } listing the headers it
+// saw when nothing usable is found, so a new layout is quick to diagnose.
+const OPT_PUDA_RE = /^[A-Z]\d{5}$/;
 function optUpReadSheet(wb){
+  let seen = '';
   for(const name of wb.SheetNames){
     const rows = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: true, defval: null });
+    const norm = r => (r || []).map(v => poUpText(v).replace(/\s+/g, ' ').toLowerCase());
     let at = -1, code = 9, desc = 10, bench = 14;
-    for(let i = 0; i < Math.min(10, rows.length); i++){
-      const h = (rows[i] || []).map(poUpText), c = h.indexOf('PUDA Code');
-      if(c < 0) continue;
-      at = i; code = c;
-      desc = h.indexOf('PUDA Desc') >= 0 ? h.indexOf('PUDA Desc') : c + 1;
-      bench = h.findIndex(x => /bench/i.test(x)) >= 0 ? h.findIndex(x => /bench/i.test(x)) : c + 5;
+    for(let i = 0; i < Math.min(30, rows.length); i++){
+      const h = norm(rows[i]), b = h.findIndex(x => x.includes('bench')), c = h.findIndex(x => /^puda ?code$/.test(x));
+      if(b < 0 && c < 0) continue;
+      at = i;
+      code = c >= 0 ? c : -1;
+      if(code < 0){   // no PUDA Code header: the column most of whose values look like PUDA codes
+        const n = {};
+        rows.slice(i + 1, i + 200).forEach(r => (r || []).forEach((v, j) => { if(OPT_PUDA_RE.test(poUpText(v))) n[j] = (n[j] || 0) + 1; }));
+        const best = Object.keys(n).sort((a, z) => n[z] - n[a])[0];
+        code = best == null ? -1 : +best;
+      }
+      const d = h.findIndex(x => /^puda ?desc/.test(x));
+      desc = d >= 0 ? d : code + 1;
+      bench = b >= 0 ? b : code + 5;
+      if(!seen) seen = '"' + name + '" row ' + (i + 1) + ': ' + (rows[i] || []).map(poUpText).filter(Boolean).join(', ');
       break;
     }
-    const out = rows.slice(at + 1).map(r => r && [poUpText(r[code]), poUpText(r[desc]), poUpNum(r[bench])]).filter(r => r && r[0] && r[2] != null);
+    if(code < 0) continue;
+    const out = rows.slice(at + 1).map(r => r && [poUpText(r[code]), poUpText(r[desc]), poUpNum(typeof r[bench] === 'string' ? r[bench].replace(/,/g, '') : r[bench])])
+      .filter(r => r && r[0] && r[2] != null);
     if(out.length) return { sheet: name, rows: out, header: at >= 0 };
   }
-  return null;
+  return { error: 'No PUDA benchmarks found. The sheet needs a PUDA Code column and a number in the benchmark column.' +
+    (seen ? ' Headers found in ' + seen + '.' : ' No "PUDA Code" or "Benchmark" header in the first 30 rows of any sheet.') };
 }
 function openOptUpload(){
   const overlay = document.getElementById('poUpOverlay'), $ = id => document.getElementById(id);
@@ -49,7 +68,7 @@ function openOptUpload(){
     const L = status && status.live;
     body.innerHTML = '<div class="po-up-now"><div><span>Option CDGSP</span><b>' + (L ? dashEsc(L.name) : 'Not uploaded yet') + '</b><small>' + (L ? when(L.at) + ' · ' + L.rows + ' PUDAs' : '') + '</small></div></div>' +
       '<label class="login-label" for="poUpFile">Spreadsheet</label><input id="poUpFile" type="file" accept=".xlsx,.xlsm,.xlsb,.xls,.csv">' +
-      '<p class="po-up-hint">A sheet with a PUDA Code column and the benchmark in a "Bench mark" column (or column O).</p>';
+      '<p class="po-up-hint">A sheet with a PUDA Code column and the benchmark in a column whose header has "Bench" in it (e.g. "Benchmark Options"), header row within the first 30 rows.</p>';
     $('poUpFile').onchange = e => pick(e.target.files[0]);
     actions('');
   };
@@ -60,7 +79,7 @@ function openOptUpload(){
     say('Reading ' + file.name + '…', true);
     loadReader().then(() => file.arrayBuffer()).then(buf => {
       const got = optUpReadSheet(XLSX.read(buf, { type: 'array', cellFormula: false, cellHTML: false, cellText: false, bookVBA: false }));
-      if(!got) throw new Error('No PUDA benchmarks found. The sheet needs a PUDA Code column and a number in the benchmark column.');
+      if(got.error) throw new Error(got.error);
       // how many of these PUDAs the stock data knows, by code, else by name
       const codes = new Set(), names = new Set();
       ITEMS.forEach(it => { codes.add(String(it['PUDA Code'] || '').trim()); names.add(optBenchName(it['PUDA Desc'])); });
