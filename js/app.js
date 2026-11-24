@@ -1611,7 +1611,7 @@ function itemImg(code, size){
   return v ? 'img/' + size + '/' + encodeURIComponent(code) + '.jpg?v=' + v : '';
 }
 // Small thumbnail (grid, Trip Requirement); hovering pops up the 480 px picture
-// (any img with data-big does, the Pictures page cards too).
+// (anything with data-big does, also the CPC tag on the Pictures page cards).
 function itemThumb(code){
   const t = itemImg(code, 't');
   return t ? '<img class="item-thumb" src="' + t + '" data-big="' + itemImg(code, 'm') + '" loading="lazy" alt="">'
@@ -1630,13 +1630,13 @@ function itemThumb(code){
     pop.style.top = Math.max(8, Math.min(y, innerHeight - h - 8)) + 'px';
   };
   document.addEventListener('mouseover', e => {
-    const t = e.target.closest && e.target.closest('img[data-big]');
+    const t = e.target.closest && e.target.closest('[data-big]');
     if(!t) return;
     if(pop.getAttribute('src') !== t.dataset.big) pop.src = t.dataset.big;
     pop.hidden = false; place(e);
   });
   document.addEventListener('mousemove', e => { if(!pop.hidden) place(e); });
-  document.addEventListener('mouseout', e => { if(e.target.closest && e.target.closest('img[data-big]')) pop.hidden = true; });
+  document.addEventListener('mouseout', e => { if(e.target.closest && e.target.closest('[data-big]')) pop.hidden = true; });
   addEventListener('scroll', () => { pop.hidden = true; }, true);
 })();
 
@@ -1666,8 +1666,8 @@ function renderGallery(){
       (v && canSeeVendorName() && it['Vendor Name'] ? ' <span>' + escHtml(it['Vendor Name']) + '</span>' : '') +
       '<em>' + fmtInt(nOf[v]) + (nOf[v] === 1 ? ' item' : ' items') + '</em></h3>';
     return head + '<figure class="gal-card' + (soh <= 0 && po <= 0 ? ' gal-out' : '') + '">' +
-      '<div class="gal-pic">' + (src ? '<img src="' + src + '" data-big="' + src + '" loading="lazy" alt="">' : '<span class="gal-nopic">No picture</span>') +
-      (cpc ? '<span class="gal-cpc" title="Plan code (CPC)">' + escHtml(cpc) + '</span>' : '') + '</div>' +
+      '<div class="gal-pic">' + (src ? '<img src="' + src + '" loading="lazy" alt="">' : '<span class="gal-nopic">No picture</span>') +
+      (cpc ? '<span class="gal-cpc"' + (src ? ' data-big="' + src + '"' : ' title="Plan code (CPC)"') + '>' + escHtml(cpc) + '</span>' : '') + '</div>' +
       '<figcaption><div class="gal-name"><b>' + escHtml(c) + '</b> - ' + escHtml(it['Description']) + '</div>' +
       '<div class="gal-qty"' + (soh <= 0 && po <= 0 ? ' title="No stock and nothing on order"' : '') + '>SOH <b>' + fmtInt(soh) + '</b> - PO <b>' + fmtInt(po) + '</b></div></figcaption>' +
     '</figure>';
