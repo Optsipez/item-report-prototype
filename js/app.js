@@ -1641,6 +1641,26 @@ function itemThumb(code){
   document.addEventListener('mousemove', e => { if(!pop.hidden) place(e); });
   document.addEventListener('mouseout', e => { if(e.target.closest && e.target.closest('[data-big]')) pop.hidden = true; });
   addEventListener('scroll', () => { pop.hidden = true; }, true);
+
+  // Click: the picture, larger, over this same page (never a new tab). Closes on a
+  // click anywhere, the x or Esc. Caught before the row/cell's own click handlers.
+  const box = document.createElement('div');
+  box.className = 'pic-view'; box.hidden = true;
+  box.innerHTML = '<figure><button type="button" class="pic-view-x" aria-label="Close">&times;</button><img alt=""><figcaption></figcaption></figure>';
+  document.body.appendChild(box);
+  const close = () => { box.hidden = true; };
+  document.addEventListener('click', e => {
+    const t = e.target.closest && e.target.closest('[data-big]');
+    if(!t) return;
+    e.preventDefault(); e.stopPropagation();
+    const code = decodeURIComponent((t.dataset.big.match(/\/m\/([^/?]+)\.jpg/) || [])[1] || '');
+    const it = (typeof ITEMS !== 'undefined' && ITEMS.find(i => i['Item Code'] === code)) || null;
+    box.querySelector('img').src = t.dataset.big;
+    box.querySelector('figcaption').textContent = code + (it && it['Description'] ? ' – ' + it['Description'] : '');
+    pop.hidden = true; box.hidden = false;
+  }, true);
+  box.addEventListener('click', close);
+  document.addEventListener('keydown', e => { if(e.key === 'Escape' && !box.hidden) close(); });
 })();
 
 /* Pictures page (#pictures): the items the All Products filters leave, in the
