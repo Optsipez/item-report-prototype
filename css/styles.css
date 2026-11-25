@@ -495,6 +495,8 @@ body.view-dashboard .main{margin-left:0;padding-left:var(--sp-7);}
 .dash-btn.ghost{background:var(--panel);color:var(--ink);border-color:var(--line-strong);}
 .dash-btn.ghost:hover{border-color:var(--primary-line);color:var(--primary-hover);background:var(--primary-weak);}
 .dash-more{margin-top:var(--sp-3);align-self:flex-start;}
+.dash-card-btns{display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-top:var(--sp-3);align-self:flex-start;}
+.dash-card-btns .dash-more{margin-top:0;}
 /* One shared "a filter is on somewhere" flag, reused on the dashboard's own
    quick links/Show everything and on All Products' toolbar/Clear all --
    deliberately the same loud amber on every button it's applied to,

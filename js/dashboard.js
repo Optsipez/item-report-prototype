@@ -549,7 +549,43 @@ function dashMoverTable(rows, up, total){
       '<td>' + grn(prevWhen(x.prev), x.prev.qty) + '</td><td>' + pct(x.prev.st) + '</td>' +
       '<td style="white-space:nowrap">' + [x.mrg, x.mrgPrev].map(m => m == null ? '—' : m.toFixed(2)).join(', ') + '</td></tr>'; }).join('') + '</tbody></table></div>' +
     // every item is in the table (it scrolls); the button only opens them in All Products
-    '<button type="button" class="dash-btn ghost dash-more" data-movers="' + (up ? 'up' : 'down') + '">Open these ' + dashInt(total) + ' in All Products &rarr;</button>';
+    '<div class="dash-card-btns"><button type="button" class="dash-btn ghost dash-more" data-movers="' + (up ? 'up' : 'down') + '">Open these ' + dashInt(total) + ' in All Products &rarr;</button>' +
+    '<button type="button" class="dash-btn ghost dash-xl" data-xl="' + (up ? 'up' : 'down') + '">Export to Excel</button></div>';
+}
+/* Export to Excel for the Rising, Falling, Landing soon and POs Expired cards:
+   exactly the rows the card lists (its filters and, for Landing soon, its Status
+   pick), with the card's own columns. vcodeName: the dashboard's, so vendor
+   names show only for those allowed to see them. */
+function dashExportList(kind, R, landing, scopeLine, vcodeName){
+  const sub = t => t + '   ·   ' + scopeLine + '   ·   ' + dashAsOfText();
+  const day = d => d ? dashDate(d) : '';
+  if(kind === 'up' || kind === 'down'){
+    const up = kind === 'up', list = up ? R.risersAll : R.fallersAll;
+    const prevWhen = p => (p.day ? String(p.day).padStart(2, '0') + '-' : '') + MONTH_ABBR[p.mon.m] + '-' + String(p.mon.year).slice(2);
+    const r2 = m => m == null ? null : Math.round(m * 100) / 100;
+    return downloadXlsx((up ? 'Rising' : 'Falling') + '.xlsx', up ? 'Rising' : 'Falling', {
+      title: up ? 'Rising' : 'Falling',
+      subtitle: sub(dashInt(list.length) + ' items   ·   Recovery ' + (up ? 'over ' + dashMoverCut.up : 'under ' + dashMoverCut.down) + '%'),
+      header: ['SKU', 'Description', 'Vendor', 'SOH', 'PO Qty', 'Last GRN', 'Last GRN Qty', 'Crnt S/T 3M', 'Prv GRN', 'Prv GRN Qty', 'Prv S/T 3M', 'Margin This Yr', 'Margin Last Yr'],
+      types: ['center', 'text', 'text', 'int', 'int', 'center', 'int', 'pct', 'center', 'int', 'pct', 'x', 'x'],
+      widths: [10, 42, 26, 9, 9, 12, 11, 11, 12, 11, 11, 13, 13],
+      rows: list.map(x => { const it = x.it; return [it['Item Code'], it['Description'] || '', vcodeName(it['Vendor Code']), Math.max(0, Number(it['SOH']) || 0), Number(it['PO-Qty']) || 0,
+        fmtLrcvDate(x.cur.date), x.cur.qty, x.cur.st == null ? null : Math.round(x.cur.st), prevWhen(x.prev), x.prev.qty, x.prev.st == null ? null : Math.round(x.prev.st), r2(x.mrg), r2(x.mrgPrev)]; })
+    });
+  }
+  if(kind === 'soon'){
+    const view = (DASH_LANDING_VIEWS.find(v => v[0] === dashLandingView) || [])[1] || '';
+    return downloadXlsx('Landing soon.xlsx', 'Landing soon', { title: 'Landing soon',
+      subtitle: sub(dashInt(landing.length) + ' POs, ' + dashInt(landing.reduce((a, p) => a + p.units, 0)) + ' units   ·   Status: ' + view),
+      header: ['PO', 'Vendor', 'Units', 'Status', 'ETA', 'Days to ETA (- = past)', 'Items'],
+      types: ['center', 'text', 'int', 'text', 'center', 'int', 'int'], widths: [12, 34, 10, 14, 12, 12, 8],
+      rows: landing.map(p => [p.po, vcodeName(p.vendor), p.units, p.status || '', day(p.eta), p.in, new Set(p.codes).size]) });
+  }
+  return downloadXlsx('POs Expired.xlsx', 'POs Expired', { title: 'POs Expired',
+    subtitle: sub(dashInt(R.expired.length) + ' POs still Pending with an ETD before ' + dashDate(R.expiredCutoff)),
+    header: ['PO', 'Vendor', 'ETD', 'Days since ETD', 'Units', 'Items'],
+    types: ['center', 'text', 'center', 'int', 'int', 'int'], widths: [12, 34, 12, 14, 10, 8],
+    rows: R.expired.map(p => [p.po, vcodeName(p.vendor), day(p.etd), p.age, p.units, new Set(p.codes).size]) });
 }
 
 /* PO money: Total = PO qty x the item's Latest FOB Cost, in that FOB's own
@@ -2552,12 +2588,14 @@ function renderDashboard(){
         '<label class="dash-landing-pick">Status<select id="dashLandingView">' + DASH_LANDING_VIEWS.map(([k, l, st]) => '<option value="' + k + '"' + (k === dashLandingView ? ' selected' : '') + '>' + dashEsc(l) + ' (' + dashInt(R.landingPOs.filter(p => st.includes(p.status)).length) + ')</option>').join('') + '</select></label>' +
         (landing.length ? '<div class="dash-table-scroll"><table class="dash-table"><thead><tr><th class="l po">PO</th><th class="l vend">Vendor</th><th>Units</th><th class="l dash-landing-st">Status</th><th>ETA</th></tr></thead><tbody>' +
           landing.map(p => '<tr class="dash-pick dash-po" data-po="' + dashEsc(p.po) + '" title="Show the items on this PO"><td class="l po"><b class="mono">' + dashEsc(p.po) + '</b></td><td class="l muted">' + dashEsc(vname(p.vendor)) + '</td><td>' + dashInt(p.units) + '</td><td class="l dash-landing-st">' + dashEsc(p.status) + '</td><td>' + dashEsc(dashDate(p.eta)) + ' <small>(' + (p.in < 0 ? -p.in + ' d ago' : p.in + ' d') + ')</small></td></tr>').join('') + '</tbody></table></div>' +
-            '<button type="button" class="dash-btn ghost dash-more" data-list="soon">See all ' + dashInt(landing.length) + ' POs (' + dashInt(dashPOCodes(landing).size) + ' items) &rarr;</button>'
+            '<div class="dash-card-btns"><button type="button" class="dash-btn ghost dash-more" data-list="soon">See all ' + dashInt(landing.length) + ' POs (' + dashInt(dashPOCodes(landing).size) + ' items) &rarr;</button>' +
+            '<button type="button" class="dash-btn ghost dash-xl" data-xl="soon">Export to Excel</button></div>'
           : '<p class="dash-empty">No POs with this status.</p>') + '</section>' +
       '<section class="dash-card tone-warn"><h3>POs Expired <span>still Pending, ETD before ' + dashEsc(dashDate(R.expiredCutoff)) + '</span></h3>' +
         (R.expired.length ? '<div class="dash-table-scroll"><table class="dash-table"><thead><tr><th class="l po">PO</th><th class="l vend">Vendor</th><th title="Logistics’ New ETD, else the Revised Ship Date, else the Ship Date">ETD</th><th title="Days since the ETD">Days</th><th>Units</th></tr></thead><tbody>' +
           R.expired.map(p => '<tr class="dash-pick dash-po" data-po="' + dashEsc(p.po) + '" title="Show the items on this PO"><td class="l po"><b class="mono">' + dashEsc(p.po) + '</b></td><td class="l">' + dashEsc(vcodeName(p.vendor)) + '</td><td>' + dashEsc(dashDate(p.etd)) + '</td><td class="bad">' + (p.age > 0 ? p.age + ' d ago' : 'in ' + -p.age + ' d') + '</td><td>' + dashInt(p.units) + '</td></tr>').join('') + '</tbody></table></div>' +
-            '<button type="button" class="dash-btn ghost dash-more" data-list="expired">See all ' + dashInt(R.expired.length) + ' POs (' + dashInt(dashPOCodes(R.expired).size) + ' items) &rarr;</button>'
+            '<div class="dash-card-btns"><button type="button" class="dash-btn ghost dash-more" data-list="expired">See all ' + dashInt(R.expired.length) + ' POs (' + dashInt(dashPOCodes(R.expired).size) + ' items) &rarr;</button>' +
+            '<button type="button" class="dash-btn ghost dash-xl" data-xl="expired">Export to Excel</button></div>'
           : '<p class="dash-empty">No Pending POs with an ETD before the 15th.</p>') + '</section>' +
       bandT.html +
     '</div>';
@@ -2586,6 +2624,7 @@ function renderDashboard(){
     const up = b.dataset.movers === 'up', list = up ? R.risersAll : R.fallersAll;
     openGridFocus((up ? 'Rising' : 'Falling') + suffix, list.map(x => x.it['Item Code']), null);
   }));
+  root.querySelectorAll('.dash-xl').forEach(b => b.addEventListener('click', () => withExportPassword(() => dashExportList(b.dataset.xl, R, landing, scopeLine, vcodeName))));
   // Reorder now's lens (Cover vs Recovery%) and its threshold -- the
   // threshold field uses the same blur + Enter commit pattern as the
   // grid's own "Go to page" number field, not live-as-you-type (a full
