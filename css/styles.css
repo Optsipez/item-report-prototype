@@ -1974,6 +1974,10 @@ table.grid thead tr.group-row th.core.navstock-head:not(.sorted){background:var(
 /* PO Qty -- green, a hue no other column uses (royal is Now (Aed), sky is AVG, red is L-Cost). */
 table.grid tbody tr.row-item td.poqty-cell{background:var(--po-bg);color:var(--po);font-weight:600;}
 table.grid tbody tr.row-item td.poqty-cell.zero{color:var(--ink-faint);}
+table.grid tbody tr.row-item td.poqty-link{cursor:pointer;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px;}
+table.grid tbody tr.row-item td.poqty-link:hover{text-decoration-style:solid;}
+.po-item-bar{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3);flex-wrap:wrap;margin-top:var(--sp-2);padding:var(--sp-2) var(--sp-3);border:1px solid var(--line);border-left:4px solid var(--po);border-radius:var(--r-md);background:var(--panel);font-size:var(--fs-sm);color:var(--ink-soft);}
+.po-item-bar b{color:var(--ink);}
 /* Lrcv Date / Qty not taken from a GRN receipt (fallback purchase/transfer date,
    or the 2015 default) -- one standard colour everywhere they show. */
 table.grid tbody tr.row-item td.lrcv-est,.dr-wrap table.matrix td.lrcv-est,.metric-row .v.lrcv-est{background:var(--warn-bg);color:var(--warn);font-style:italic;font-weight:600;}

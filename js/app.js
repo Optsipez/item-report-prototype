@@ -813,6 +813,7 @@ function routeFromHash(){
   if(h === 'lookup') return { view: 'lookup', code: null };
   if(h === 'trip') return { view: 'trip' };
   if(h === 'podata') return { view: 'podata' };
+  if(h.indexOf('podata=') === 0) return { view: 'podata', item: decodeURIComponent(h.slice(7)) };   // one item's POs (PO Qty click)
   if(h === 'simpim') return { view: 'simpim' };
   if(h === 'options') return { view: 'options' };
   if(h === 'sales') return { view: 'sales' };
@@ -847,6 +848,7 @@ function applyRoute(route){
     setView('po');
     window.scrollTo({ top: 0, left: 0 });
   } else if(route.view === 'podata'){
+    if(typeof poDataItem !== 'undefined') poDataItem = route.item || null;
     if(typeof renderPOData === 'function') renderPOData();
     setView('podata');
     window.scrollTo({ top: 0, left: 0 });
@@ -2643,6 +2645,11 @@ function buildGridBody(items, cols, pageStart){
           if(col.field === 'AVG') td.classList.add('avg-cell');
           if(col.field === 'SOH') td.classList.add('soh-cell');
           if(col.field === 'PO-Qty' || col.fmt === 'money2') td.classList.add('poqty-cell');
+          // PO Qty -> that item's open POs on PO Data
+          if(col.field === 'PO-Qty' && (Number(item['PO-Qty']) || 0) > 0 && !item._salesOnly){
+            td.classList.add('poqty-link'); td.title = 'Open this item’s POs in PO Data';
+            td.addEventListener('click', e => { e.stopPropagation(); navigate('podata=' + encodeURIComponent(item['Item Code'])); });
+          }
           if(col.field === 'Current Plan Code') td.classList.add('plan-cell');
           if((col.field === 'Lrcv Date' || col.field === 'Lrcv Qty') && lrcvEstimated(item)){ td.classList.add('lrcv-est'); td.title = lrcvTip(item); }
           if(col.field === 'Item Code'){

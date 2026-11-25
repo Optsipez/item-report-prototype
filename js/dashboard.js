@@ -674,6 +674,9 @@ function renderPOPage(poNo){
    the way across the whole table, down to and including the grand total
    row -- every PO is UAE today; it reads "Mixed" if that ever changes. */
 let poDataHeaderCollapsed = false;
+// One item's PO lines only (#podata=<item>, from a PO Qty click in All Products). Its own
+// view: the saved filters and dates are left out so none of its POs can be hidden.
+let poDataItem = null;
 // Items that appear on at least one open PO -- the option pool for PO Data's filters.
 let poDataItemsCache = null;
 const poDataItems = () => poDataItemsCache || (poDataItemsCache = [...new Set(PO_LINES.map(l => l[1]))].map(c => DASH_ITEM_BY_CODE[c]).filter(Boolean));
@@ -803,7 +806,8 @@ function renderPOData(){
   const showVendor = canSeeVendorName();
   const vname = c => showVendor ? (VENDOR_CODE_TO_NAME[c] || c) : c;
   if(!poDataScope) poDataLoadScope();
-  const lines = PO_LINES.filter(l => dashLineInScope(l, poDataScope) && poDatesMatch(l[0], l[4]));
+  const lines = poDataItem ? PO_LINES.filter(l => l[1] === poDataItem) : PO_LINES.filter(l => dashLineInScope(l, poDataScope) && poDatesMatch(l[0], l[4]));
+  const itemOf = poDataItem && DASH_ITEM_BY_CODE[poDataItem];
 
   const byVendor = {};
   lines.forEach(l => {
@@ -904,14 +908,16 @@ function renderPOData(){
     '<div class="dash-hero">' +
       '<div class="dash-hero-line">' +
         '<span class="dash-date">PO Data</span>' +
-        '<h1 class="dash-greet">Every open PO</h1>' +
+        '<h1 class="dash-greet">' + (poDataItem ? 'Open POs for ' + dashEsc(poDataItem) : 'Every open PO') + '</h1>' +
         '<p class="dash-sub">' + dashInt(lines.length) + ' lines across ' + dashInt(poCount) + ' POs, ' + dashInt(vendorCodes.length) + ' vendors — grouped by vendor, then PO.</p>' +
       '</div>' +
       '<div class="dash-links"><button type="button" class="dash-btn ghost" id="poDataHeaderToggle">' + (poDataHeaderCollapsed ? 'Expand &#9662;' : 'Collapse &#9652;') + '</button></div>' +
     '</div>' +
-    (poDataHeaderCollapsed ? '' : dashScopeBar(poDataScope, poDataVendorAmbiguous, { headless: true, extra: poDateBar(), chips: poDateChips(), listPrefix: 'po', anySet: poDatesSet(), baseItems: poDataItems() })) +
+    (poDataItem ? '<div class="po-item-bar"><span>Only item <b>' + dashEsc(poDataItem) + '</b>' + (itemOf ? ' · ' + dashEsc(itemOf['Description'] || '') + ' · PO Qty ' + dashInt(Number(itemOf['PO-Qty']) || 0) : '') + '</span>' +
+        '<button type="button" class="dash-btn ghost" id="poDataAll">Show all POs</button></div>'
+      : poDataHeaderCollapsed ? '' : dashScopeBar(poDataScope, poDataVendorAmbiguous, { headless: true, extra: poDateBar(), chips: poDateChips(), listPrefix: 'po', anySet: poDatesSet(), baseItems: poDataItems() })) +
     '</div>' +
-    (lines.length ? '' : '<p class="dash-empty">No open PO lines match these filters and dates.</p>') +
+    (lines.length ? '' : '<p class="dash-empty">' + (poDataItem ? 'No open PO lines for this item.' : 'No open PO lines match these filters and dates.') + '</p>') +
     (!lines.length ? '' : '<div class="dash-table-scroll podata-scroll"><table class="dash-table po-sheet"><thead>' +
       '<tr class="po-grp"><th colspan="4">Purchase Order</th><th colspan="5" class="po-ship-end">Shipment</th><th colspan="6">Product</th><th colspan="4">Order</th></tr><tr>' +
       '<th class="c terr">Territory</th><th class="l">Vendor</th>' + sortTh('created', 'PO Create Date', 'PO creation date') + '<th class="l">PO No</th>' +
@@ -919,7 +925,8 @@ function renderPOData(){
       sortTh('status', 'Status', 'In order: ' + PO_STATUS_ORDER.join(', ')) + '<th class="c">Port Of Origin</th><th class="c po-ship-end">Discharge Port</th>' +
       '<th class="l item">Item</th><th class="l">Category</th><th class="l">Department</th><th class="l">PUDA</th><th class="l">Range Name</th><th>CPC</th><th>Order Qty</th><th>Container Size</th><th class="c">Currency</th><th title="Order Qty × Latest FOB Cost">Total</th>' +
     '</tr></thead><tbody>' + bodyHtml + grandTotalRow + '</tbody></table></div>');
-  if(!poDataHeaderCollapsed){ poWireDateBar(root); dashWireScopeBar(root, renderPOData, PODATA_SLOT); }
+  if(poDataItem) root.querySelector('#poDataAll').addEventListener('click', () => navigate('podata'));
+  else if(!poDataHeaderCollapsed){ poWireDateBar(root); dashWireScopeBar(root, renderPOData, PODATA_SLOT); }
   root.querySelector('#poDataHeaderToggle').addEventListener('click', () => { poDataHeaderCollapsed = !poDataHeaderCollapsed; renderPOData(); });
   root.querySelectorAll('th.po-sortable').forEach(th => th.addEventListener('click', () => {
     const key = th.dataset.sort;
