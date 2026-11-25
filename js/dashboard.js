@@ -1785,10 +1785,10 @@ function salesWireTips(root){
    margin (Net Sales and margin together give COGS back). Managers, CEO and admin get
    the full one, titled Sales Dashboard (Management). One page, switched by role, so a
    buyer can't reach the full one by link. */
-// The User Access "COGS & Margin" switch (not set: buyers No, everyone else Yes)
+// The User Access "COGS & Margin AED" switch (not set: buyers No, everyone else Yes). Margin % always shows.
 const salesNoCogs = () => typeof canSeeCogs === 'function' && !canSeeCogs();
 const salesTitle = () => salesNoCogs() ? 'Sales Dashboard' : 'Sales Dashboard (Management)';
-const salesBlockCols = () => salesNoCogs() ? 4 : 6;   // Sales Cost, Was, Now, Margin %, Cont %, Rank (buyers: no Cost, no Margin)
+const salesBlockCols = () => salesNoCogs() ? 5 : 6;   // Sales Cost, Was, Now, Margin %, Cont %, Rank (COGS off: no Sales Cost)
 const salesMarginCell = (m, n) => { const v = n ? m / n * 100 : null; return '<td' + (v < 0 ? ' class="sales-neg"' : '') + '>' + (v == null ? '—' : v.toFixed(1) + '%') + '</td>'; };
 const salesPerLabel = P => MONTHS[0] + (P.to ? '–' + MONTHS[P.to] : '') + ' ' + P.cy;
 const salesBlank = () => ({ cost: 0, rsp: 0, net: 0, cCost: 0, cNet: 0 });
@@ -1803,13 +1803,13 @@ function salesBucket(T, m, P, cost, rsp, net, cCost, cNet){   // adds one month'
 function salesWideCells(R, base, rk){
   const block = k => { const b = R[k], n = b.net - b.cNet;
     const nc = salesNoCogs();
-    return (nc ? '' : '<td class="band-split">' + salesMoney(b.cost) + '</td>') + '<td' + (nc ? ' class="band-split"' : '') + '>' + salesMoney(b.rsp) + '</td><td><b>' + salesMoney(b.net) + '</b></td>' + (nc ? '' : salesMarginCell(n - (b.cost - b.cCost), n)) + '<td>' + salesPct(b.net, base[k].net, 0) + '</td><td>' + ((rk && rk[k](R)) || '') + '</td>'; };
+    return (nc ? '' : '<td class="band-split">' + salesMoney(b.cost) + '</td>') + '<td' + (nc ? ' class="band-split"' : '') + '>' + salesMoney(b.rsp) + '</td><td><b>' + salesMoney(b.net) + '</b></td>' + salesMarginCell(n - (b.cost - b.cCost), n) + '<td>' + salesPct(b.net, base[k].net, 0) + '</td><td>' + ((rk && rk[k](R)) || '') + '</td>'; };
   return block('cur') + salesGrowth(R.cur.net, R.prev.net) + block('prev') + block('fy') + salesGrowth(R.cur.net, R.fy.net);
 }
 function salesWideHead(was, now){
   const P = salesPeriod(), per = MONTHS[0] + (P.to ? '–' + MONTHS[P.to] : '');
   const nc = salesNoCogs(), n = salesBlockCols();
-  const h = nc ? '<th class="band-split">' + was + '</th><th>' + now + '</th><th>Cont %</th><th>Rank</th>'
+  const h = nc ? '<th class="band-split">' + was + '</th><th>' + now + '</th><th>Margin %</th><th>Cont %</th><th>Rank</th>'
     : '<th class="band-split">Sales Cost</th><th>' + was + '</th><th>' + now + '</th><th>Margin %</th><th>Cont %</th><th>Rank</th>';
   return { grp: '<th colspan="' + (n + 1) + '" class="band-split">Sales L-4-L · ' + dashEsc(per) + ' ' + P.cy + '</th><th colspan="' + n + '" class="band-split">Sales L-4-L · ' + dashEsc(per) + ' ' + (P.cy - 1) + '</th><th colspan="' + (n + 1) + '" class="band-split">YTD Sales · Jan–Dec ' + (P.cy - 1) + '</th>',
     cols: h + '<th>L4L Growth</th>' + h + h + '<th>YTD Growth</th>' };
@@ -1921,9 +1921,9 @@ function salesStockHtml(){
       (nc ? salesChartCard('Months of cover', 'stock and open POs against the ' + salesAvgMonths + '-month average sold qty', salesStackBars(depts.filter(R => R.avgQ > 0).map(R => ({ label: R.name, a: R.sQ / R.avgQ, b: R.pQ / R.avgQ })).sort((a, b) => (b.a + b.b) - (a.a + a.b)), ['SIM Qty', '--chart-b'], ['PIM Qty', '--chart-a']))
         : salesChartCard('Months of cover', 'stock and open POs against the ' + salesAvgMonths + '-month average COGS', salesStackBars(depts.filter(R => R.avgC > 0).map(R => ({ label: R.name, a: R.sC / R.avgC, b: R.pC / R.avgC })).sort((a, b) => (b.a + b.b) - (a.a + a.b)), ['SIM @ COGS', '--chart-b'], ['PIM @ COGS', '--chart-a']))) +
     '</div>' +
-    '<section class="dash-card wide tone-pos dash-bands"><h3>' + dashEsc(picked || 'All categories and departments') + (nc ? '' : ' <span>Margin ' + dashEsc(salesPct(kn - (K.cur.cost - K.cur.cCost), kn, 1)) + ' on ' + scopeName + '</span>') + '</h3>' +
+    '<section class="dash-card wide tone-pos dash-bands"><h3>' + dashEsc(picked || 'All categories and departments') + ' <span>Margin ' + dashEsc(salesPct(kn - (K.cur.cost - K.cur.cCost), kn, 1)) + ' on ' + scopeName + '</span>' + '</h3>' +
       '<div class="sales-ctl sales-blocks"><span>Columns</span><div class="dash-seg" id="salesBlocks">' + salesStockBlocks().map(([n]) => '<button type="button" data-b="' + dashEsc(n) + '" class="' + (salesHiddenBlocks.has(n) ? '' : 'on') + '">' + dashEsc(n) + '</button>').join('') + '</div></div>' + salesStockTable(S) +
-      '<p class="band-period-note sales-foot">' + (nc ? '' : 'Margin leaves consignment sales out, all values keep them in · ') + 'Cont %, Rank: within the category; categories against K+A+F; other categories against the Grand Total.</p></section>';
+      '<p class="band-period-note sales-foot">' + 'Margin leaves consignment sales out, all values keep them in · ' + 'Cont %, Rank: within the category; categories against K+A+F; other categories against the Grand Total.</p></section>';
 }
 
 /* ---------- Stores month on month: every category, all stores then each one ---------- */
@@ -1958,10 +1958,10 @@ function salesStoresHtml(){
   const H = salesWideHead('RSP Sales', 'Net Sales');
   return salesReportHead('Month on Month Sales Report', 'K+A+F+W+O+S, all stores and each store · ' + salesPerLabel(P) + ' against last year') +
     '<div class="dash-kpis">' + salesKpi('All Stores Net Sales', dashCompact(T.cur.net), salesPerLabel(P), '', 'AED ' + dashInt(T.cur.net)) + salesGrowthKpi('L-4-L Growth', T.cur.net, T.prev.net, 'on the same months last year') +
-      (salesNoCogs() ? '' : salesKpi('Margin', salesPct(an - (T.cur.cost - T.cur.cCost), an, 1), 'without consignment sales')) + salesKpi('Top store', top.name, dashCompact(top.T.cur.net) + ' Net · ' + up.length + ' of ' + traded.length + ' stores growing') + '</div>' + charts +
+      salesKpi('Margin', salesPct(an - (T.cur.cost - T.cur.cCost), an, 1), 'without consignment sales') + salesKpi('Top store', top.name, dashCompact(top.T.cur.net) + ' Net · ' + up.length + ' of ' + traded.length + ' stores growing') + '</div>' + charts +
     '<section class="dash-card wide tone-pos dash-bands"><h3>' + (salesStoreShow ? dashEsc((byCode[salesStoreShow] || {}).name || '') + ' by month' : 'All stores, then each store') + ' <span>Jan to Dec, every category</span></h3><div class="band-wrap"><table class="dash-table band-table sales-table"><thead><tr class="band-grp"><th></th>' + H.grp + '</tr><tr><th class="l">Month</th>' + H.cols + '</tr></thead><tbody>' +
     (salesStoreShow ? shown : section(all, all.T) + stores.map((s, i) => section(s, all.T, i + 1)).join('')) + '</tbody></table></div>' +
-    '<p class="band-period-note sales-foot">' + (salesNoCogs() ? '' : 'Margin leaves consignment sales out, all values keep them in · ') + 'Months: Cont % and Rank within the store · Store totals: Cont % of all stores · YTD Growth: this year so far against all of last year, so months not reached show -100%.</p></section>';
+    '<p class="band-period-note sales-foot">' + 'Margin leaves consignment sales out, all values keep them in · ' + 'Months: Cont % and Rank within the store · Store totals: Cont % of all stores · YTD Growth: this year so far against all of last year, so months not reached show -100%.</p></section>';
 }
 /* Net Sales, COGS, Cont % and Margin % by month, four lines per department.
      Cont Yr   the line's year against its category
@@ -1977,7 +1977,7 @@ function salesMonthlyMarginHtml(C, partial){
   const mark = salesMg.last ? -1 : partial, sum = a => a.reduce((s, v) => s + v, 0);
   const cat = C.cats.find(c => c.code === salesMg.cat), cats = cat ? [cat] : C.cats;
   const dept = cats.flatMap(c => c.list).find(R => R.name === salesMg.dept);
-  // COGS & Margin switched off: the same table with the COGS and Margin % rows left out
+  // COGS & Margin AED switched off: the same table with the COGS row left out
   const nc = salesNoCogs(), onNet = nc || salesMg.on === 'net';
   const onLabel = onNet ? 'Net Sales' : 'COGS';
   const lines = (catName, name, o, base, cls) => {
@@ -1987,8 +1987,8 @@ function salesMonthlyMarginHtml(C, partial){
     const tr = (sub, label, yr, cells, end) => '<tr class="mg-line' + (sub ? ' mg-sub' : '') + (end ? ' mg-end' : '') + (cls ? ' ' + cls : '') + '"><td class="sales-cat">' + (sub ? '' : dashEsc(catName)) + '</td><td class="l">' + (sub ? dashEsc(label) : '<b>' + dashEsc(name) + '</b><small>' + dashEsc(label) + '</small>') + '</td>' + td(yr) + cells + '</tr>';
     return tr(false, 'Net Sales', salesPct(sum(n), sum(base[kN]), 0), n.map(v => td(salesMoney(v))).join('') + td('<b>' + salesMoney(sum(n)) + '</b>')) +
       (nc ? '' : tr(true, 'COGS', salesPct(sum(g), sum(base[kG]), 0), g.map(v => td(salesMoney(v))).join('') + td('<b>' + salesMoney(sum(g)) + '</b>'))) +
-      tr(true, 'Cont % on ' + onLabel, '', on.map(v => td(v ? salesPct(v, onYear, 1) : '–')).join('') + td(salesPct(onYear, onYear, 0)), nc) +
-      (nc ? '' : tr(true, 'Margin %', '', mN.map((v, m) => v ? salesMarginCell(v - mG[m], v) : td('–')).join('') + salesMarginCell(sum(mN) - sum(mG), sum(mN)), true));
+      tr(true, 'Cont % on ' + onLabel, '', on.map(v => td(v ? salesPct(v, onYear, 1) : '–')).join('') + td(salesPct(onYear, onYear, 0))) +
+      tr(true, 'Margin %', '', mN.map((v, m) => v ? salesMarginCell(v - mG[m], v) : td('–')).join('') + salesMarginCell(sum(mN) - sum(mG), sum(mN)), true);
   };
   const catOf = cats.find(c => c.list.includes(dept)) || {};
   const body = dept ? lines(catOf.name, dept.name, dept, catOf.T)
@@ -1996,22 +1996,22 @@ function salesMonthlyMarginHtml(C, partial){
       (cat ? '' : lines(SALES_SCOPES[salesScope].label, 'Total', C.T, C.T, 'band-total sales-grand'));
   const pick = (id, cur, opts, all) => '<select id="' + id + '"><option value="">' + all + '</option>' + opts.map(([v, l]) => '<option value="' + dashEsc(v) + '"' + (v === cur ? ' selected' : '') + '>' + dashEsc(l) + '</option>').join('') + '</select>';
   const seg = (id, opts, cur) => '<div class="dash-seg" id="' + id + '">' + opts.map(([v, l]) => '<button type="button" data-v="' + v + '" class="' + (v === cur ? 'on' : '') + '">' + dashEsc(l) + '</button>').join('') + '</div>';
-  return '<section class="dash-card wide tone-pos dash-bands"><h3>' + (nc ? 'Net Sales by month, ' : 'Net Sales, COGS and margin by month, ') + year + ' <span>all stores' + dashEsc(SALES_SCOPES[salesScope].note) + '</span></h3>' +
+  return '<section class="dash-card wide tone-pos dash-bands"><h3>' + (nc ? 'Net Sales and margin by month, ' : 'Net Sales, COGS and margin by month, ') + year + ' <span>all stores' + dashEsc(SALES_SCOPES[salesScope].note) + '</span></h3>' +
     '<div class="band-period sales-filters mg-controls"><label>Category' + pick('salesMgCat', salesMg.cat, C.cats.map(c => [c.code, c.name]), 'All') + '</label>' +
       '<label>Department' + pick('salesMgDept', dept ? dept.name : '', cats.flatMap(c => c.list).map(R => [R.name, R.name]), 'All') + '</label>' +
-      (nc ? '' : '<div class="sales-ctl"><span>Cont % on</span>' + seg('salesMgOn', [['net', 'Net Sales'], ['cogs', 'COGS']], salesMg.on) + '</div>' +
-      '<div class="sales-ctl"><span>Margin %</span>' + seg('salesMgCons', [['0', 'Without consignment'], ['1', 'With consignment']], salesMg.cons ? '1' : '0') + '</div>') +
+      (nc ? '' : '<div class="sales-ctl"><span>Cont % on</span>' + seg('salesMgOn', [['net', 'Net Sales'], ['cogs', 'COGS']], salesMg.on) + '</div>') +
+      '<div class="sales-ctl"><span>Margin %</span>' + seg('salesMgCons', [['0', 'Without consignment'], ['1', 'With consignment']], salesMg.cons ? '1' : '0') + '</div>' +
       '<div class="sales-ctl"><span>Year</span>' + seg('salesMgYear', [['0', String(C.cy)], ['1', String(C.cy - 1)]], salesMg.last ? '1' : '0') + '</div></div>' +
     '<div class="band-wrap"><table class="dash-table band-table sales-table has-cat mg-table"><thead><tr><th class="sales-cat">Category</th><th class="l">Department</th><th>Cont Yr</th>' +
       MONTHS.map((m, i) => '<th>' + m + (i === mark ? '*' : '') + '</th>').join('') + '<th>Year</th></tr></thead><tbody>' + body + '</tbody></table></div>' +
-    '<p class="band-period-note sales-foot">Cont Yr: the line’s year against its category · Cont %: each month’s share of the year, on ' + onLabel + (nc ? ' · Net Sales includes consignment sales' : ' · Margin %: (Net Sales − COGS) ÷ Net Sales, ' + (salesMg.cons ? 'with consignment sales' : 'without consignment sales') + ' · Net Sales and COGS lines always include them') +
+    '<p class="band-period-note sales-foot">Cont Yr: the line’s year against its category · Cont %: each month’s share of the year, on ' + onLabel + ' · Margin %: (Net Sales − COGS) ÷ Net Sales, ' + (salesMg.cons ? 'with consignment sales' : 'without consignment sales') + (nc ? ' · Net Sales lines always include them' : ' · Net Sales and COGS lines always include them') +
       (mark >= 0 ? ' · * ' + MONTHS[mark] + ' runs to ' + dashEsc(dashDate(SALES_AS_OF)) : '') + '.</p></section>';
 }
 function salesSummaryHtml(){
   const C = salesCompute(), per = MONTHS[0] + (C.to ? '–' + MONTHS[C.to] : ''), SC = SALES_SCOPES[salesScope], scopeEsc = dashEsc(SC.label);
   const pct = salesPct, growth = salesGrowth, money = salesMoney, ranks = salesRanks;
   const nc = salesNoCogs(), nb = salesBlockCols();
-  const block = (b, base, rank) => (nc ? '' : '<td class="band-split">' + money(b.cost) + '</td>') + '<td' + (nc ? ' class="band-split"' : '') + '>' + money(b.rsp) + '</td><td><b>' + money(b.net) + '</b></td>' + (nc ? '' : salesMarginCell(b.net - b.cost, b.net)) + '<td>' + pct(b.net, base, 0) + '</td><td>' + (rank || '') + '</td>';
+  const block = (b, base, rank) => (nc ? '' : '<td class="band-split">' + money(b.cost) + '</td>') + '<td' + (nc ? ' class="band-split"' : '') + '>' + money(b.rsp) + '</td><td><b>' + money(b.net) + '</b></td>' + salesMarginCell(b.net - b.cost, b.net) + '<td>' + pct(b.net, base, 0) + '</td><td>' + (rank || '') + '</td>';
   const rowCells = (R, base, rk) => growth(R.cur.net, R.prev.net) + block(R.cur, base.cur.net, rk && rk.cur(R)) + block(R.prev, base.prev.net, rk && rk.prev(R)) + block(R.fy, base.fy.net, rk && rk.fy(R)) + growth(R.cur.net, R.fy.net);
   const summary = C.cats.map(c => {
     const rk = { cur: ranks(c.list, 'cur'), prev: ranks(c.list, 'prev'), fy: ranks(c.list, 'fy') };
@@ -2028,7 +2028,7 @@ function salesSummaryHtml(){
       return salesSection(c.name + ' by month', 3 * nb + 3) + c.months.map(M => '<tr><td class="l">' + dashEsc(M.name) + '</td>' + rowCells(M, c.T, rk) + '</tr>').join('') +
         '<tr class="band-total"><td class="l"><b>' + dashEsc(c.name) + ' Total</b></td>' + rowCells(c.T, c.T) + '</tr>';
     }).join('');
-  const blockHead = nc ? '<th class="band-split">RSP Sales</th><th>Net Sales</th><th>Cont %</th><th>Rank</th>' : '<th class="band-split">Sales Cost</th><th>RSP Sales</th><th>Net Sales</th><th>Margin %</th><th>Cont %</th><th>Rank</th>';
+  const blockHead = nc ? '<th class="band-split">RSP Sales</th><th>Net Sales</th><th>Margin %</th><th>Cont %</th><th>Rank</th>' : '<th class="band-split">Sales Cost</th><th>RSP Sales</th><th>Net Sales</th><th>Margin %</th><th>Cont %</th><th>Rank</th>';
   const partial = C.cy === 2024 + Math.floor(SALES_LAST_MONTH / 12) && SALES_LAST_MONTH % 12 > C.lastTo ? SALES_LAST_MONTH % 12 : -1;
   const summaryTable = (first, body, hasCat) => '<div class="band-wrap"><table class="dash-table band-table sales-table' + (hasCat ? ' has-cat' : '') + '"><thead><tr class="band-grp">' + (hasCat ? '<th></th>' : '') + '<th></th><th></th><th colspan="' + nb + '" class="band-split">Sales L-4-L · ' + dashEsc(per) + ' ' + C.cy + '</th><th colspan="' + nb + '" class="band-split">Sales L-4-L · ' + dashEsc(per) + ' ' + (C.cy - 1) + '</th><th colspan="' + (nb + 1) + '" class="band-split">YTD Sales · Jan–Dec ' + (C.cy - 1) + '</th></tr>' +
       '<tr>' + (hasCat ? '<th class="sales-cat">Category</th>' : '') + '<th class="l">' + first + '</th><th>L4L Growth</th>' + blockHead + blockHead + blockHead + '<th>YTD Growth</th></tr></thead><tbody>' + body + '</tbody></table></div>';
@@ -2036,7 +2036,7 @@ function salesSummaryHtml(){
   // After the charts, one table at a time, switched by boxes as on the Stock Dashboard
   const thisYear = T.mCurN.reduce((a, v) => a + v, 0), deptCount = C.cats.reduce((a, c) => a + c.list.length, 0);
   const views = [
-    { id: 'margin', title: nc ? 'Net Sales by month' : 'Net Sales, COGS and margin by month', value: dashCompact(thisYear), note: 'Net Sales ' + C.cy + ' so far, month by month', html: () => salesMonthlyMarginHtml(C, partial) },
+    { id: 'margin', title: nc ? 'Net Sales and margin by month' : 'Net Sales, COGS and margin by month', value: dashCompact(thisYear), note: 'Net Sales ' + C.cy + ' so far, month by month', html: () => salesMonthlyMarginHtml(C, partial) },
     { id: 'dept', title: 'Sales by department', value: dashInt(deptCount), note: 'departments, ' + per + ' ' + C.cy + ' against ' + (C.cy - 1), html: () => '<section class="dash-card wide tone-pos dash-bands"><h3>Sales by department <span>' + dashEsc(per) + ' ' + C.cy + ' and ' + (C.cy - 1) + ', then full year ' + (C.cy - 1) + '</span></h3>' + summaryTable('Department', summary, true) + '</section>' },
     { id: 'month', title: 'Sales by month', value: dashInt(C.cats.length), note: (C.cats.length === 1 ? 'category' : 'categories') + ' month by month, against ' + (C.cy - 1), html: () => '<section class="dash-card wide tone-pos dash-bands"><h3>Sales by month <span>' + dashEsc(per) + ' ' + C.cy + ' and ' + (C.cy - 1) + ', then full year ' + (C.cy - 1) + '</span></h3>' + summaryTable('Month', byMonth) + '</section>' },
   ].filter(Boolean);
@@ -2044,7 +2044,7 @@ function salesSummaryHtml(){
   return salesReportHead(SC.label + ' Sales Summary', SC.sub + ' · ' + salesPerLabel(C) + ' against last year') +
     '<div class="dash-kpis">' + salesKpiJoin(salesKpi(SC.label + ' Net Sales', dashCompact(T.cur.net), salesPerLabel(C), '', 'AED ' + dashInt(T.cur.net)), salesGrowthKpi('L-4-L Growth', T.cur.net, T.prev.net, 'on the same months last year'),
       salesGrowthKpi('YTD Growth', T.cur.net, T.fy.net, 'against all of ' + (C.cy - 1) + ', ' + dashCompact(T.fy.net) + ' Net'),
-      ...(nc ? [] : [salesKpi('Margin', pct(T.cur.net - T.cur.cost, T.cur.net, 1), 'was ' + pct(T.prev.net - T.prev.cost, T.prev.net, 1) + ' last year')])) + '</div>' +
+      salesKpi('Margin', pct(T.cur.net - T.cur.cost, T.cur.net, 1), 'was ' + pct(T.prev.net - T.prev.cost, T.prev.net, 1) + ' last year')) + '</div>' +
     // The graphs sit above the tables, or beside them on a wide screen (CSS)
     '<div class="sales-sum-split"><div class="sales-sum-main">' +
     '<h2 class="dash-h">Tables <span class="dash-note">Click the boxes below to switch between the ' + views.length + ' tables.</span></h2>' +
@@ -2280,7 +2280,7 @@ function cmpHtml(){
   cmp.to = Math.min(cmp.to, last); cmp.from = Math.min(cmp.from, cmp.to);
   const isStore = cmp.dim === 'store', hasStock = D.stock && D.stock.size > 0;
   const nc = salesNoCogs();
-  const measures = CMP_MEASURES.filter(m => (!isStore || !['qty', 'disc', 'asp'].includes(m[0])) && (!nc || !['cost', 'gm', 'mPct'].includes(m[0])));
+  const measures = CMP_MEASURES.filter(m => (!isStore || !['qty', 'disc', 'asp'].includes(m[0])) && (!nc || !['cost', 'gm'].includes(m[0])));
   if(!measures.some(m => m[0] === cmp.measure)) cmp.measure = 'net';
   if(cmpMeasure()[2] && !['value', 'growth'].includes(cmp.show)) cmp.show = 'value';
   const B = cmpBuckets(), ranked = [...D.vals.keys()].map(v => [v, cmpSum(D.vals.get(v), B.allMs).net]).sort((a, b) => b[1] - a[1]);
@@ -2352,7 +2352,7 @@ function cmpHtml(){
     const sim = hasStock ? cmpSim(D, r.p.v) : null, m = margin(r);
     return '<div class="cmp-row" data-focus="' + r.p.slot + '" style="--c:var(' + r.color + ')" title="' + dashEsc(r.name) + '">' +
       '<button type="button" class="cmp-card-x cmp-rank" data-v="' + dashEsc(r.p.v) + '" aria-label="Remove ' + dashEsc(r.name) + '"><b>' + (i + 1) + '</b><i>&times;</i></button>' +
-      '<div class="cmp-row-n"><span>' + dashEsc(r.name) + '</span><small>' + (allT ? (r.T.net / allT * 100).toFixed(1) + '%' : '—') + ' share' + (nc ? '' : ' · ' + (m == null ? '—' : m.toFixed(1) + '%') + ' margin') + (hasStock ? ' · SIM <b class="sim-m' + cmpSimTone(sim) + '">' + (sim == null ? '—' : sim.toFixed(1)) + '</b>' : '') + '</small></div>' +
+      '<div class="cmp-row-n"><span>' + dashEsc(r.name) + '</span><small>' + (allT ? (r.T.net / allT * 100).toFixed(1) + '%' : '—') + ' share · ' + (m == null ? '—' : m.toFixed(1) + '%') + ' margin' + (hasStock ? ' · SIM <b class="sim-m' + cmpSimTone(sim) + '">' + (sim == null ? '—' : sim.toFixed(1)) + '</b>' : '') + '</small></div>' +
       (cmpSpark(r, labels) || '<span></span>') +
       '<div class="cmp-row-v"><b>' + cmpFmt(r.total) + '</b><small class="' + (delta == null ? '' : delta < 0 ? 'down' : 'up') + '">' + (delta == null ? '' : cmpArrow(delta) + ' ' + Math.abs(delta).toFixed(1) + (ratio ? ' pts' : '%')) + '</small></div></div>';
   };
@@ -2396,16 +2396,16 @@ function cmpHtml(){
   const num = v => '<td' + (v != null && v < 0 ? ' class="sales-neg"' : '') + '>' + cmpFmt(v) + '</td>';
   const chg = (a, b) => a == null || b == null ? '<td class="sales-g">—</td>' : ratio ? '<td class="sales-g' + (a - b < 0 ? ' neg' : '') + '">' + (a - b > 0 ? '+' : '') + (a - b).toFixed(1) + ' pts</td>' : b > 0 ? salesGrowth(a, b) : '<td class="sales-g">—</td>';
   const stockTds = (v, isAll) => { if(!hasStock) return ''; const s = isAll ? [...D.stock.values()].reduce((t, x) => ({ cost: t.cost + x.cost, cogs3: t.cogs3 + x.cogs3 }), { cost: 0, cogs3: 0 }) : D.stock.get(v) || { cost: 0, cogs3: 0 }, m = s.cogs3 > 0 ? s.cost / (s.cogs3 / 3) : null; return '<td>' + dashCompact(s.cost) + '</td><td class="sim-m' + cmpSimTone(m) + '">' + (m == null ? '—' : m.toFixed(1)) + '</td>'; };
-  const tail = (r, w, v, isAll) => num(r.total) + (showVs ? num(r.prevTotal) + chg(r.total, r.prevTotal) : '') + '<td>' + salesPct(r.T.net, all.T.net, 1) + '</td>' + (nc ? '' : '<td>' + (margin(r) == null ? '—' : margin(r).toFixed(1) + '%') + '</td>') + stockTds(v, isAll) + '<td>' + (w == null ? '' : w + ' of ' + n) + '</td>';
+  const tail = (r, w, v, isAll) => num(r.total) + (showVs ? num(r.prevTotal) + chg(r.total, r.prevTotal) : '') + '<td>' + salesPct(r.T.net, all.T.net, 1) + '</td><td>' + (margin(r) == null ? '—' : margin(r).toFixed(1) + '%') + '</td>' + stockTds(v, isAll) + '<td>' + (w == null ? '' : w + ' of ' + n) + '</td>';
   const body = rows.map((r, j) => { const h = heat(r); return '<tr><td class="l"><i class="cmp-dot" style="background:var(' + r.color + ')"></i>' + dashEsc(r.name) + '</td>' + r.vals.map(v => '<td' + h(v) + (v != null && v < 0 ? ' class="sales-neg"' : '') + '>' + cmpFmt(v) + '</td>').join('') + tail(r, wins[j], r.p.v) + '</tr>'; }).join('');
-  const colsAfter = (showVs ? 2 : 0) + (nc ? 2 : 3) + (hasStock ? 2 : 0);
+  const colsAfter = (showVs ? 2 : 0) + 3 + (hasStock ? 2 : 0);
   const gap = rows.length === 2 && !ratio && cmp.show !== 'growth' && cmp.show !== 'share' ? '<tr class="band-total"><td class="l">Gap: first less second</td>' + rows[0].vals.map((v, i) => num(v == null || rows[1].vals[i] == null ? null : v - rows[1].vals[i])).join('') + num(rows[0].total == null || rows[1].total == null ? null : rows[0].total - rows[1].total) + '<td colspan="' + colsAfter + '"></td></tr>' : '';
   const allRow = '<tr class="band-total sales-grand"><td class="l"><b>All ' + dashEsc(dimName) + 's in the filter</b></td>' + all.vals.map(num).join('') + tail(all, null, null, true) + '</tr>';
   const totalHead = cmp.show === 'perday' ? 'Per day' : cmp.show === 'share' ? 'Share' : cmp.show === 'growth' ? 'Growth' : 'Total';
   const table = '<section class="dash-card wide tone-pos dash-bands"><h3>The numbers <span>' + dashEsc(mName) + (cmp.show === 'value' ? '' : ', ' + dashEsc(showName.toLowerCase())) + ' · darker cell: the row’s stronger period</span><button type="button" class="dash-btn ghost cmp-export" id="cmpExport">Export to Excel</button></h3>' +
-    '<div class="band-wrap"><table class="dash-table band-table sales-table cmp-table"><thead><tr><th class="l">' + dashEsc(dimName) + '</th>' + labels.map(l => '<th>' + dashEsc(l) + '</th>').join('') + '<th class="band-split">' + totalHead + '</th>' + (showVs ? '<th>Earlier</th><th>Change</th>' : '') + '<th>Share of Net</th>' + (nc ? '' : '<th>Margin %</th>') + (hasStock ? '<th>Stock cost</th><th>SIM</th>' : '') + '<th>Best in</th></tr></thead><tbody>' + body + gap + allRow + '</tbody></table></div>' +
-    '<p class="band-period-note sales-foot">Sales are held by month, so there is no true day-by-day: Per day is the period’s figure ÷ its days.' + (partial ? ' * ' + MONTHS[cmpPartial() % 12] + ' runs to ' + dashEsc(dashDate(SALES_AS_OF)) + (cmpLy() >= 0 ? '; like for like puts it against ' + MONTHS[cmpPartial() % 12] + ' last year to ' + dashEsc(dashDate(SALES_LY_TO)) + '.' : ', so compare it on Per day.') : '') + (nc ? '' : ' Margin leaves consignment sales out, values keep them in.') + (hasStock ? ' SIM: months of stock at the last 3 complete months’ COGS, as on SIM PIM.' : '') + (isStore ? ' Store sales are held by department, so only KAF/WOS, Category and Department filters apply here.' : '') + '</p></section>';
-  cmpExportData = { dimName, mName, perText, showName, labels, rows, all, showVs, wins, margin, nc };
+    '<div class="band-wrap"><table class="dash-table band-table sales-table cmp-table"><thead><tr><th class="l">' + dashEsc(dimName) + '</th>' + labels.map(l => '<th>' + dashEsc(l) + '</th>').join('') + '<th class="band-split">' + totalHead + '</th>' + (showVs ? '<th>Earlier</th><th>Change</th>' : '') + '<th>Share of Net</th><th>Margin %</th>' + (hasStock ? '<th>Stock cost</th><th>SIM</th>' : '') + '<th>Best in</th></tr></thead><tbody>' + body + gap + allRow + '</tbody></table></div>' +
+    '<p class="band-period-note sales-foot">Sales are held by month, so there is no true day-by-day: Per day is the period’s figure ÷ its days.' + (partial ? ' * ' + MONTHS[cmpPartial() % 12] + ' runs to ' + dashEsc(dashDate(SALES_AS_OF)) + (cmpLy() >= 0 ? '; like for like puts it against ' + MONTHS[cmpPartial() % 12] + ' last year to ' + dashEsc(dashDate(SALES_LY_TO)) + '.' : ', so compare it on Per day.') : '') + ' Margin leaves consignment sales out, values keep them in.' + (hasStock ? ' SIM: months of stock at the last 3 complete months’ COGS, as on SIM PIM.' : '') + (isStore ? ' Store sales are held by department, so only KAF/WOS, Category and Department filters apply here.' : '') + '</p></section>';
+  cmpExportData = { dimName, mName, perText, showName, labels, rows, all, showVs, wins, margin };
   // The picks down the left, the charts on the right
   return hero + controls + filters + verdict + '<div class="cmp-layout">' + cards + main + drivers + '</div>' + movers + table;
 }
@@ -2421,13 +2421,13 @@ function cmpExport(){
   const X = cmpExportData;
   const isPct = cmp.show === 'growth' || cmp.show === 'share' || cmp.measure === 'mPct' || cmp.measure === 'disc';
   const type = isPct ? 'pct1' : cmp.measure === 'asp' ? 'num2' : 'int', round = v => v == null || !isFinite(v) ? '' : Math.round(v * 100) / 100;
-  const line = (name, r, w) => [name, ...r.vals.map(round), round(r.total), ...(X.showVs ? [round(r.prevTotal)] : []), round(r.T.net / X.all.T.net * 100), ...(X.nc ? [] : [round(X.margin(r))]), w == null ? '' : w];
-  const header = [X.dimName, ...X.labels, 'Total', ...(X.showVs ? ['Earlier'] : []), 'Share of Net %', ...(X.nc ? [] : ['Margin %']), 'Best in (periods)'];
+  const line = (name, r, w) => [name, ...r.vals.map(round), round(r.total), ...(X.showVs ? [round(r.prevTotal)] : []), round(r.T.net / X.all.T.net * 100), round(X.margin(r)), w == null ? '' : w];
+  const header = [X.dimName, ...X.labels, 'Total', ...(X.showVs ? ['Earlier'] : []), 'Share of Net %', 'Margin %', 'Best in (periods)'];
   downloadXlsx('Compare ' + X.dimName + ' ' + X.perText.replace(/[^\w ]+/g, '') + '.xlsx', 'Compare', {
     title: X.dimName + ' vs ' + X.dimName + ' · ' + X.mName + (cmp.show === 'value' ? '' : ' · ' + X.showName), subtitle: X.perText + ' · ' + dashAsOfText(),
     header, rows: X.rows.map((r, j) => line(r.name, r, X.wins[j])).concat([line('All in the filter', X.all, null)]),
-    widths: [34, ...X.labels.map(() => 12), 13, ...(X.showVs ? [13] : []), 13, ...(X.nc ? [] : [10]), 12],
-    types: ['text', ...X.labels.map(() => type), type, ...(X.showVs ? [type] : []), 'pct1', ...(X.nc ? [] : ['pct1']), 'int'],
+    widths: [34, ...X.labels.map(() => 12), 13, ...(X.showVs ? [13] : []), 13, 10, 12],
+    types: ['text', ...X.labels.map(() => type), type, ...(X.showVs ? [type] : []), 'pct1', 'pct1', 'int'],
   });
 }
 function cmpAddPick(v){

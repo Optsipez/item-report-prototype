@@ -146,7 +146,7 @@ function canSeeVendorName(){ return CURRENT_ROLE === 'admin' || (CURRENT_PERMS.v
 function canExport(){ return CURRENT_ROLE === 'admin' || CURRENT_PERMS.export !== false; }
 function canSeeFob(){ return CURRENT_ROLE === 'admin' || CURRENT_PERMS.fob !== false; }
 function canSeeLCost(){ return CURRENT_ROLE === 'admin' || CURRENT_PERMS.lcost !== false; }
-// COGS & Margin (Sales Dashboard, Compare): not set = everyone but buyers
+// COGS & Margin AED (Sales Dashboard, Compare; Margin % stays): not set = everyone but buyers
 function canSeeCogs(){ return CURRENT_ROLE === 'admin' || (CURRENT_PERMS.cogs != null ? CURRENT_PERMS.cogs : CURRENT_ROLE !== 'buyer'); }
 const permsFrom = j => Object.fromEntries(PERM_KEYS.map(k => [k, j && typeof j[k] === 'boolean' ? j[k] : null]));
 // A change made by the admin reaches an open tab on its next page change or refresh
@@ -339,7 +339,7 @@ function openAccessScreen(){
       return '<div class="access-row"><span><b>' + nameE + '</b><small>' + idE + ' · ' + (e.title ? accessEsc(e.title) + ' (' + roleLabel(e.role) + ' access)' : roleLabel(e.role)) + (e.added ? ' · added here' : ch ? ' · password changed' : '') + '</small>' + seen + '</span>' +
         '<span class="access-btns"><button type="button" class="access-pw-btn" data-id="' + idE + '">Password</button>' +
         sw(idE, '', on, 'Sign in') + sw(idE, 'vendor', vOn, 'Vendor names') + sw(idE, 'export', xOn, 'Export') +
-        sw(idE, 'fob', P.fob !== false, 'FOB') + sw(idE, 'lcost', P.lcost !== false, 'L-Cost') + sw(idE, 'cogs', typeof P.cogs === 'boolean' ? P.cogs : e.role !== 'buyer', 'COGS & Margin') +
+        sw(idE, 'fob', P.fob !== false, 'FOB') + sw(idE, 'lcost', P.lcost !== false, 'L-Cost') + sw(idE, 'cogs', typeof P.cogs === 'boolean' ? P.cogs : e.role !== 'buyer', 'COGS & Margin AED') +
         '<button type="button" class="access-remove" data-id="' + idE + '" aria-label="Remove ' + nameE + '" title="Remove ' + nameE + '">&times;</button></span></div>' +
         (pwOpen === e.id ? '<form class="access-pw-form" data-id="' + idE + '"><input type="text" class="access-pw-input" placeholder="New password for ' + nameE + '" autocomplete="off">' +
           '<button type="submit">Save</button>' + (ch && !e.added ? '<button type="button" class="access-pw-reset">Use original</button>' : '') + '</form>' : '');
