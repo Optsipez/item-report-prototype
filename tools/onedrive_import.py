@@ -284,11 +284,13 @@ def read():
             rows, store = iter(Lines(keep, SALES_HEADER, 0, 1)), None
             log(name, 'from cache' + ('' if cached[name] == crc else ' (sheet re-saved in Excel, contents assumed unchanged)'))
         else: rows, store = sales_rows(wb, name), (LinesWriter(keep + '.part', SALES_HEADER) if '24-25' in name else None)
-        n = 0
+        n, live = 0, 'Live' in name
         for r in rows:
             if r[0] not in years: years[r[0]] = LinesWriter(os.path.join(ld, 'sales-%s.lines' % r[0]), SALES_HEADER)
             years[r[0]].add(r); months[country].add((int(r[0]), MON.index(r[1]))); n += 1
             if store: store.add(r)
+            # the day the sales run to: latest Date on the Live sheets (r[2] is Date, see SALES_HEADER)
+            if live and (last_day is None or r[2] > last_day): last_day = r[2]
         if store:
             store.close(); os.replace(keep + '.part', keep); cached[name] = crc; json.dump(cached, open(hist, 'w'))
         log(name, n, 'lines')
@@ -299,13 +301,7 @@ def read():
         miss = [MON[m][:3] + '-' + str(y) for y in range(2024, last[0] + 1) for m in range(12) if (y, m) <= last and (y, m) not in have]
         if miss: problems.append('%s sales missing for %s' % (country, ', '.join(miss)))
     if problems: sys.exit('STOP: nothing was built.\n  ' + '\n  '.join(problems))
-    # the day the sales run to
-    di = None
-    for name in SALES_SHEETS:
-        if 'Live' in name:
-            for r in wb[name].iter_rows(min_row=2, max_col=1, values_only=True):
-                if hasattr(r[0], 'year') and (last_day is None or r[0] > last_day): last_day = r[0]
-    sales_asof = last_day.strftime('%Y-%m-%d')
+    sales_asof = last_day.strftime('%Y-%m-%d')   # found while reading the Live sheets above (a second pass over them cost ~5 min)
 
     sales = {'Sales ' + y: years[y].close() for y in sorted(years)}
     sales['GRN Data'] = rows_of(wb['2XL -GRN Report'])
