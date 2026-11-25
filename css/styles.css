@@ -1784,6 +1784,9 @@ table.grid tbody tr.row-item td.wk-cell:hover{
 .po-dates .cal-btn{padding:3px;}
 /* Backward/Forward -- compact, matching the date boxes beside it. */
 .dash-scope .po-date-dir{flex:none;}
+.po-status-ms{position:relative;flex:none;min-width:180px;}
+.po-status-ms .dr-ms-btn{font-size:var(--fs-sm);font-weight:600;}
+.po-status-ms .dr-ms-panel{min-width:220px;}
 .dash-scope .po-date-dir select{width:auto;padding:5px 28px 5px 10px;font-size:var(--fs-sm);font-weight:600;}
 /* PO Data's "Show everything" sits at the right end of the dates line (no heading line). */
 .dash-scope .dash-scope-reset{flex:none;align-self:center;padding:6px 12px;font-size:var(--fs-xs);}

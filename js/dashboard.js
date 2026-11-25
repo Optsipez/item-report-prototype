@@ -693,10 +693,11 @@ const PO_DATE_FIELDS = [
 ];
 const poDataDates = { created: null, etd: null, eta: null };
 let poDateDir = 'back';   // 'back' (on or before) | 'fwd' (on or after)
-// Status dropdown: '' = every status, else one logistics status ('No status' = none).
-let poStatusPick = '';
+// Status dropdown: tick any number of logistics statuses ('No status' = none); [] = every status.
+let poStatusPick = [], poStatusOpen = false;
+document.addEventListener('click', e => { if(poStatusOpen && !e.target.closest('.po-status-ms')){ poStatusOpen = false; renderPOData(); } });
 const poStatusOf = po => poShipInfo(po).status || 'No status';
-const poDatesSet = () => !!poStatusPick || PO_DATE_FIELDS.some(f => poDataDates[f.key]);
+const poDatesSet = () => poStatusPick.length > 0 || PO_DATE_FIELDS.some(f => poDataDates[f.key]);
 // A PO's value for each date column, as YYYY-MM-DD: Revised ETD is the
 // revised ship date when there is one, otherwise the original ship date.
 function poDateValue(key, po, eta){
@@ -715,13 +716,16 @@ function poDatesMatch(po, eta){
 const PO_CAL_ICON = '<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><rect x="2" y="3" width="12" height="11" rx="2"/><path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3"/></svg>';
 function poDateBar(statusCounts){
   const sts = Object.keys(statusCounts).sort((a, b) => { const i = s => { const k = PO_STATUS_ORDER.indexOf(s); return k < 0 ? 99 : k; }; return i(a) - i(b); });
-  if(poStatusPick && !sts.includes(poStatusPick)) sts.push(poStatusPick);
-  const total = Object.values(statusCounts).reduce((a, b) => a + b, 0);
+  poStatusPick.forEach(s => { if(!sts.includes(s)) sts.push(s); });
+  const total = Object.values(statusCounts).reduce((a, b) => a + b, 0), sel = poStatusPick;
+  const sum = !sel.length ? 'All statuses (' + dashInt(total) + ')' : sel.length === 1 ? sel[0] : sel.length + ' statuses';
   return '<div class="po-dates">' +
-    '<label class="po-date-dir" title="Show only POs with this logistics status">' +
-      '<select id="poStatusPick"><option value="">All statuses (' + dashInt(total) + ')</option>' +
-      sts.map(s => '<option value="' + dashEsc(s) + '"' + (s === poStatusPick ? ' selected' : '') + '>' + dashEsc(s) + ' (' + dashInt(statusCounts[s] || 0) + ')</option>').join('') +
-      '</select></label>' +
+    '<div class="po-status-ms" title="Show only POs with the ticked logistics statuses">' +
+      '<button type="button" class="dr-ms-btn' + (sel.length ? ' dr-ms-active' : '') + '" id="poStatusBtn">' + dashEsc(sum) + '<span class="dr-ms-caret">▾</span></button>' +
+      (poStatusOpen ? '<div class="dr-ms-panel" id="poStatusPanel">' +
+        (sel.length ? '<button type="button" class="dr-ms-clear">Clear</button>' : '') +
+        sts.map(s => '<label class="dr-ms-opt' + (sel.includes(s) ? ' dr-ms-checked' : '') + '"><input type="checkbox" value="' + dashEsc(s) + '"' + (sel.includes(s) ? ' checked' : '') + '><span class="dr-ms-lbl">' + dashEsc(s) + ' (' + dashInt(statusCounts[s] || 0) + ')</span></label>').join('') +
+      '</div>' : '') + '</div>' +
     '<label class="po-date-dir" title="Backward shows POs on or before the dates you pick; Forward shows them on or after">' +
       '<select id="poDateDir"><option value="back"' + (poDateDir === 'back' ? ' selected' : '') + '>Backward</option>' +
       '<option value="fwd"' + (poDateDir === 'fwd' ? ' selected' : '') + '>Forward</option></select></label>' +
@@ -737,17 +741,24 @@ function poDateBar(statusCounts){
     }).join('') +
   '</div>';
 }
-const poDateChips = () => (poStatusPick ? dashChip('data-pst="1"', 'Status', poStatusPick) : '') + PO_DATE_FIELDS.filter(f => poDataDates[f.key]).map(f => dashChip('data-dk="' + f.key + '"', f.label, (poDateDir === 'back' ? 'on/before ' : 'on/after ') + formatDMY(poDataDates[f.key]))).join('');
+const poDateChips = () => (poStatusPick.length ? dashChip('data-pst="1"', 'Status', poStatusPick.join(', ')) : '') + PO_DATE_FIELDS.filter(f => poDataDates[f.key]).map(f => dashChip('data-dk="' + f.key + '"', f.label, (poDateDir === 'back' ? 'on/before ' : 'on/after ') + formatDMY(poDataDates[f.key]))).join('');
 function poWireDateBar(root){
   const dir = root.querySelector('#poDateDir');
   if(dir) dir.addEventListener('change', () => { poDateDir = dir.value; renderPOData(); });
-  const st = root.querySelector('#poStatusPick');
-  if(st) st.addEventListener('change', () => { poStatusPick = st.value; renderPOData(); });
-  root.querySelectorAll('.dash-chips .chip[data-pst]').forEach(chip => chip.addEventListener('click', () => { poStatusPick = ''; renderPOData(); }));
+  const stBtn = root.querySelector('#poStatusBtn'), stPanel = root.querySelector('#poStatusPanel');
+  if(stBtn) stBtn.addEventListener('click', e => { e.stopPropagation(); poStatusOpen = !poStatusOpen; renderPOData(); });
+  if(stPanel){
+    stPanel.addEventListener('click', e => e.stopPropagation());
+    stPanel.querySelectorAll('input[type=checkbox]').forEach(cb => cb.addEventListener('change', () => {
+      poStatusPick = [...stPanel.querySelectorAll('input:checked')].map(x => x.value); renderPOData(); }));
+    const clr = stPanel.querySelector('.dr-ms-clear');
+    if(clr) clr.addEventListener('click', () => { poStatusPick = []; renderPOData(); });
+  }
+  root.querySelectorAll('.dash-chips .chip[data-pst]').forEach(chip => chip.addEventListener('click', () => { poStatusPick = []; renderPOData(); }));
   // Registered before the Show me bar's own reset handler (which re-renders),
   // so "Show everything" clears the dates and status too.
   const reset = root.querySelector('#dashReset');
-  if(reset) reset.addEventListener('click', () => { poStatusPick = ''; PO_DATE_FIELDS.forEach(f => { poDataDates[f.key] = null; }); });
+  if(reset) reset.addEventListener('click', () => { poStatusPick = []; poStatusOpen = false; PO_DATE_FIELDS.forEach(f => { poDataDates[f.key] = null; }); });
   root.querySelectorAll('.dash-chips .chip[data-dk]').forEach(chip => chip.addEventListener('click', () => { poDataDates[chip.dataset.dk] = null; renderPOData(); }));
   root.querySelectorAll('.po-dates .date-field').forEach(box => {
     const key = box.dataset.dk;
@@ -823,7 +834,7 @@ function renderPOData(){
   // PO count per status before the status pick, for the dropdown.
   const statusCounts = {};
   new Set(baseLines.map(l => l[0])).forEach(po => { const s = poStatusOf(po); statusCounts[s] = (statusCounts[s] || 0) + 1; });
-  const lines = poDataItem || !poStatusPick ? baseLines : baseLines.filter(l => poStatusOf(l[0]) === poStatusPick);
+  const lines = poDataItem || !poStatusPick.length ? baseLines : baseLines.filter(l => poStatusPick.includes(poStatusOf(l[0])));
   const itemOf = poDataItem && DASH_ITEM_BY_CODE[poDataItem];
 
   const byVendor = {};
