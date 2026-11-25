@@ -295,13 +295,9 @@ button{font-family:inherit;}
    cards sit on top of it). Scoped with :has() so Item Lookup's rail, which
    shares the .rail element, stays as it was. Headings/counts use a darker
    text color here because the default faint grey is too pale on a tint. */
-/* All Products / Pictures: no left rail, the filters are a dropdown row (.filter-bar) */
-/* The rail shrinks to a blank 16px gutter: every offset built on --rail-w (.main, the fixed
-   toolbar, the frozen columns) keeps working, and cells scrolled sideways still pass under it. */
-body.rail-off{--rail-w:16px;}
-body.rail-off .rail{padding:0;border:none;box-shadow:none;background:var(--canvas);}
-body.rail-off .rail > *, body.rail-off .rail-resizer{display:none;}
-.grid-toolbar #railAll.filter-bar.active{margin:0 var(--sp-3) var(--sp-2) 0;}
+.rail:has(#railAll.active){background:#d9e6f5;}
+.rail:has(#railAll.active) h2,
+.rail:has(#railAll.active) .filters-head .count{color:var(--ink-soft);}
 /* Hidden when the person may not see vendor names / export -- auth.js puts .no-vendor /
    .no-export on <body> (User Access switches; buyers default to no vendor names). */
 body.no-vendor .vendor-name-only{display:none !important;}
@@ -1084,22 +1080,21 @@ table.matrix.pics-table th:last-child,table.matrix.pics-table td:last-child{text
    push the panel into a stray few-pixel scroll), and never grow to fit their own option
    lists -- min-height:0 / minmax(0,1fr) is essential: without it the container grows to fit every
    filter's full option list (hundreds of vendor codes) instead of sharing the height. */
-/* The filter row: Filters · one dropdown button per filter · Clear all */
-#railAll.filter-bar.active{display:flex;flex-direction:row;align-items:center;flex-wrap:wrap;gap:var(--sp-2);overflow:visible;margin:0 0 var(--sp-4);position:relative;z-index:30;}
-.filter-bar-k{font-size:var(--fs-2xs);font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--ink-faint);margin-right:2px;}
-#filterBlocks{display:contents;}   /* its buttons wrap in the bar's own row, Clear all right after them */
-.filter-block{position:relative;}
+/* The rail's filters: one dropdown button per filter, stacked; the open one's list
+   unfolds right under its button, inside the rail (the rail scrolls if it runs long). */
+#filterBlocks{display:flex;flex-direction:column;gap:var(--sp-2);}
 .filter-btn{
-  display:inline-flex;align-items:center;gap:6px;cursor:pointer;
+  display:flex;align-items:center;gap:6px;width:100%;cursor:pointer;text-align:left;
   font:inherit;font-size:var(--fs-xs);font-weight:600;color:var(--ink-soft);
   background:var(--panel);border:1px solid var(--line-strong);border-radius:var(--r-sm);
-  padding:6px 10px;box-shadow:var(--sh-xs);transition:border-color var(--t-fast),background var(--t-fast),color var(--t-fast);
+  padding:8px 10px;box-shadow:var(--sh-xs);transition:border-color var(--t-fast),background var(--t-fast),color var(--t-fast);
 }
+.filter-btn .lbl-text{flex:1;}
 .filter-btn:hover{border-color:var(--primary-line);color:var(--ink);}
 .filter-btn:focus-visible{outline:none;box-shadow:var(--ring);}
 .filter-block.open .filter-btn{border-color:var(--primary);color:var(--ink);}
 .filter-block.set .filter-btn{background:var(--primary-weak);border-color:var(--primary-line);color:var(--primary-hover);}
-.filter-btn .lbl-text{white-space:nowrap;}
+.filter-btn .lbl-text{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .filter-btn .ico{
   width:11px;height:11px;flex:none;background:var(--primary);opacity:.8;
   -webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;
@@ -1109,11 +1104,10 @@ table.matrix.pics-table th:last-child,table.matrix.pics-table td:last-child{text
 .filter-btn .n:empty{display:none;}
 .filter-btn .n{font-size:var(--fs-2xs);color:#fff;font-weight:700;background:var(--primary);padding:0 6px;border-radius:var(--r-pill);line-height:16px;}
 .filter-btn .caret{font-size:10px;color:var(--ink-faint);}
-/* the dropdown under its button */
+/* the dropdown, unfolded under its button */
 .filter-pop{
-  display:none;position:absolute;top:calc(100% + 4px);left:0;z-index:60;
-  width:280px;max-width:calc(100vw - 32px);padding:8px;
-  background:var(--panel);border:1px solid var(--line-strong);border-radius:var(--r-md);box-shadow:var(--sh-lg, 0 12px 28px rgba(15,23,42,.18));
+  display:none;margin-top:4px;padding:8px;
+  background:var(--panel);border:1px solid var(--line-strong);border-radius:var(--r-md);box-shadow:var(--sh-sm);
 }
 .filter-block.open .filter-pop{display:block;}
 .filter-opts{

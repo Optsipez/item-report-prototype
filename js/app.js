@@ -731,12 +731,6 @@ function setView(view){
   navCompare.classList.toggle('active', isCompare);
   railLookup.classList.toggle('active', isLookup);
   railAll.classList.toggle('active', isAll || isGal);   // Pictures uses the All Products filters
-  // their filters are a dropdown row above the page now: no left rail on these two
-  document.body.classList.toggle('rail-off', isAll || isGal);
-  if(!(isAll || isGal)) closeFilterDrops();
-  // one filter row, moved to where it's needed: All Products' pinned toolbar, or the top of Pictures
-  if(isAll) document.querySelector('#viewAll .grid-toolbar').prepend(railAll);
-  if(isGal) viewGallery.prepend(railAll);
   viewDash.classList.toggle('active', isDash);
   viewLookup.classList.toggle('active', isLookup);
   viewAll.classList.toggle('active', isAll);
@@ -4149,10 +4143,10 @@ function filterIconUrl(label){
   return svg ? 'data:image/svg+xml,' + encodeURIComponent(svg) : '';
 }
 
-/* Filters are a row of dropdowns above All Products / Pictures (user, 2026-11-25):
-   each one a button (name + how many ticked) that opens its checkbox list, with
-   its search box on top where it has one. Still multi-select; one open at a time;
-   a click outside or Esc closes it. */
+/* Filters are dropdowns in the left rail (user, 2026-11-25: dropdowns, but kept in the
+   rail): each one a button (name + how many ticked) that opens its checkbox list right
+   under it, with its search box on top where it has one. Still multi-select; one open
+   at a time; a click outside the rail's filters or Esc closes it. */
 function renderFilterBlocks(){
   const wrap = document.getElementById('filterBlocks');
   wrap.innerHTML = '';
@@ -4171,11 +4165,7 @@ function renderFilterBlocks(){
       closeFilterDrops();
       block.classList.toggle('open', open);
       btn.setAttribute('aria-expanded', String(open));
-      if(open){
-        pop.style.left = ''; pop.style.right = '';
-        if(pop.getBoundingClientRect().right > innerWidth - 8){ pop.style.left = 'auto'; pop.style.right = '0'; }   // near the right edge: open leftwards
-        const s = block.querySelector('.filter-search'); if(s) s.focus();
-      }
+      if(open){ const s = block.querySelector('.filter-search'); if(s) s.focus(); }
     });
     block.appendChild(btn);
     const pop = document.createElement('div');
