@@ -164,13 +164,23 @@ function adminOverviewHtml(st){
   const row = (name, detail, t, age, go) => '<div class="adm-feed"><i class="adm-dot-s ' + t + '"></i><div class="adm-feed-t"><b>' + name + '</b><small>' + detail + '</small></div><span class="adm-feed-age ' + t + '">' + age + '</span>' +
     (go ? '<button type="button" class="adm-btn sm" data-go="' + go + '">Upload</button>' : '<span></span>') + '</div>';
   const po = st.po || {}, opt = st.opt || {};
-  const dStock = data ? admDaysOld(STOCK_AS_OF) : null, dSales = data ? admDaysOld(SALES_AS_OF) : null, dPo = po.po ? admDaysOld(po.po.asOf) : null;
-  const dLog = po.log ? admDaysOld(String(po.log.at).slice(0, 10)) : null;
+  const dStock = data ? admDaysOld(STOCK_AS_OF) : null, dSales = data ? admDaysOld(SALES_AS_OF) : null;
+  // PO Data and Logistics come in with the automatic import (IT's workbook + the PO Logistic
+  // Status file on SharePoint) or by hand from Upload PO Data: show whichever is newer.
+  const autoPo = typeof DATA_AS_OF !== 'undefined' && (!po.po || DATA_AS_OF > po.po.asOf) ? DATA_AS_OF : null;
+  const autoLog = typeof LOGISTICS_AS_OF !== 'undefined' && LOGISTICS_AS_OF && (!po.log || new Date(LOGISTICS_AS_OF) > new Date(po.log.at)) ? LOGISTICS_AS_OF : null;
+  const localDay = t => { const d = new Date(t); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  const dPo = autoPo ? admDaysOld(autoPo) : po.po ? admDaysOld(po.po.asOf) : null;
+  const dLog = autoLog ? admDaysOld(localDay(autoLog)) : po.log ? admDaysOld(localDay(po.log.at)) : null;
+  const poText = autoPo ? 'PO Data sheet of IT’s workbook · file date ' + admDate(autoPo) + ' · automatic import'
+    : po.po ? admEsc(po.po.name) + ' · file date ' + admDate(po.po.asOf) + ' · uploaded ' + admWhen(po.po.at) : st.po ? 'Not uploaded here yet' : 'Server not reached';
+  const logText = autoLog ? 'PO Logistic Status on SharePoint · saved by logistics ' + admWhen(autoLog) + ' · automatic import'
+    : po.log ? admEsc(po.log.name) + ' · uploaded ' + admWhen(po.log.at) : st.po ? 'Not uploaded here yet' : 'Server not reached';
   const feeds = '<div class="adm-card"><div class="adm-card-h"><h3>Data status</h3><span>what the app is running on</span></div>' +
     row('Stock', data ? 'Stock as of ' + admDate(STOCK_AS_OF) + ' · OneDrive import' : 'Loading…', tone(dStock, 1, 3), ageText(dStock)) +
     row('Sales', data ? 'Sales to ' + admDate(SALES_AS_OF) + ' · ' + admN(ITEMS.length) + ' items' : 'Loading…', tone(dSales, 2, 4), ageText(dSales)) +
-    row('PO Data (IT)', po.po ? admEsc(po.po.name) + ' · file date ' + admDate(po.po.asOf) + ' · uploaded ' + admWhen(po.po.at) : st.po ? 'Not uploaded here yet' : 'Server not reached', st.po ? tone(dPo, 3, 7) : 'off', ageText(dPo), 'po') +
-    row('Logistics Status', po.log ? admEsc(po.log.name) + ' · uploaded ' + admWhen(po.log.at) : st.po ? 'Not uploaded here yet' : 'Server not reached', st.po ? tone(dLog, 7, 14) : 'off', ageText(dLog), 'po') +
+    row('PO Data (IT)', poText, dPo != null ? tone(dPo, 3, 7) : 'off', ageText(dPo), 'po') +
+    row('Logistics Status', logText, dLog != null ? tone(dLog, 7, 14) : 'off', ageText(dLog), 'po') +
     row('Option CDGSP', opt.live ? admEsc(opt.live.name) + ' · ' + admN(opt.live.rows) + ' PUDAs · uploaded ' + admWhen(opt.live.at) : st.opt ? 'Not uploaded yet: Option Count has no benchmark' : 'Server not reached', opt.live ? 'good' : st.opt ? 'bad' : 'off', opt.live ? 'set' : st.opt ? 'missing' : '', 'cdgsp') +
     row('Product pictures', typeof IMG_VER !== 'undefined' ? admN(Object.keys(IMG_VER).length) + ' pictures on the server' : 'Loading…', 'good', '') + '</div>';
   // Recent sign-ins
@@ -182,7 +192,8 @@ function adminOverviewHtml(st){
   // Needs attention: one line each, with where to fix it
   const todo = [];
   if(dStock != null && dStock > 1) todo.push(['warn', 'Stock data is ' + ageText(dStock), 'Run the OneDrive import on the PC', null]);
-  if(dPo != null && dPo > 7) todo.push(['warn', 'The PO file is ' + ageText(dPo), 'Upload the latest PO Data from IT', 'po']);
+  if(dPo != null && dPo > 7) todo.push(['warn', 'The PO file is ' + ageText(dPo), 'IT’s workbook hasn’t brought new PO data; check with IT, or upload it by hand', 'po']);
+  if(dLog != null && dLog > 7) todo.push(['warn', 'Logistics Status is ' + ageText(dLog), 'Logistics haven’t saved a new PO Logistic Status on SharePoint; ask them, or upload it by hand', 'po']);
   if(st.opt && !opt.live) todo.push(['bad', 'Option CDGSP not uploaded', 'Option Count shows no benchmark until it is', 'cdgsp']);
   away30.slice(-3).reverse().forEach(a => todo.push(['bad', admEsc(a.name || a.id) + ' signed in from ' + admEsc(placeText(a)), admWhen(a.t), 'signins']));
   const off = P.filter(p => !p.on);

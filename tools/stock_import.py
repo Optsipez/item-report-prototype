@@ -22,6 +22,7 @@ from salesval import sales_values, dept_store_months
 
 STOCK_PKL, SHEET, SALES_PKL, SRC, OUT, ASOF, STOCK_NAME, SALES_NAME, SALES_ASOF = sys.argv[1:10]
 PO_ASOF = sys.argv[10] if len(sys.argv) > 10 else None   # needed when the sales cache has PO Data + Logistics Status + SetUp
+LOG_ASOF = sys.argv[11] if len(sys.argv) > 11 else ''    # when logistics last saved PO Logistic Status (UTC), for the admin console
 dump = lambda v: json.dumps(v, separators=(',', ':'), ensure_ascii=False)
 def as_num(v):
     if isinstance(v, bool): return int(v)
@@ -296,7 +297,8 @@ if po_built:
       '   DATA_AS_OF is the PO export date -- a PO whose Fnl ETA is before it and\n'
       '   is still listed here is late. See dashboard.js.\n'
       '   ============================================================ */\n'
-      "const DATA_AS_OF = '" + PO_ASOF + "';\n"
+      "const DATA_AS_OF = '" + PO_ASOF + "';\n" +
+      ("/* When logistics last saved the PO Logistic Status file used here (UTC). */\nconst LOGISTICS_AS_OF = '" + LOG_ASOF + "';\n" if LOG_ASOF else '') +
       'const PO_LINES = ' + dump(po_lines) + ';\n'
       '/* PO Creation Date per PO (earliest if a PO has several). */\n'
       'const PO_CREATED = ' + dump(po_created) + ';\n'

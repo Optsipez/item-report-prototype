@@ -242,7 +242,7 @@ def main():
     b = json.load(open(os.path.join(CACHE, 'build-info.json')))
     sp, ap, out = os.path.join(CACHE, 'stock.pkl'), os.path.join(CACHE, 'sales.pkl'), os.path.join(CACHE, 'out')
     subprocess.run([sys.executable, os.path.join(TOOLS, 'stock_import.py'), sp, 'Raw - Stock Data', ap, os.path.join(REPO, 'js'), out,
-                    b['asof'], b['src'], b['src'], b['sales_asof'], b['asof']], check=True)
+                    b['asof'], b['src'], b['src'], b['sales_asof'], b['asof'], b.get('logistics', '')], check=True)
     stock, sales = pickle.load(open(sp, 'rb')), pickle.load(open(ap, 'rb'))
     err, note = check(stock, sales, out, os.path.join(REPO, 'js'))
     report = '\n'.join(['CHECK ' + n for n in note] + ['ERROR ' + e for e in err])
@@ -315,7 +315,8 @@ def read():
 
     sp, ap = os.path.join(CACHE, 'stock.pkl'), os.path.join(CACHE, 'sales.pkl')
     pickle.dump(stock, open(sp, 'wb')); pickle.dump(sales, open(ap, 'wb'))
-    json.dump({'asof': asof, 'sales_asof': sales_asof, 'src': 'OneDrive ' + BOOK + ' (' + modified.strftime('%d-%b-%y %H:%M') + ')'},
+    json.dump({'asof': asof, 'sales_asof': sales_asof, 'src': 'OneDrive ' + BOOK + ' (' + modified.strftime('%d-%b-%y %H:%M') + ')',
+               'logistics': meta.get(LOGI, '')},   # when logistics last saved their file (UTC), shown in the admin console
               open(os.path.join(CACHE, 'build-info.json'), 'w'))
 
 if __name__ == '__main__': main()
