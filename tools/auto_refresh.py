@@ -101,11 +101,25 @@ def main():
     set_status('idle', done=head[:7])
     log('LIVE %s: %s' % (head[:7], ', '.join(what)))
 
+def newer_on_sharepoint():
+    """True if the workbook or logistics file was saved again since the last import."""
+    files = O.folder_files()[1]
+    meta = json.load(open(os.path.join(O.CACHE, 'meta.json')))
+    return any(n in files and files[n]['TimeLastModified'] != meta.get(n) for n in (O.BOOK, O.LOGI))
+
 if __name__ == '__main__':
     os.makedirs(O.CACHE, exist_ok=True)
     if os.path.exists(LOCK) and time.time() - os.path.getmtime(LOCK) < 3600: log('SKIP: previous run still going'); sys.exit()
     open(LOCK, 'w').close()
-    try: main()
+    try:
+        # An import takes ~15 min and checks falling inside it are skipped, so a file IT
+        # saves meanwhile (often the second of the two, minutes after the first) would
+        # wait for the next window. Look again when done; a failed import isn't retried
+        # (meta.json already has that file), and 3 rounds at most.
+        for _ in range(3):
+            main()
+            if not newer_on_sharepoint(): break
+            log('saved again on SharePoint during this run -> another round')
     except Exception:
         log('ERROR\n' + traceback.format_exc())
         try: set_status('idle')
