@@ -641,6 +641,7 @@ body.view-dashboard .main{margin-left:0;padding-left:var(--sp-7);}
   box-shadow:0 0 0 1px var(--line);transition:transform .15s ease;vertical-align:middle;}
 .item-thumb[data-big]:hover{box-shadow:0 0 0 2px var(--primary);}
 .item-thumb[data-big], .item-photo img[data-big]{cursor:zoom-in;}
+.po-sheet td.po-photo{padding:3px 6px;text-align:center;}
 .thumb-pop{position:fixed;z-index:900;width:320px;height:320px;object-fit:contain;background:#fff;
   border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 32px rgba(15,23,42,.22);pointer-events:none;}
 .thumb-pop[hidden]{display:none;}
