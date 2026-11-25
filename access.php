@@ -24,7 +24,7 @@
 //        password, needs the current one; every open admin pass stops working
 //   POST {"action": "signedin", "id"}      -> records where this sign-in came from
 //   POST {"token", "id", "allowed"}     -> switches one person, admin only
-//   POST {"token", "action": "perm", "id", "key": "vendor"|"export"|"fob"|"lcost", "value"} -> sees vendor
+//   POST {"token", "action": "perm", "id", "key": "vendor"|"export"|"fob"|"lcost"|"cogs", "value"} -> sees vendor
 //        names / may export / sees FOB / sees L-Cost, admin only
 //   POST {"token", "id", "newPassword"} -> sets one person's password, admin only;
 //        "" puts them back on the password in js/auth.js
@@ -45,7 +45,7 @@ function done($code, $body) { http_response_code($code); echo json_encode($body)
 function norm($v) { return strtoupper(trim((string)$v)); }
 function summary($data) { return array('blocked' => $data['blocked'], 'changed' => array_map('strval', array_keys($data['passwords'])), 'last' => (object)$data['last'], 'users' => array_values($data['users']), 'removed' => $data['removed'], 'perms' => (object)$data['perms']); }
 // Vendor names / export as the admin set them; null where not set (the app uses the role's default)
-function perms($data, $id) { $p = isset($data['perms'][$id]) ? $data['perms'][$id] : array(); $out = array(); foreach (array('vendor', 'export', 'fob', 'lcost') as $k) $out[$k] = isset($p[$k]) ? $p[$k] : null; return $out; }
+function perms($data, $id) { $p = isset($data['perms'][$id]) ? $data['perms'][$id] : array(); $out = array(); foreach (array('vendor', 'export', 'fob', 'lcost', 'cogs') as $k) $out[$k] = isset($p[$k]) ? $p[$k] : null; return $out; }
 function admin_ok($file, $pw) { return is_file($file) && password_verify((string)$pw, trim(file_get_contents($file))); }
 function save($file, $data) { if (file_put_contents($file, json_encode($data), LOCK_EX) === false) done(500, array('error' => 'Could not save on the server')); }
 // [country code, emirate/state] for an IPv4 address: binary search over 6-byte
@@ -135,7 +135,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $data['blocked'] = array_values(array_diff($data['blocked'], array($id)));
   } elseif ($action === 'perm') {
     $key = isset($in['key']) ? $in['key'] : '';
-    if (!in_array($key, array('vendor', 'export', 'fob', 'lcost'), true)) done(400, array('error' => 'Bad request'));
+    if (!in_array($key, array('vendor', 'export', 'fob', 'lcost', 'cogs'), true)) done(400, array('error' => 'Bad request'));
     $data['perms'][$id][$key] = !empty($in['value']);
   } elseif (array_key_exists('newPassword', $in)) {
     $pw = (string)$in['newPassword'];
