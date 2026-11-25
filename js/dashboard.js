@@ -693,7 +693,10 @@ const PO_DATE_FIELDS = [
 ];
 const poDataDates = { created: null, etd: null, eta: null };
 let poDateDir = 'back';   // 'back' (on or before) | 'fwd' (on or after)
-const poDatesSet = () => PO_DATE_FIELDS.some(f => poDataDates[f.key]);
+// Status dropdown: '' = every status, else one logistics status ('No status' = none).
+let poStatusPick = '';
+const poStatusOf = po => poShipInfo(po).status || 'No status';
+const poDatesSet = () => !!poStatusPick || PO_DATE_FIELDS.some(f => poDataDates[f.key]);
 // A PO's value for each date column, as YYYY-MM-DD: Revised ETD is the
 // revised ship date when there is one, otherwise the original ship date.
 function poDateValue(key, po, eta){
@@ -710,8 +713,15 @@ function poDatesMatch(po, eta){
   });
 }
 const PO_CAL_ICON = '<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><rect x="2" y="3" width="12" height="11" rx="2"/><path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3"/></svg>';
-function poDateBar(){
+function poDateBar(statusCounts){
+  const sts = Object.keys(statusCounts).sort((a, b) => { const i = s => { const k = PO_STATUS_ORDER.indexOf(s); return k < 0 ? 99 : k; }; return i(a) - i(b); });
+  if(poStatusPick && !sts.includes(poStatusPick)) sts.push(poStatusPick);
+  const total = Object.values(statusCounts).reduce((a, b) => a + b, 0);
   return '<div class="po-dates">' +
+    '<label class="po-date-dir" title="Show only POs with this logistics status">' +
+      '<select id="poStatusPick"><option value="">All statuses (' + dashInt(total) + ')</option>' +
+      sts.map(s => '<option value="' + dashEsc(s) + '"' + (s === poStatusPick ? ' selected' : '') + '>' + dashEsc(s) + ' (' + dashInt(statusCounts[s] || 0) + ')</option>').join('') +
+      '</select></label>' +
     '<label class="po-date-dir" title="Backward shows POs on or before the dates you pick; Forward shows them on or after">' +
       '<select id="poDateDir"><option value="back"' + (poDateDir === 'back' ? ' selected' : '') + '>Backward</option>' +
       '<option value="fwd"' + (poDateDir === 'fwd' ? ' selected' : '') + '>Forward</option></select></label>' +
@@ -727,14 +737,17 @@ function poDateBar(){
     }).join('') +
   '</div>';
 }
-const poDateChips = () => PO_DATE_FIELDS.filter(f => poDataDates[f.key]).map(f => dashChip('data-dk="' + f.key + '"', f.label, (poDateDir === 'back' ? 'on/before ' : 'on/after ') + formatDMY(poDataDates[f.key]))).join('');
+const poDateChips = () => (poStatusPick ? dashChip('data-pst="1"', 'Status', poStatusPick) : '') + PO_DATE_FIELDS.filter(f => poDataDates[f.key]).map(f => dashChip('data-dk="' + f.key + '"', f.label, (poDateDir === 'back' ? 'on/before ' : 'on/after ') + formatDMY(poDataDates[f.key]))).join('');
 function poWireDateBar(root){
   const dir = root.querySelector('#poDateDir');
   if(dir) dir.addEventListener('change', () => { poDateDir = dir.value; renderPOData(); });
+  const st = root.querySelector('#poStatusPick');
+  if(st) st.addEventListener('change', () => { poStatusPick = st.value; renderPOData(); });
+  root.querySelectorAll('.dash-chips .chip[data-pst]').forEach(chip => chip.addEventListener('click', () => { poStatusPick = ''; renderPOData(); }));
   // Registered before the Show me bar's own reset handler (which re-renders),
-  // so "Show everything" clears the dates too.
+  // so "Show everything" clears the dates and status too.
   const reset = root.querySelector('#dashReset');
-  if(reset) reset.addEventListener('click', () => PO_DATE_FIELDS.forEach(f => { poDataDates[f.key] = null; }));
+  if(reset) reset.addEventListener('click', () => { poStatusPick = ''; PO_DATE_FIELDS.forEach(f => { poDataDates[f.key] = null; }); });
   root.querySelectorAll('.dash-chips .chip[data-dk]').forEach(chip => chip.addEventListener('click', () => { poDataDates[chip.dataset.dk] = null; renderPOData(); }));
   root.querySelectorAll('.po-dates .date-field').forEach(box => {
     const key = box.dataset.dk;
@@ -806,7 +819,11 @@ function renderPOData(){
   const showVendor = canSeeVendorName();
   const vname = c => showVendor ? (VENDOR_CODE_TO_NAME[c] || c) : c;
   if(!poDataScope) poDataLoadScope();
-  const lines = poDataItem ? PO_LINES.filter(l => l[1] === poDataItem) : PO_LINES.filter(l => dashLineInScope(l, poDataScope) && poDatesMatch(l[0], l[4]));
+  const baseLines = poDataItem ? PO_LINES.filter(l => l[1] === poDataItem) : PO_LINES.filter(l => dashLineInScope(l, poDataScope) && poDatesMatch(l[0], l[4]));
+  // PO count per status before the status pick, for the dropdown.
+  const statusCounts = {};
+  new Set(baseLines.map(l => l[0])).forEach(po => { const s = poStatusOf(po); statusCounts[s] = (statusCounts[s] || 0) + 1; });
+  const lines = poDataItem || !poStatusPick ? baseLines : baseLines.filter(l => poStatusOf(l[0]) === poStatusPick);
   const itemOf = poDataItem && DASH_ITEM_BY_CODE[poDataItem];
 
   const byVendor = {};
@@ -915,7 +932,7 @@ function renderPOData(){
     '</div>' +
     (poDataItem ? '<div class="po-item-bar"><span>Only item <b>' + dashEsc(poDataItem) + '</b>' + (itemOf ? ' · ' + dashEsc(itemOf['Description'] || '') + ' · PO Qty ' + dashInt(Number(itemOf['PO-Qty']) || 0) : '') + '</span>' +
         '<button type="button" class="dash-btn ghost" id="poDataAll">Show all POs</button></div>'
-      : poDataHeaderCollapsed ? '' : dashScopeBar(poDataScope, poDataVendorAmbiguous, { headless: true, extra: poDateBar(), chips: poDateChips(), listPrefix: 'po', anySet: poDatesSet(), baseItems: poDataItems() })) +
+      : poDataHeaderCollapsed ? '' : dashScopeBar(poDataScope, poDataVendorAmbiguous, { headless: true, extra: poDateBar(statusCounts), chips: poDateChips(), listPrefix: 'po', anySet: poDatesSet(), baseItems: poDataItems() })) +
     '</div>' +
     (lines.length ? '' : '<p class="dash-empty">' + (poDataItem ? 'No open PO lines for this item.' : 'No open PO lines match these filters and dates.') + '</p>') +
     (!lines.length ? '' : '<div class="dash-table-scroll podata-scroll"><table class="dash-table po-sheet"><thead>' +
