@@ -1694,7 +1694,8 @@ function renderGallery(){
       '<div class="gal-pic">' + (src ? '<img src="' + src + '" loading="lazy" alt="">' : '<span class="gal-nopic">No picture</span>') +
       (cpc ? '<span class="gal-cpc"' + (src ? ' data-big="' + src + '"' : ' title="Plan code (CPC)"') + '>' + escHtml(cpc) + '</span>' : '') + '</div>' +
       '<figcaption><div class="gal-name"><b>' + escHtml(c) + '</b> - ' + escHtml(it['Description']) + '</div>' +
-      '<div class="gal-qty"' + (soh <= 0 && po <= 0 ? ' title="No stock and nothing on order"' : '') + '>SOH <b>' + fmtInt(soh) + '</b> - PO <b>' + fmtInt(po) + '</b></div></figcaption>' +
+      '<div class="gal-qty"' + (soh <= 0 && po <= 0 ? ' title="No stock and nothing on order"' : '') + '>SOH <b>' + fmtInt(soh) + '</b> - PO <b>' + fmtInt(po) + '</b></div>' +
+      '<div class="gal-qty" title="Prices in AED">Was <b>' + (Number(it['Was (Aed)']) ? fmtMoney(it['Was (Aed)'], 0) : '—') + '</b> - Now <b>' + (Number(it['Now (Aed)']) ? fmtMoney(it['Now (Aed)'], 0) : '—') + '</b></div></figcaption>' +
     '</figure>';
   }).join('') || '<p class="gal-empty">No ' + (showMissing ? 'items' : 'pictures') + ' for these filters.</p>';
 }
