@@ -69,15 +69,6 @@
       </div>
     </div>
 
-    <!-- All Products filters -->
-    <div id="railAll" class="rail-panel">
-      <div class="filters-head">
-        <h2 style="margin:0;">Filters</h2>
-        <button class="clear-filters" id="clearFiltersBtn">Clear all</button>
-      </div>
-      <div id="filterBlocks"></div>
-    </div>
-
   </div>
 
   <!-- Drag to resize the filter rail (no collapse option any more) -->
@@ -85,6 +76,13 @@
 
   <!-- MAIN -->
   <div class="main">
+
+    <!-- All Products / Pictures filters: a row of dropdowns (renderFilterBlocks in app.js) -->
+    <div id="railAll" class="rail-panel filter-bar">
+      <span class="filter-bar-k">Filters</span>
+      <div id="filterBlocks"></div>
+      <button class="clear-filters" id="clearFiltersBtn">Clear all</button>
+    </div>
 
     <!-- ===== VIEW: Dashboard (landing page after login) ===== -->
     <div id="viewDash" class="view active"><div id="dashRoot" class="dash"></div></div>

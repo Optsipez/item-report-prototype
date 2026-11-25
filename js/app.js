@@ -731,6 +731,12 @@ function setView(view){
   navCompare.classList.toggle('active', isCompare);
   railLookup.classList.toggle('active', isLookup);
   railAll.classList.toggle('active', isAll || isGal);   // Pictures uses the All Products filters
+  // their filters are a dropdown row above the page now: no left rail on these two
+  document.body.classList.toggle('rail-off', isAll || isGal);
+  if(!(isAll || isGal)) closeFilterDrops();
+  // one filter row, moved to where it's needed: All Products' pinned toolbar, or the top of Pictures
+  if(isAll) document.querySelector('#viewAll .grid-toolbar').prepend(railAll);
+  if(isGal) viewGallery.prepend(railAll);
   viewDash.classList.toggle('active', isDash);
   viewLookup.classList.toggle('active', isLookup);
   viewAll.classList.toggle('active', isAll);
@@ -4143,17 +4149,38 @@ function filterIconUrl(label){
   return svg ? 'data:image/svg+xml,' + encodeURIComponent(svg) : '';
 }
 
+/* Filters are a row of dropdowns above All Products / Pictures (user, 2026-11-25):
+   each one a button (name + how many ticked) that opens its checkbox list, with
+   its search box on top where it has one. Still multi-select; one open at a time;
+   a click outside or Esc closes it. */
 function renderFilterBlocks(){
   const wrap = document.getElementById('filterBlocks');
   wrap.innerHTML = '';
   Object.entries(FILTER_FIELD_MAP).forEach(([label, field]) => {
     const block = document.createElement('div');
     block.className = 'filter-block';
-    const h3 = document.createElement('h3');
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'filter-btn';
+    btn.setAttribute('aria-expanded', 'false');
     const iconUrl = filterIconUrl(label);
     const icon = iconUrl ? `<span class="ico" style="-webkit-mask-image:url('${iconUrl}');mask-image:url('${iconUrl}')"></span>` : '';
-    h3.innerHTML = `<span class="lbl-wrap">${icon}<span class="lbl-text">${label}</span></span><span class="n" data-count-for="${label}"></span>`;
-    block.appendChild(h3);
+    btn.innerHTML = `${icon}<span class="lbl-text">${label}</span><span class="n" data-count-for="${label}"></span><span class="caret" aria-hidden="true">▾</span>`;
+    btn.addEventListener('click', () => {
+      const open = !block.classList.contains('open');
+      closeFilterDrops();
+      block.classList.toggle('open', open);
+      btn.setAttribute('aria-expanded', String(open));
+      if(open){
+        pop.style.left = ''; pop.style.right = '';
+        if(pop.getBoundingClientRect().right > innerWidth - 8){ pop.style.left = 'auto'; pop.style.right = '0'; }   // near the right edge: open leftwards
+        const s = block.querySelector('.filter-search'); if(s) s.focus();
+      }
+    });
+    block.appendChild(btn);
+    const pop = document.createElement('div');
+    pop.className = 'filter-pop';
+    block.appendChild(pop);
     const optsWrap = document.createElement('div');
     optsWrap.className = 'filter-opts';
 
@@ -4202,44 +4229,26 @@ function renderFilterBlocks(){
           row.classList.toggle('nomatch', q !== '' && !hay.includes(q));
         });
       });
-      block.appendChild(search);
+      pop.appendChild(search);
     }
 
-    block.appendChild(optsWrap);
+    pop.appendChild(optsWrap);
     wrap.appendChild(block);
   });
   updateFilterCounts();
   updateFilterAvailability();
-  snapFilterOptsHeights();
 }
-/* Each filter's option list gets an equal flex share of the rail's height,
-   which almost never divides evenly into whole rows — left alone, the last
-   visible row is sliced off mid-height, which reads as broken rather than
-   "scroll for more". Cap each list's height at a whole number of rows
-   instead: the leftover sliver becomes a bit of blank space at the bottom of
-   that block rather than a cut-off row. Never makes anything taller than its
-   already-allotted flex share, so it can't reintroduce page-level scrolling. */
-function snapFilterOptsHeights(){
-  document.querySelectorAll('.filter-opts').forEach(el => {
-    el.style.maxHeight = '';
-    const row = el.querySelector('.filter-opt');
-    if(!row) return;
-    const rowH = row.getBoundingClientRect().height;
-    if(rowH <= 0) return;
-    const rows = Math.max(1, Math.floor(el.clientHeight / rowH));
-    el.style.maxHeight = (rows * rowH) + 'px';
-  });
+function closeFilterDrops(){
+  document.querySelectorAll('#filterBlocks .filter-block.open').forEach(b => { b.classList.remove('open'); b.querySelector('.filter-btn').setAttribute('aria-expanded', 'false'); });
 }
-let snapFilterOptsResizeT = null;
-window.addEventListener('resize', () => {
-  clearTimeout(snapFilterOptsResizeT);
-  snapFilterOptsResizeT = setTimeout(snapFilterOptsHeights, 120);
-});
+document.addEventListener('click', e => { if(!e.target.closest || !e.target.closest('#filterBlocks .filter-block')) closeFilterDrops(); });
+document.addEventListener('keydown', e => { if(e.key === 'Escape') closeFilterDrops(); });
 function updateFilterCounts(){
   document.querySelectorAll('[data-count-for]').forEach(el => {
     const label = el.dataset.countFor;
     const n = activeFilters[label].size;
-    el.textContent = n > 0 ? n + ' selected' : '';
+    el.textContent = n > 0 ? String(n) : '';
+    el.closest('.filter-block').classList.toggle('set', n > 0);
   });
 }
 
