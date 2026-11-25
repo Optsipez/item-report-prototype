@@ -695,9 +695,13 @@ const poDataDates = { created: null, etd: null, eta: null };
 let poDateDir = 'back';   // 'back' (on or before) | 'fwd' (on or after)
 // Status dropdown: tick any number of logistics statuses ('No status' = none); [] = every status.
 let poStatusPick = [], poStatusOpen = false;
+// Search box: matches Item Code or Range Name (case-insensitive, part of the text).
+let poSearch = '', poSearchTimer = null;
+const poSearchMatch = l => { const q = dashNormText(poSearch); if(!q) return true; const it = DASH_ITEM_BY_CODE[l[1]];
+  return dashNormText(l[1]).includes(q) || (!!it && dashNormText(it['Range Name'] || '').includes(q)); };
 document.addEventListener('click', e => { if(poStatusOpen && !e.target.closest('.po-status-ms')){ poStatusOpen = false; renderPOData(); } });
 const poStatusOf = po => poShipInfo(po).status || 'No status';
-const poDatesSet = () => poStatusPick.length > 0 || PO_DATE_FIELDS.some(f => poDataDates[f.key]);
+const poDatesSet = () => !!poSearch.trim() || poStatusPick.length > 0 || PO_DATE_FIELDS.some(f => poDataDates[f.key]);
 // A PO's value for each date column, as YYYY-MM-DD: Revised ETD is the
 // revised ship date when there is one, otherwise the original ship date.
 function poDateValue(key, po, eta){
@@ -720,6 +724,7 @@ function poDateBar(statusCounts){
   const total = Object.values(statusCounts).reduce((a, b) => a + b, 0), sel = poStatusPick;
   const sum = !sel.length ? 'All statuses (' + dashInt(total) + ')' : sel.length === 1 ? sel[0] : sel.length + ' statuses';
   return '<div class="po-dates">' +
+    '<input type="search" id="poSearch" class="po-search" placeholder="Item code or range name" title="Search by item code or range name" autocomplete="off" spellcheck="false" value="' + dashEsc(poSearch) + '">' +
     '<div class="po-status-ms" title="Show only POs with the ticked logistics statuses">' +
       '<button type="button" class="dr-ms-btn' + (sel.length ? ' dr-ms-active' : '') + '" id="poStatusBtn">' + dashEsc(sum) + '<span class="dr-ms-caret">▾</span></button>' +
       (poStatusOpen ? '<div class="dr-ms-panel" id="poStatusPanel">' +
@@ -741,10 +746,13 @@ function poDateBar(statusCounts){
     }).join('') +
   '</div>';
 }
-const poDateChips = () => (poStatusPick.length ? dashChip('data-pst="1"', 'Status', poStatusPick.join(', ')) : '') + PO_DATE_FIELDS.filter(f => poDataDates[f.key]).map(f => dashChip('data-dk="' + f.key + '"', f.label, (poDateDir === 'back' ? 'on/before ' : 'on/after ') + formatDMY(poDataDates[f.key]))).join('');
+const poDateChips = () => (poSearch.trim() ? dashChip('data-psr="1"', 'Search', poSearch.trim()) : '') + (poStatusPick.length ? dashChip('data-pst="1"', 'Status', poStatusPick.join(', ')) : '') + PO_DATE_FIELDS.filter(f => poDataDates[f.key]).map(f => dashChip('data-dk="' + f.key + '"', f.label, (poDateDir === 'back' ? 'on/before ' : 'on/after ') + formatDMY(poDataDates[f.key]))).join('');
 function poWireDateBar(root){
   const dir = root.querySelector('#poDateDir');
   if(dir) dir.addEventListener('change', () => { poDateDir = dir.value; renderPOData(); });
+  const sb = root.querySelector('#poSearch');
+  if(sb) sb.addEventListener('input', () => { poSearch = sb.value; clearTimeout(poSearchTimer);
+    poSearchTimer = setTimeout(() => { renderPOData(); const n = document.getElementById('poSearch'); if(n){ n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 250); });
   const stBtn = root.querySelector('#poStatusBtn'), stPanel = root.querySelector('#poStatusPanel');
   if(stBtn) stBtn.addEventListener('click', e => { e.stopPropagation(); poStatusOpen = !poStatusOpen; renderPOData(); });
   if(stPanel){
@@ -754,11 +762,12 @@ function poWireDateBar(root){
     const clr = stPanel.querySelector('.dr-ms-clear');
     if(clr) clr.addEventListener('click', () => { poStatusPick = []; renderPOData(); });
   }
+  root.querySelectorAll('.dash-chips .chip[data-psr]').forEach(chip => chip.addEventListener('click', () => { poSearch = ''; renderPOData(); }));
   root.querySelectorAll('.dash-chips .chip[data-pst]').forEach(chip => chip.addEventListener('click', () => { poStatusPick = []; renderPOData(); }));
   // Registered before the Show me bar's own reset handler (which re-renders),
   // so "Show everything" clears the dates and status too.
   const reset = root.querySelector('#dashReset');
-  if(reset) reset.addEventListener('click', () => { poStatusPick = []; poStatusOpen = false; PO_DATE_FIELDS.forEach(f => { poDataDates[f.key] = null; }); });
+  if(reset) reset.addEventListener('click', () => { poSearch = ''; poStatusPick = []; poStatusOpen = false; PO_DATE_FIELDS.forEach(f => { poDataDates[f.key] = null; }); });
   root.querySelectorAll('.dash-chips .chip[data-dk]').forEach(chip => chip.addEventListener('click', () => { poDataDates[chip.dataset.dk] = null; renderPOData(); }));
   root.querySelectorAll('.po-dates .date-field').forEach(box => {
     const key = box.dataset.dk;
@@ -830,7 +839,7 @@ function renderPOData(){
   const showVendor = canSeeVendorName();
   const vname = c => showVendor ? (VENDOR_CODE_TO_NAME[c] || c) : c;
   if(!poDataScope) poDataLoadScope();
-  const baseLines = poDataItem ? PO_LINES.filter(l => l[1] === poDataItem) : PO_LINES.filter(l => dashLineInScope(l, poDataScope) && poDatesMatch(l[0], l[4]));
+  const baseLines = poDataItem ? PO_LINES.filter(l => l[1] === poDataItem) : PO_LINES.filter(l => dashLineInScope(l, poDataScope) && poDatesMatch(l[0], l[4]) && poSearchMatch(l));
   // PO count per status before the status pick, for the dropdown.
   const statusCounts = {};
   new Set(baseLines.map(l => l[0])).forEach(po => { const s = poStatusOf(po); statusCounts[s] = (statusCounts[s] || 0) + 1; });

@@ -1784,6 +1784,7 @@ table.grid tbody tr.row-item td.wk-cell:hover{
 .po-dates .cal-btn{padding:3px;}
 /* Backward/Forward -- compact, matching the date boxes beside it. */
 .dash-scope .po-date-dir{flex:none;}
+.dash-scope .po-search{flex:none;width:210px;height:36px;}
 .po-status-ms{position:relative;flex:none;min-width:180px;}
 .po-status-ms .dr-ms-btn{font-size:var(--fs-sm);font-weight:600;}
 .po-status-ms .dr-ms-panel{min-width:220px;}
