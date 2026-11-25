@@ -182,7 +182,8 @@ function adminOverviewHtml(st){
     row('PO Data (IT)', poText, dPo != null ? tone(dPo, 3, 7) : 'off', ageText(dPo), 'po') +
     row('Logistics Status', logText, dLog != null ? tone(dLog, 7, 14) : 'off', ageText(dLog), 'po') +
     row('Option CDGSP', opt.live ? admEsc(opt.live.name) + ' · ' + admN(opt.live.rows) + ' PUDAs · uploaded ' + admWhen(opt.live.at) : st.opt ? 'Not uploaded yet: Option Count has no benchmark' : 'Server not reached', opt.live ? 'good' : st.opt ? 'bad' : 'off', opt.live ? 'set' : st.opt ? 'missing' : '', 'cdgsp') +
-    row('Product pictures', typeof IMG_VER !== 'undefined' ? admN(Object.keys(IMG_VER).length) + ' pictures on the server' : 'Loading…', 'good', '') + '</div>';
+    row('Product pictures', typeof IMG_VER !== 'undefined' ? admN(Object.keys(IMG_VER).length) + ' pictures on the server' +
+      (missing ? ' · ' + admN(ITEMS.length - missing.length) + ' match current items · ' + admN(Object.keys(IMG_VER).length - ITEMS.length + missing.length) + ' for items no longer in the list' : '') : 'Loading…', 'good', '') + '</div>';
   // Recent sign-ins
   const recent = P.filter(p => p.last).sort((a, b) => new Date(b.last.t) - new Date(a.last.t)).slice(0, 7);
   const person = p => '<div class="adm-person"><span class="adm-av">' + admEsc((p.name || p.id).trim().charAt(0).toUpperCase()) + '</span><div class="adm-person-t"><b>' + admEsc(p.name || p.id) + '</b><small>' + admEsc(admRole(p)) + ' · ' + admEsc(placeText(p.last)) + '</small></div>' +
