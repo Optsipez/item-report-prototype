@@ -1614,13 +1614,23 @@ const SALES_SCOPES = {
 let salesScope = 'KAF';
 const salesCatOf = (cat, dept) => dept === 'Mattress' ? 'M' : cat;   // Mattress stands apart from Furniture
 let salesToMonth = null;   // 0-11, null = latest complete month
+// runTo: the running month (sales not yet to its end), pickable as "till date" when it's in
+// the same year as the last complete month. lyPart: it's picked, so last year's same month
+// counts only to the same day (SALES_*_LYTD, see salesLyBucket). ponytail: in January the
+// running month is in the next year and isn't offered; add a year switch if that's needed.
 function salesPeriod(){
   const done = SALES_AS_OF >= dashMonthEnd(SALES_LAST_MONTH) ? SALES_LAST_MONTH : SALES_LAST_MONTH - 1;
   const cy = 2024 + Math.floor(done / 12), lastTo = done % 12;
-  return { done, cy, y0: (cy - 2024) * 12, lastTo, to: salesToMonth == null ? lastTo : Math.min(salesToMonth, lastTo) };
+  const run = cmpPartial(), runTo = run >= 0 && 2024 + Math.floor(run / 12) === cy ? run % 12 : -1;
+  const to = salesToMonth == null ? lastTo : salesToMonth === runTo ? runTo : Math.min(salesToMonth, lastTo);
+  return { done, cy, y0: (cy - 2024) * 12, lastTo, to, runTo, lyPart: to === runTo && runTo >= 0 && cmpLy() >= 0 && typeof SALES_DEPT_LYTD !== 'undefined' };
+}
+// last year to the same day goes into prev (salesBucket leaves that month's full figure out)
+function salesLyBucket(T, P, cost, rsp, net, cCost, cNet){
+  if(P.lyPart){ const b = T.prev; b.cost += cost; b.rsp += rsp; b.net += net; b.cCost += cCost; b.cNet += cNet; }
 }
 function salesCompute(){
-  const { cy, y0, lastTo, to } = salesPeriod();
+  const { cy, y0, lastTo, to, lyPart } = salesPeriod();
   const blank = () => ({ cost: 0, rsp: 0, net: 0 });
   // mCur / mPrev: COGS by month, this year and last; mCurN / mPrevN: Net Sales by month;
   // mCurCG, mCurCN, mPrevCG, mPrevCN: the consignment part of each
@@ -1633,9 +1643,14 @@ function salesCompute(){
   SALES_DEPT_ROWS.forEach(r => {
     const R = rows[r[0]], m = r[2], M = byMonth[salesCatOf(R.cat, R.name)];
     if(m >= y0 && m <= y0 + to) { add(R.cur, r); if(M) add(M[m - y0].cur, r); }
-    if(m >= y0 - 12 && m <= y0 - 12 + to) { add(R.prev, r); if(M) add(M[m - y0 + 12].prev, r); }
+    if(m >= y0 - 12 && m <= y0 - 12 + to && !(lyPart && m === y0 - 12 + to)) { add(R.prev, r); if(M) add(M[m - y0 + 12].prev, r); }
     if(m >= y0 - 12 && m < y0) { add(R.fy, r); R.mPrev[m - y0 + 12] += r[3]; R.mPrevN[m - y0 + 12] += r[5]; R.mPrevCG[m - y0 + 12] += r[6] || 0; R.mPrevCN[m - y0 + 12] += r[7] || 0; if(M) add(M[m - y0 + 12].fy, r); }
     if(m >= y0 && m < y0 + 12) { R.mCur[m - y0] += r[3]; R.mCurN[m - y0] += r[5]; R.mCurCG[m - y0] += r[6] || 0; R.mCurCN[m - y0] += r[7] || 0; }
+  });
+  // running month picked: last year's same month only to the same day
+  if(lyPart) SALES_DEPT_LYTD.forEach(r => {
+    const R = rows[r[0]], M = byMonth[salesCatOf(R.cat, R.name)], x = [0, 0, 0, r[2], r[3], r[4]];
+    add(R.prev, x); if(M) add(M[to].prev, x);
   });
   const sumBlocks = list => {
     const T = Object.assign({ cur: blank(), prev: blank(), fy: blank() }, months());
@@ -1737,7 +1752,7 @@ const salesSumInto = (T, R) => ['cur', 'prev', 'fy'].forEach(k => { for(const f 
 function salesBucket(T, m, P, cost, rsp, net, cCost, cNet){   // adds one month's sales to whichever blocks it belongs in
   const add = b => { b.cost += cost; b.rsp += rsp; b.net += net; b.cCost += cCost; b.cNet += cNet; };
   if(m >= P.y0 && m <= P.y0 + P.to) add(T.cur);
-  if(m >= P.y0 - 12 && m <= P.y0 - 12 + P.to) add(T.prev);
+  if(m >= P.y0 - 12 && m <= P.y0 - 12 + P.to && !(P.lyPart && m === P.y0 - 12 + P.to)) add(T.prev);
   if(m >= P.y0 - 12 && m < P.y0) add(T.fy);
 }
 function salesWideCells(R, base, rk){
@@ -1803,6 +1818,7 @@ function salesStockCompute(scope){
       salesBucket(R, s[0], P, s[4], s[5], s[6], s[2] ? s[4] : 0, s[2] ? s[6] : 0);
       if(s[0] >= avgFrom && s[0] <= P.done){ R.avgQ += s[3]; R.avgC += s[4]; }
     });
+    if(P.lyPart) (SALES_VALUES_LYTD[it['Item Code']] || []).forEach(s => salesLyBucket(R, P, s[3], s[4], s[5], s[1] ? s[3] : 0, s[1] ? s[5] : 0));
   });
   const list = Object.values(rows);
   list.forEach(R => { R.avgQ /= salesAvgMonths; R.avgC /= salesAvgMonths; });
@@ -1877,6 +1893,10 @@ function salesStoresHtml(){
   SALES_DEPT_ROWS.forEach(r => {
     const m = r[2], mi = m % 12, s = byCode[SALES_STORES[r[1]]];
     [s.months[mi], s.T, all.months[mi], all.T].forEach(T => salesBucket(T, m, P, r[3], r[4], r[5], r[6] || 0, r[7] || 0));
+  });
+  if(P.lyPart) SALES_DEPT_LYTD.forEach(r => {
+    const s = byCode[SALES_STORES[r[1]]];
+    [s.months[P.to], s.T, all.months[P.to], all.T].forEach(T => salesLyBucket(T, P, r[2], r[3], r[4], r[5] || 0, r[6] || 0));
   });
   const section = (s, base, no) => { const rk = salesRankBy(s.months);
     return salesSection((no ? no + ' · ' : '') + s.name, 3 * salesBlockCols() + 3) + s.months.map(M => '<tr><td class="l">' + dashEsc(M.name) + '</td>' + salesWideCells(M, s.T, rk) + '</tr>').join('') +
@@ -2480,8 +2500,9 @@ function renderSales(){
       '<p class="dash-meta">' + (salesNoCogs() ? 'Sales and stock reports' : 'Sales, margin and stock reports') + '<span class="dash-meta-dot">·</span><span class="dash-asof">' + dashEsc(dashAsOfText()) + '</span></p></div>' +
       '<button type="button" class="dash-btn ghost" id="salesClearAll"' + (salesIsClear() ? ' disabled' : '') + ' title="Reset every filter and choice on this dashboard">Clear</button></div>' +
     '<div class="tabs sales-tabs" id="salesTabs">' + tabs.map(([k, l]) => '<button type="button" data-t="' + k + '" class="tab-btn' + (k === salesTab ? ' active' : '') + '">' + dashEsc(l) + '</button>').join('') + '</div>' +
-    '<div class="band-period sales-controls"><label>January to<select id="salesTo">' + MONTHS.slice(0, P.lastTo + 1).map((m, i) => '<option value="' + i + '"' + (i === P.to ? ' selected' : '') + '>' + m + '</option>').join('') + '</select></label>' +
-    extra + '<span class="band-period-note">L-4-L: the same months in both years, every store</span></div>' +
+    '<div class="band-period sales-controls"><label>January to<select id="salesTo">' + MONTHS.slice(0, P.lastTo + 1).map((m, i) => '<option value="' + i + '"' + (i === P.to ? ' selected' : '') + '>' + m + '</option>').join('') +
+      (P.runTo >= 0 ? '<option value="' + P.runTo + '"' + (P.to === P.runTo ? ' selected' : '') + '>' + MONTHS[P.runTo] + ' (till ' + dashEsc(dashDate(SALES_AS_OF)) + ')</option>' : '') + '</select></label>' +
+    extra + '<span class="band-period-note">L-4-L: the same months in both years, every store' + (P.lyPart ? '; ' + MONTHS[P.to] + ' last year only to ' + dashEsc(dashDate(SALES_LY_TO)) : '') + '</span></div>' +
     (salesTab === 'stock' ? salesStockHtml() : salesTab === 'stores' ? salesStoresHtml() : salesSummaryHtml());
   salesApplyBlocks(root);
   // Every table also carries its heading down its left side, read bottom to top
