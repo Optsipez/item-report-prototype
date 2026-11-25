@@ -65,7 +65,7 @@ lt = R['lead_times']
 rewrite('lead-times.js', {'LEAD_TIMES': '{ overall: ' + str(lt['overall']) + ', MIN_LEAD_RECEIPTS: 3, vendors: ' + dump(lt['vendors']) + ' }'})
 
 # sales values + consignment items (Cons. Status from the stock workbook's Stock Data)
-sv, last_month = sales_values(D, codes)
+sv, last_month, _ = sales_values(D, codes)
 SD = pickle.load(open(STOCKPKL, 'rb'))
 ix, rows = sheet(SD, 'Stock Data')
 cons_items = sorted({s(r[ix['Item Code']]) for r in rows if s(r[ix['Cons. Status']]).lower() == 'yes'} & codes)

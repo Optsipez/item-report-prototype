@@ -13,8 +13,18 @@ def band(disc, rsp):
         if d < cut: return i + 1
     return 8 if d <= 0.80401 else 9
 
-def sales_values(D, item_codes):
+def till_day(r, ix, ly):
+    """ly = (monthIdx, day): is this line in that month, on or before that day?
+    For Compare's like for like on a running month: same month last year, to the same day."""
+    if not ly: return False
+    ym = (int(s(r[ix['Year Name']])) - 2024) * 12 + MON.index(s(r[ix['Month Name']]))
+    d = r[ix['Date']]
+    return ym == ly[0] and hasattr(d, 'day') and d.day <= ly[1]
+
+def sales_values(D, item_codes, ly=None):
+    """-> (item -> rows, last monthIdx, item -> last-year-till-day rows [band, cons, qty, cost, rsp, net, disc])."""
     agg = collections.defaultdict(lambda: [0.0, 0.0, 0.0, 0.0, 0.0])   # (item, ym, band, cons) -> qty, cost, rsp, net, disc
+    lagg = collections.defaultdict(lambda: [0.0, 0.0, 0.0, 0.0, 0.0])  # (item, band, cons) -> same, last year to the day
     last_month = 0
     for y in sales_years(D):
         ix, rows = sheet(D, 'Sales ' + y)
@@ -23,25 +33,31 @@ def sales_values(D, item_codes):
             if not c or c not in item_codes: continue
             ym = (int(s(r[ix['Year Name']])) - 2024) * 12 + MON.index(s(r[ix['Month Name']]))
             rsp = num(r[ix['Tot RSP']])
-            k = (c, ym, band(num(r[ix['Tot Discount Amount']]), rsp), 1 if s(r[ix['Cons. Status']]).lower() == 'yes' else 0)
-            a = agg[k]
-            a[0] += num(r[ix['Tot Sold Quantity']]); a[1] += num(r[ix['Tot Sales Cost']]); a[2] += rsp; a[3] += num(r[ix['Tot NET']]); a[4] += num(r[ix['Tot Discount Amount']])
+            b, cons = band(num(r[ix['Tot Discount Amount']]), rsp), 1 if s(r[ix['Cons. Status']]).lower() == 'yes' else 0
+            f = (num(r[ix['Tot Sold Quantity']]), num(r[ix['Tot Sales Cost']]), rsp, num(r[ix['Tot NET']]), num(r[ix['Tot Discount Amount']]))
+            for a in [agg[(c, ym, b, cons)]] + ([lagg[(c, b, cons)]] if till_day(r, ix, ly) else []):
+                for i, v in enumerate(f): a[i] += v
             last_month = max(last_month, ym)
-    out = collections.defaultdict(list)
+    out, lyt = collections.defaultdict(list), collections.defaultdict(list)
     for (c, ym, b, cons), a in agg.items():
         out[c].append([ym, b, cons, xl_round(a[0])] + [xl_round(v, 2) for v in a[1:]])
-    return out, last_month
+    for (c, b, cons), a in lagg.items():
+        lyt[c].append([b, cons, xl_round(a[0])] + [xl_round(v, 2) for v in a[1:]])
+    return out, last_month, lyt
 
-def dept_store_months(D):
-    """Sales per department x store x month, every line on the Sales sheets: the Sales Dashboard's data."""
-    depts, stores, agg = {}, {}, collections.defaultdict(lambda: [0.0, 0.0, 0.0, 0.0, 0.0])   # cost, rsp, net, consignment cost, consignment net
+def dept_store_months(D, ly=None):
+    """Sales per department x store x month, every line on the Sales sheets: the Sales Dashboard's data.
+    Also -> [dept, store, ...same figures] for last year to the day (see till_day)."""
+    depts, stores = {}, {}
+    agg, lagg = (collections.defaultdict(lambda: [0.0, 0.0, 0.0, 0.0, 0.0]) for _ in range(2))   # cost, rsp, net, consignment cost, consignment net
     for y in sales_years(D):
         ix, rows = sheet(D, 'Sales ' + y)
         for r in rows:
             dk = (s(r[ix['Category Code']]), s(r[ix['Category Desc']]), s(r[ix['Department Code']]), s(r[ix['Department Desc']]))
             d, st = depts.setdefault(dk, len(depts)), stores.setdefault(s(r[ix['Store No']]), len(stores))
             ym = (int(s(r[ix['Year Name']])) - 2024) * 12 + MON.index(s(r[ix['Month Name']]))
-            a = agg[(d, st, ym)]
-            a[0] += num(r[ix['Tot Sales Cost']]); a[1] += num(r[ix['Tot RSP']]); a[2] += num(r[ix['Tot NET']])
-            if s(r[ix['Cons. Status']]).lower() == 'yes': a[3] += num(r[ix['Tot Sales Cost']]); a[4] += num(r[ix['Tot NET']])
-    return list(depts), list(stores), [[*k, *(xl_round(v, 2) for v in (a if a[3] or a[4] else a[:3]))] for k, a in agg.items()]
+            for a in [agg[(d, st, ym)]] + ([lagg[(d, st)]] if till_day(r, ix, ly) else []):
+                a[0] += num(r[ix['Tot Sales Cost']]); a[1] += num(r[ix['Tot RSP']]); a[2] += num(r[ix['Tot NET']])
+                if s(r[ix['Cons. Status']]).lower() == 'yes': a[3] += num(r[ix['Tot Sales Cost']]); a[4] += num(r[ix['Tot NET']])
+    rnd = lambda a: [xl_round(v, 2) for v in (a if a[3] or a[4] else a[:3])]
+    return list(depts), list(stores), [[*k, *rnd(a)] for k, a in agg.items()], [[*k, *rnd(a)] for k, a in lagg.items()]

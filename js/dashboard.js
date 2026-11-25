@@ -2012,7 +2012,8 @@ const CMP_SHOW = [['value', 'Actual'], ['perday', 'Per day'], ['running', 'Runni
 // Against: like for like = the same months a year back; All = the whole calendar year before the period's end.
 // Per period (chart, monthly growth) both use the same month a year back; All changes the totals only.
 const CMP_VS = [['ly', 'Like for like'], ['fy', 'All']];
-const cmpVsText = () => cmp.vs === 'fy' ? 'all of ' + (2023 + Math.floor(cmp.to / 12)) : 'the same months last year';
+const cmpVsText = () => cmp.vs === 'fy' ? 'all of ' + (2023 + Math.floor(cmp.to / 12))
+  : 'the same months last year' + (cmpLy() >= 0 && cmp.from <= cmpLy() && cmp.to >= cmpLy() ? ' (1–' + dashDate(SALES_LY_TO) + ')' : '');
 const CMP_MAX = 10, CMP_F = ['qty', 'cost', 'rsp', 'net', 'disc', 'cCost', 'cNet'], CMP_GROWTH_CLIP = 300;
 const CMP_COLORS = Array.from({ length: CMP_MAX }, (_, i) => '--cmp-' + (i + 1));
 let cmp = { dim: 'puda', picks: [], auto: true, measure: 'net', show: 'value', from: null, to: null, grain: 'm', vs: 'ly', scope: { ...DASH_SCOPE_DEFAULTS }, amb: null, filtersOpen: false, earlierLines: false };
@@ -2020,18 +2021,23 @@ const CMP_SLOT = { get: () => cmp.scope, set: s => { cmp.scope = s; }, getAmb: (
 const cmpMeasure = () => CMP_MEASURES.find(m => m[0] === cmp.measure);
 const cmpMonths = () => SALES_LAST_MONTH + 1;
 const cmpPartial = () => SALES_AS_OF >= dashMonthEnd(SALES_LAST_MONTH) ? -1 : SALES_LAST_MONTH;
-const cmpDays = m => m === cmpPartial() ? Number(SALES_AS_OF.slice(8, 10)) : new Date(Date.UTC(2024 + Math.floor(m / 12), m % 12 + 1, 0)).getUTCDate();
+// Running month: like for like takes the same month last year only up to the same day.
+// Those figures sit in one extra month slot after the real ones (index cmpMonths()).
+// cmpLy() = the running month when that's on file, else -1.
+const cmpLy = () => cmpPartial() >= 12 && typeof SALES_LY_TO !== 'undefined' && SALES_LY_TO ? cmpPartial() : -1;
+const cmpDays = m => m === cmpPartial() || m === cmpMonths() ? Number(SALES_AS_OF.slice(8, 10)) : new Date(Date.UTC(2024 + Math.floor(m / 12), m % 12 + 1, 0)).getUTCDate();
 // value -> 7 numbers a month, for the whole filter (remembered: this is the slow part)
 let cmpCache = { key: '', data: null };
 function cmpData(){
   const key = cmp.dim + JSON.stringify(cmp.scope);
   if(cmpCache.key === key) return cmpCache.data;
-  const M = cmpMonths(), N = CMP_F.length, sc = cmp.scope, vals = new Map(), all = new Float64Array(M * N), desc = {};
+  const M = cmpMonths(), N = CMP_F.length, sc = cmp.scope, vals = new Map(), all = new Float64Array((M + 1) * N), desc = {};   // + 1: last year to the day (cmpLy)
   const stock = cmp.dim === 'store' || cmp.dim === 'band' ? null : new Map();   // value -> stock at cost, last 3 complete months' COGS
+  const ly = cmpLy() >= 0;
   const add = (v, m, f) => {
-    if(m >= M) return;
+    if(m > M) return;
     let a = vals.get(v);
-    if(!a){ a = new Float64Array(M * N); vals.set(v, a); }
+    if(!a){ a = new Float64Array((M + 1) * N); vals.set(v, a); }
     f.forEach((x, i) => { a[m * N + i] += x; all[m * N + i] += x; });
   };
   if(cmp.dim === 'store'){
@@ -2039,6 +2045,11 @@ function cmpData(){
       const d = SALES_DEPTS[r[0]];
       if(!inCatGroup(d[0], sc.grp) || !scopeFieldMatch(d[1], sc.cat) || !scopeFieldMatch(d[3], sc.dept)) return;
       add(SALES_STORES[r[1]], r[2], [0, r[3], r[4], r[5], 0, r[6] || 0, r[7] || 0]);
+    });
+    if(ly && typeof SALES_DEPT_LYTD !== 'undefined') SALES_DEPT_LYTD.forEach(r => {
+      const d = SALES_DEPTS[r[0]];
+      if(!inCatGroup(d[0], sc.grp) || !scopeFieldMatch(d[1], sc.cat) || !scopeFieldMatch(d[3], sc.dept)) return;
+      add(SALES_STORES[r[1]], M, [0, r[2], r[3], r[4], 0, r[5] || 0, r[6] || 0]);
     });
   } else {
     const keyOf = (CMP_DIMS.find(d => d[0] === cmp.dim) || [])[2];
@@ -2055,6 +2066,7 @@ function cmpData(){
         if(dashPlan(it) !== 'U') rows.forEach(s => { if(s[0] > done - 3 && s[0] <= done) st.cogs3 += s[4]; });
       }
       rows.forEach(s => add(own == null ? DASH_DISC_BANDS[s[1]] : own, s[0], [s[3], s[4], s[5], s[6], s[7] || 0, s[2] ? s[4] : 0, s[2] ? s[6] : 0]));
+      if(ly) (SALES_VALUES_LYTD[it['Item Code']] || []).forEach(s => add(own == null ? DASH_DISC_BANDS[s[0]] : own, M, [s[2], s[3], s[4], s[5], s[6] || 0, s[1] ? s[3] : 0, s[1] ? s[5] : 0]));
     });
   }
   cmpCache = { key, data: { vals, all, desc, stock } };
@@ -2092,11 +2104,12 @@ function cmpBuckets(){
     b.ms.push(m);
     if(m === partial) b.star = true;
   }
-  const shift = 12;
-  out.forEach(b => { b.pm = b.ms[0] - shift >= 0 ? b.ms.map(m => m - shift) : null; });
+  // a year back; the running month maps to last year's same month only to the same day
+  const shift = 12, ly = cmpLy(), back = m => m === ly ? cmpMonths() : m - shift;
+  out.forEach(b => { b.pm = b.ms[0] - shift >= 0 ? b.ms.map(back) : null; });
   const allMs = out.flatMap(b => b.ms), y0 = (Math.floor(cmp.to / 12) - 1) * 12;
   const allPm = cmp.vs === 'fy' ? (y0 >= 0 ? Array.from({ length: 12 }, (_, i) => y0 + i) : null)
-    : allMs[0] - shift >= 0 ? allMs.map(m => m - shift) : null;
+    : allMs[0] - shift >= 0 ? allMs.map(back) : null;
   return { list: out, shift, allMs, allPm };
 }
 // what one cell shows for this measure and Show choice
@@ -2323,14 +2336,17 @@ function cmpHtml(){
   const totalHead = cmp.show === 'perday' ? 'Per day' : cmp.show === 'share' ? 'Share' : cmp.show === 'growth' ? 'Growth' : 'Total';
   const table = '<section class="dash-card wide tone-pos dash-bands"><h3>The numbers <span>' + dashEsc(mName) + (cmp.show === 'value' ? '' : ', ' + dashEsc(showName.toLowerCase())) + ' · darker cell: the row’s stronger period</span><button type="button" class="dash-btn ghost cmp-export" id="cmpExport">Export to Excel</button></h3>' +
     '<div class="band-wrap"><table class="dash-table band-table sales-table cmp-table"><thead><tr><th class="l">' + dashEsc(dimName) + '</th>' + labels.map(l => '<th>' + dashEsc(l) + '</th>').join('') + '<th class="band-split">' + totalHead + '</th>' + (showVs ? '<th>Earlier</th><th>Change</th>' : '') + '<th>Share of Net</th><th>Margin %</th>' + (hasStock ? '<th>Stock cost</th><th>SIM</th>' : '') + '<th>Best in</th></tr></thead><tbody>' + body + gap + allRow + '</tbody></table></div>' +
-    '<p class="band-period-note sales-foot">Sales are held by month, so there is no true day-by-day: Per day is the period’s figure ÷ its days.' + (partial ? ' * ' + MONTHS[cmpPartial() % 12] + ' runs to ' + dashEsc(dashDate(SALES_AS_OF)) + ', so compare it on Per day.' : '') + ' Margin leaves consignment sales out, values keep them in.' + (hasStock ? ' SIM: months of stock at the last 3 complete months’ COGS, as on SIM PIM.' : '') + (isStore ? ' Store sales are held by department, so only KAF/WOS, Category and Department filters apply here.' : '') + '</p></section>';
+    '<p class="band-period-note sales-foot">Sales are held by month, so there is no true day-by-day: Per day is the period’s figure ÷ its days.' + (partial ? ' * ' + MONTHS[cmpPartial() % 12] + ' runs to ' + dashEsc(dashDate(SALES_AS_OF)) + (cmpLy() >= 0 ? '; like for like puts it against ' + MONTHS[cmpPartial() % 12] + ' last year to ' + dashEsc(dashDate(SALES_LY_TO)) + '.' : ', so compare it on Per day.') : '') + ' Margin leaves consignment sales out, values keep them in.' + (hasStock ? ' SIM: months of stock at the last 3 complete months’ COGS, as on SIM PIM.' : '') + (isStore ? ' Store sales are held by department, so only KAF/WOS, Category and Department filters apply here.' : '') + '</p></section>';
   cmpExportData = { dimName, mName, perText, showName, labels, rows, all, showVs, wins, margin };
   // The picks down the left, the charts on the right
   return hero + controls + filters + verdict + '<div class="cmp-layout">' + cards + main + drivers + '</div>' + movers + table;
 }
 // Period choices, from the latest complete month back; All = 13 months rolling (12 + 1)
 function cmpQuick(P){
-  return [[3, '3M'], [6, '6M'], [9, '9M'], [12, '12M'], [13, 'All']].map(([n, l]) => ({ k: String(n), l, from: Math.max(0, P.done - n + 1), to: P.done }));
+  const q = [[3, '3M'], [6, '6M'], [9, '9M'], [12, '12M'], [13, 'All']].map(([n, l]) => ({ k: String(n), l, from: Math.max(0, P.done - n + 1), to: P.done }));
+  // the running month, till date (like for like: the same month last year to the same day)
+  const run = cmpPartial();
+  return run >= 0 ? [{ k: 'mtd', l: dashMonthLabel(run) + ' till date', from: run, to: run }].concat(q) : q;
 }
 let cmpExportData = null;
 function cmpExport(){

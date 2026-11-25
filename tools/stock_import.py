@@ -204,7 +204,14 @@ for c in sorted(only_codes):
          if r else dict(sales_attr[c], **{'Current Plan Code': cpc_fix(sales_attr[c]['Current Plan Code'], c, 'sales sheet only')}))
     a['years'] = ys
     sales_only.append(a)
-sv, last_month = sales_values(SA, kept | only_codes)
+# Compare's like for like on a running month: the same month last year, to the same day.
+# Only while the latest month is still running (sales not yet to its last day).
+_a = datetime.date.fromisoformat(SALES_ASOF)
+_m = (_a.year - 2024) * 12 + _a.month - 1
+_next = datetime.date(_a.year + (_a.month == 12), _a.month % 12 + 1, 1)
+LY = (_m - 12, _a.day) if _m >= 12 and (_next - _a).days > 1 else None
+LY_TO = datetime.date(_a.year - 1, _a.month, min(_a.day, 28 if _a.month == 2 else _a.day)).isoformat() if LY else ''
+sv, last_month, sv_ly = sales_values(SA, kept | only_codes, LY)
 cons_yes = {t(r['Item Code']) for r in raw if t(r.get('Cons. Status')) == 'Yes'}
 cons_items = sorted(kept & cons_yes)
 
@@ -255,7 +262,7 @@ w('sales-only.js', '/* =========================================================
   '   Built by tools/stock_import.py.\n'
   '   ============================================================ */\n'
   'const SALES_ONLY_ITEMS = ' + dump(sales_only) + ';\n')
-sd, ss, sr = dept_store_months(SA)
+sd, ss, sr, sr_ly = dept_store_months(SA, LY)
 w('sales-dept.js', '/* ============================================================\n'
   '   SALES BY DEPARTMENT x STORE x MONTH -- Sales Dashboard. From the Sales\n'
   '   sheets of "' + SALES_NAME + '", every line.\n'
@@ -265,7 +272,11 @@ w('sales-dept.js', '/* =========================================================
   '   rsp = Tot RSP, net = Tot NET. The consignment pair (Cons. Status = Yes, already\n'
   '   inside cost and net) is left off when zero. Built by tools/stock_import.py.\n'
   '   ============================================================ */\n'
-  'const SALES_DEPTS = ' + dump(sd) + ';\nconst SALES_STORES = ' + dump(ss) + ';\nconst SALES_DEPT_ROWS = ' + dump(sr) + ';\n')
+  'const SALES_DEPTS = ' + dump(sd) + ';\nconst SALES_STORES = ' + dump(ss) + ';\nconst SALES_DEPT_ROWS = ' + dump(sr) + ';\n'
+  '/* The same month last year up to the same day (SALES_LY_TO in sales-values.js), for\n'
+  '   Compare\'s like for like on the running month: [dept index, store index, cost, rsp,\n'
+  '   net, consignment cost, consignment net]. Empty when the latest month is complete. */\n'
+  'const SALES_DEPT_LYTD = ' + dump(sr_ly) + ';\n')
 w('sales-values.js', '/* ============================================================\n'
   '   SALES VALUES -- from the Sales sheets of "' + SALES_NAME + '", for every\n'
   '   item that sold (ITEMS and SALES_ONLY_ITEMS). Per item, one row per\n'
@@ -283,7 +294,12 @@ w('sales-values.js', '/* =======================================================
   'const SALES_LAST_MONTH = ' + str(last_month) + ';\n'
   "const SALES_AS_OF = '" + SALES_ASOF + "';\n"
   'const CONS_ITEMS = new Set(' + dump(cons_items) + ');\n'
-  'const SALES_VALUES = ' + dump(sv) + ';\n')
+  'const SALES_VALUES = ' + dump(sv) + ';\n'
+  '/* Compare\'s like for like on the running month: the same month last year up to the\n'
+  '   same day (SALES_LY_TO), per item [band, cons, qty, cost, rsp, net, disc]. Empty\n'
+  '   when the latest month is complete. */\n'
+  "const SALES_LY_TO = '" + LY_TO + "';\n"
+  'const SALES_VALUES_LYTD = ' + dump(sv_ly) + ';\n')
 if po_built:
     w('po-data.js', '/* ============================================================\n'
       '   OPEN PURCHASE ORDERS -- from the PO Data + Logistics Status sheets of\n'
