@@ -1977,16 +1977,18 @@ function salesMonthlyMarginHtml(C, partial){
   const mark = salesMg.last ? -1 : partial, sum = a => a.reduce((s, v) => s + v, 0);
   const cat = C.cats.find(c => c.code === salesMg.cat), cats = cat ? [cat] : C.cats;
   const dept = cats.flatMap(c => c.list).find(R => R.name === salesMg.dept);
-  const onLabel = salesMg.on === 'net' ? 'Net Sales' : 'COGS';
+  // COGS & Margin switched off: the same table with the COGS and Margin % rows left out
+  const nc = salesNoCogs(), onNet = nc || salesMg.on === 'net';
+  const onLabel = onNet ? 'Net Sales' : 'COGS';
   const lines = (catName, name, o, base, cls) => {
-    const n = o[kN], g = o[kG], on = salesMg.on === 'net' ? n : g, onYear = sum(on);
+    const n = o[kN], g = o[kG], on = onNet ? n : g, onYear = sum(on);
     const mN = salesMg.cons ? n : n.map((v, m) => v - o[kCN][m]), mG = salesMg.cons ? g : g.map((v, m) => v - o[kCG][m]);
     const td = v => '<td>' + v + '</td>';
     const tr = (sub, label, yr, cells, end) => '<tr class="mg-line' + (sub ? ' mg-sub' : '') + (end ? ' mg-end' : '') + (cls ? ' ' + cls : '') + '"><td class="sales-cat">' + (sub ? '' : dashEsc(catName)) + '</td><td class="l">' + (sub ? dashEsc(label) : '<b>' + dashEsc(name) + '</b><small>' + dashEsc(label) + '</small>') + '</td>' + td(yr) + cells + '</tr>';
     return tr(false, 'Net Sales', salesPct(sum(n), sum(base[kN]), 0), n.map(v => td(salesMoney(v))).join('') + td('<b>' + salesMoney(sum(n)) + '</b>')) +
-      tr(true, 'COGS', salesPct(sum(g), sum(base[kG]), 0), g.map(v => td(salesMoney(v))).join('') + td('<b>' + salesMoney(sum(g)) + '</b>')) +
-      tr(true, 'Cont % on ' + onLabel, '', on.map(v => td(v ? salesPct(v, onYear, 1) : '–')).join('') + td(salesPct(onYear, onYear, 0))) +
-      tr(true, 'Margin %', '', mN.map((v, m) => v ? salesMarginCell(v - mG[m], v) : td('–')).join('') + salesMarginCell(sum(mN) - sum(mG), sum(mN)), true);
+      (nc ? '' : tr(true, 'COGS', salesPct(sum(g), sum(base[kG]), 0), g.map(v => td(salesMoney(v))).join('') + td('<b>' + salesMoney(sum(g)) + '</b>'))) +
+      tr(true, 'Cont % on ' + onLabel, '', on.map(v => td(v ? salesPct(v, onYear, 1) : '–')).join('') + td(salesPct(onYear, onYear, 0)), nc) +
+      (nc ? '' : tr(true, 'Margin %', '', mN.map((v, m) => v ? salesMarginCell(v - mG[m], v) : td('–')).join('') + salesMarginCell(sum(mN) - sum(mG), sum(mN)), true));
   };
   const catOf = cats.find(c => c.list.includes(dept)) || {};
   const body = dept ? lines(catOf.name, dept.name, dept, catOf.T)
@@ -1994,15 +1996,15 @@ function salesMonthlyMarginHtml(C, partial){
       (cat ? '' : lines(SALES_SCOPES[salesScope].label, 'Total', C.T, C.T, 'band-total sales-grand'));
   const pick = (id, cur, opts, all) => '<select id="' + id + '"><option value="">' + all + '</option>' + opts.map(([v, l]) => '<option value="' + dashEsc(v) + '"' + (v === cur ? ' selected' : '') + '>' + dashEsc(l) + '</option>').join('') + '</select>';
   const seg = (id, opts, cur) => '<div class="dash-seg" id="' + id + '">' + opts.map(([v, l]) => '<button type="button" data-v="' + v + '" class="' + (v === cur ? 'on' : '') + '">' + dashEsc(l) + '</button>').join('') + '</div>';
-  return '<section class="dash-card wide tone-pos dash-bands"><h3>Net Sales, COGS and margin by month, ' + year + ' <span>all stores' + dashEsc(SALES_SCOPES[salesScope].note) + '</span></h3>' +
+  return '<section class="dash-card wide tone-pos dash-bands"><h3>' + (nc ? 'Net Sales by month, ' : 'Net Sales, COGS and margin by month, ') + year + ' <span>all stores' + dashEsc(SALES_SCOPES[salesScope].note) + '</span></h3>' +
     '<div class="band-period sales-filters mg-controls"><label>Category' + pick('salesMgCat', salesMg.cat, C.cats.map(c => [c.code, c.name]), 'All') + '</label>' +
       '<label>Department' + pick('salesMgDept', dept ? dept.name : '', cats.flatMap(c => c.list).map(R => [R.name, R.name]), 'All') + '</label>' +
-      '<div class="sales-ctl"><span>Cont % on</span>' + seg('salesMgOn', [['net', 'Net Sales'], ['cogs', 'COGS']], salesMg.on) + '</div>' +
-      '<div class="sales-ctl"><span>Margin %</span>' + seg('salesMgCons', [['0', 'Without consignment'], ['1', 'With consignment']], salesMg.cons ? '1' : '0') + '</div>' +
+      (nc ? '' : '<div class="sales-ctl"><span>Cont % on</span>' + seg('salesMgOn', [['net', 'Net Sales'], ['cogs', 'COGS']], salesMg.on) + '</div>' +
+      '<div class="sales-ctl"><span>Margin %</span>' + seg('salesMgCons', [['0', 'Without consignment'], ['1', 'With consignment']], salesMg.cons ? '1' : '0') + '</div>') +
       '<div class="sales-ctl"><span>Year</span>' + seg('salesMgYear', [['0', String(C.cy)], ['1', String(C.cy - 1)]], salesMg.last ? '1' : '0') + '</div></div>' +
     '<div class="band-wrap"><table class="dash-table band-table sales-table has-cat mg-table"><thead><tr><th class="sales-cat">Category</th><th class="l">Department</th><th>Cont Yr</th>' +
       MONTHS.map((m, i) => '<th>' + m + (i === mark ? '*' : '') + '</th>').join('') + '<th>Year</th></tr></thead><tbody>' + body + '</tbody></table></div>' +
-    '<p class="band-period-note sales-foot">Cont Yr: the line’s year against its category · Cont %: each month’s share of the year, on ' + onLabel + ' · Margin %: (Net Sales − COGS) ÷ Net Sales, ' + (salesMg.cons ? 'with consignment sales' : 'without consignment sales') + ' · Net Sales and COGS lines always include them' +
+    '<p class="band-period-note sales-foot">Cont Yr: the line’s year against its category · Cont %: each month’s share of the year, on ' + onLabel + (nc ? ' · Net Sales includes consignment sales' : ' · Margin %: (Net Sales − COGS) ÷ Net Sales, ' + (salesMg.cons ? 'with consignment sales' : 'without consignment sales') + ' · Net Sales and COGS lines always include them') +
       (mark >= 0 ? ' · * ' + MONTHS[mark] + ' runs to ' + dashEsc(dashDate(SALES_AS_OF)) : '') + '.</p></section>';
 }
 function salesSummaryHtml(){
@@ -2034,7 +2036,7 @@ function salesSummaryHtml(){
   // After the charts, one table at a time, switched by boxes as on the Stock Dashboard
   const thisYear = T.mCurN.reduce((a, v) => a + v, 0), deptCount = C.cats.reduce((a, c) => a + c.list.length, 0);
   const views = [
-    nc ? null : { id: 'margin', title: 'Net Sales, COGS and margin by month', value: dashCompact(thisYear), note: 'Net Sales ' + C.cy + ' so far, month by month', html: () => salesMonthlyMarginHtml(C, partial) },
+    { id: 'margin', title: nc ? 'Net Sales by month' : 'Net Sales, COGS and margin by month', value: dashCompact(thisYear), note: 'Net Sales ' + C.cy + ' so far, month by month', html: () => salesMonthlyMarginHtml(C, partial) },
     { id: 'dept', title: 'Sales by department', value: dashInt(deptCount), note: 'departments, ' + per + ' ' + C.cy + ' against ' + (C.cy - 1), html: () => '<section class="dash-card wide tone-pos dash-bands"><h3>Sales by department <span>' + dashEsc(per) + ' ' + C.cy + ' and ' + (C.cy - 1) + ', then full year ' + (C.cy - 1) + '</span></h3>' + summaryTable('Department', summary, true) + '</section>' },
     { id: 'month', title: 'Sales by month', value: dashInt(C.cats.length), note: (C.cats.length === 1 ? 'category' : 'categories') + ' month by month, against ' + (C.cy - 1), html: () => '<section class="dash-card wide tone-pos dash-bands"><h3>Sales by month <span>' + dashEsc(per) + ' ' + C.cy + ' and ' + (C.cy - 1) + ', then full year ' + (C.cy - 1) + '</span></h3>' + summaryTable('Month', byMonth) + '</section>' },
   ].filter(Boolean);
