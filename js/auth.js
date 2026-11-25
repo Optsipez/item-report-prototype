@@ -49,7 +49,7 @@ const EXPORT_PASSWORD = 'export@2xl';
 const ACCESS_URL = 'access.php';
 function checkAccess(id){
   return fetch(ACCESS_URL + '?id=' + encodeURIComponent(id), { cache: 'no-store' })
-    .then(r => r.json()).catch(() => ({ allowed: true }));
+    .then(r => { if(!r.ok) throw 0; return r.json(); }).catch(() => ({ allowed: true, offline: true }));   // offline: no answer, keep the switches already held
 }
 // Sign-in: the server says whether this person is switched off and, if the
 // admin has changed their password, whether it matches. Not changed -> the
@@ -126,7 +126,7 @@ function signOutIfSwitchedOff(){
   if(!id) return;
   checkAccess(id).then(j => {
     if(CURRENT_EMPLOYEE_ID !== id) return;
-    if(j.allowed !== false){ setPerms(j); return; }
+    if(j.allowed !== false){ if(!j.offline) setPerms(j); return; }
     clearSession();
     CURRENT_ROLE = null; CURRENT_EMPLOYEE_ID = null; CURRENT_EMPLOYEE_NAME = ''; CURRENT_PERMS = permsFrom(null);
     hidePrimaryOverlay();
