@@ -112,9 +112,11 @@ function openOptUpload(){
         actions('<button type="button" id="poUpApply">Put it live</button><button type="button" id="poUpBack" class="po-up-ghost">Cancel</button>');
         $('poUpBack').onclick = form;
         $('poUpApply').onclick = () => {
-          if(!confirm('Put these ' + got.rows.length + ' benchmarks live now?\nThey replace the live Option CDGSP for everyone. You can undo it afterwards.')) return;
+          const pw = $('poUpPw').value;
+          uiConfirm('Put these ' + got.rows.length + ' benchmarks live now?', 'They replace the live Option CDGSP for everyone. You can undo it afterwards.', { ok: 'Put it live' }).then(yes => { if(!yes) return;
           $('poUpApply').disabled = true; say('Putting it live…', true);
-          post({ password: $('poUpPw').value, action: 'apply', name: file.name, rows: got.rows }).then(() => finished('Live. Option Count shows the new benchmarks.')).catch(x => { const b = $('poUpApply'); if(b) b.disabled = false; say(x.message); });
+          post({ password: pw, action: 'apply', name: file.name, rows: got.rows }).then(() => finished('Live. Option Count shows the new benchmarks.')).catch(x => { const b = $('poUpApply'); if(b) b.disabled = false; say(x.message); });
+          });
         };
         $('poUpPw').focus();
       });

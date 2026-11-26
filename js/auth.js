@@ -202,6 +202,23 @@ const ACC_TREE = [
     cols: () => typeof PO_COLS === 'undefined' ? [] : [{ title: 'Columns (PO Data and the PO page)', cols: PO_COLS.filter(([k]) => k !== 'po' && k !== 'item').map(([k, l]) => ['podata.c.' + k, l]) },
       { title: 'Vendor names', cols: [['podata.c.vendorname', 'Vendor name on vendor total rows and the PO page']] }] },
 ];
+// A styled confirmation (26-Nov-2026), in place of the browser's own box: title, what will
+// happen, and the button to go ahead (red for risky ones). Resolves true / false.
+function uiConfirm(title, body, { ok = 'Yes, go ahead', danger = false } = {}){
+  return new Promise(done => {
+    const w = document.createElement('div');
+    w.className = 'ui-confirm'; w.setAttribute('role', 'dialog'); w.setAttribute('aria-modal', 'true');
+    const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    w.innerHTML = '<div class="ui-confirm-box"><h3>' + esc(title) + '</h3>' + (body ? '<p>' + esc(body).replace(/\n/g, '<br>') + '</p>' : '') +
+      '<div class="ui-confirm-btns"><button type="button" class="adm-btn ghost" data-v="0">Cancel</button><button type="button" class="adm-btn' + (danger ? ' danger' : '') + '" data-v="1">' + esc(ok) + '</button></div></div>';
+    const close = v => { document.removeEventListener('keydown', key); w.remove(); done(v); };
+    const key = e => { if(e.key === 'Escape') close(false); };
+    w.addEventListener('click', e => { const b = e.target.closest('[data-v]'); if(b) close(b.dataset.v === '1'); else if(e.target === w) close(false); });
+    document.addEventListener('keydown', key);
+    document.body.appendChild(w);
+    w.querySelector('[data-v="1"]').focus();
+  });
+}
 function canSeeAcc(k){ return CURRENT_ROLE === 'admin' || !(CURRENT_PERMS.off || []).includes(k); }
 // html's first tag gets data-acc="k", so the style sheet below can hide it
 const accTag = (k, html) => String(html || '').replace(/^(\s*<[a-zA-Z0-9]+)/, '$1 data-acc="' + k + '"');
@@ -440,9 +457,11 @@ function openAccessScreen(){
     const sw = e.target.closest('.access-switch'), pw = e.target.closest('.access-pw-btn'), reset = e.target.closest('.access-pw-reset'), rm = e.target.closest('.access-remove');
     if(rm){
       const id = rm.dataset.id, nm = nameOf(id);
-      if(!confirm('Remove ' + nm + ' (' + id + ')?\nThey can no longer sign in, and an app they have open signs them out within a minute.')) return;
-      rm.disabled = true; fail('');
-      save({ action: 'removeUser', id }, () => { pwOpen = null; note = nm + ' has been removed.'; });
+      uiConfirm('Remove ' + nm + ' (' + id + ')?', 'They can no longer sign in, and an app they have open signs them out within a minute. Their Page Access settings are deleted too.', { ok: 'Remove', danger: true }).then(yes => {
+        if(!yes) return;
+        rm.disabled = true; fail('');
+        save({ action: 'removeUser', id }, () => { pwOpen = null; note = nm + ' has been removed.'; });
+      });
       return;
     }
     if(pw){ pwOpen = pwOpen === pw.dataset.id ? null : pw.dataset.id; draw(); return; }
@@ -450,8 +469,10 @@ function openAccessScreen(){
     (sw || reset).disabled = true; fail('');
     if(sw && sw.dataset.key) save({ action: 'perm', id: sw.dataset.id, key: sw.dataset.key, value: !sw.classList.contains('on') });
     else if(sw){ const turnOff = sw.classList.contains('on'), nm = nameOf(sw.dataset.id);
-      if(turnOff && !confirm('Switch off ' + nm + '?\nThey can no longer sign in, and an app they have open signs them out within a minute.')){ sw.disabled = false; return; }
-      save({ id: sw.dataset.id, allowed: !turnOff }, () => { note = nm + (turnOff ? ' is switched off and will be signed out within a minute.' : ' can sign in again.'); }); }
+      (turnOff ? uiConfirm('Switch off ' + nm + '?', 'They can no longer sign in, and an app they have open signs them out within a minute. You can switch them back on at any time.', { ok: 'Switch off', danger: true }) : Promise.resolve(true)).then(yes => {
+        if(!yes){ sw.disabled = false; return; }
+        save({ id: sw.dataset.id, allowed: !turnOff }, () => { note = nm + (turnOff ? ' is switched off and will be signed out within a minute.' : ' can sign in again.'); });
+      }); }
     else { const id = reset.closest('form').dataset.id; save({ id, newPassword: '' }, () => { pwOpen = null; note = nameOf(id) + ' is back on the original password.'; }); }
   };
   list.onsubmit = e => {

@@ -191,9 +191,10 @@ function openPoUpload(){
     const pwKept = $('poUpPw').value, dateKept = read.po ? $('poUpAsOf').value : '';
   }
   function apply(){
-    if(!confirm('Put this file live now?\nIt replaces the live ' + [read.po && 'PO Data', read.log && 'Logistics Status'].filter(Boolean).join(' and ') + ' for everyone. You can undo it afterwards.')) return;
+    uiConfirm('Put this file live now?', 'It replaces the live ' + [read.po && 'PO Data', read.log && 'Logistics Status'].filter(Boolean).join(' and ') + ' for everyone. You can undo it afterwards.', { ok: 'Put it live' }).then(yes => { if(!yes) return;
     $('poUpApply').disabled = true; say('Putting it live…', true);
     post(payload('apply')).then(() => finished('Live. Everyone gets the new PO figures when they next refresh or open the app.')).catch(x => { const b = $('poUpApply'); if(b) b.disabled = false; say(x.message); });
+    });
   }
   function finished(msg){
     refresh().then(() => { form(); say(msg, true); actions('<button type="button" id="poUpReload">Refresh the app now</button>'); $('poUpReload').onclick = () => location.reload(); });

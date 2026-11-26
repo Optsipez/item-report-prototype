@@ -1738,16 +1738,22 @@ function openMissingPics(){
     return all.filter(it => (!c || (it['Current Plan Code'] || '—') === c) &&
       (!q || (it['Item Code'] + ' ' + it['Vendor Code'] + ' ' + it['Description']).toLowerCase().includes(q)));
   };
+  let page = 0;
+  const PER = 100;   // 100 a page: the full list runs to several thousand rows
   const draw = () => {
-    const rows = shown();
+    const all2 = shown(), pages = Math.max(1, Math.ceil(all2.length / PER)); page = Math.min(page, pages - 1);
+    const rows = all2.slice(page * PER, page * PER + PER);
     $('picsSub').textContent = fmtInt(all.length) + ' of ' + fmtInt(ITEMS.length) + ' items have no picture' +
-      (rows.length !== all.length ? ' · ' + fmtInt(rows.length) + ' shown' : '') + '. The list shrinks as pictures are added.';
+      (all2.length !== all.length ? ' · ' + fmtInt(all2.length) + ' match' : '') + '. The list shrinks as pictures are added.';
     $('picsList').innerHTML = !rows.length ? '<p class="dr-empty">' + (all.length ? 'No items match.' : 'Every item has a picture.') + '</p>'
       : '<table class="matrix dr-table pics-table"><thead><tr><th>Item Code</th><th>Vendor Code</th><th class="l">Item Description</th><th>CPC</th></tr></thead><tbody>' +
         rows.map(it => '<tr><td class="mono">' + escHtml(it['Item Code']) + '</td><td>' + escHtml(it['Vendor Code']) + '</td><td class="l">' + escHtml(it['Description']) + '</td><td class="c">' + escHtml(it['Current Plan Code']) + '</td></tr>').join('') +
-        '</tbody></table>';
+        '</tbody></table>' + (pages > 1 ? '<div class="adm-pager"><button type="button" class="adm-btn ghost sm" id="picsPrev"' + (page ? '' : ' disabled') + '>‹ Previous</button><span>' + fmtInt(page * PER + 1) + '–' + fmtInt(Math.min(all2.length, page * PER + PER)) + ' of ' + fmtInt(all2.length) + '</span><button type="button" class="adm-btn ghost sm" id="picsNext"' + (page < pages - 1 ? '' : ' disabled') + '>Next ›</button></div>' : '');
+    const pv = $('picsPrev'), nx = $('picsNext');
+    if(pv) pv.onclick = () => { page--; draw(); };
+    if(nx) nx.onclick = () => { page++; draw(); };
   };
-  search.oninput = draw; cpcSel.onchange = draw;
+  search.oninput = () => { page = 0; draw(); }; cpcSel.onchange = () => { page = 0; draw(); };
   $('picsClose').onclick = () => { $('picsOverlay').hidden = true; };
   $('picsExport').onclick = () => withExportPassword(() => {
     const rows = shown();

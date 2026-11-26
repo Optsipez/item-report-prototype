@@ -2935,3 +2935,59 @@ details[open] > .adm-acc-head .adm-acc-caret{transform:rotate(90deg);}
 .adm-act-kv{display:block;font-size:12.5px;line-height:1.45;}
 .adm-act-kv em{font-style:normal;color:var(--ink-soft);}
 .adm-pager{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:12px;font-size:13px;color:var(--ink-soft);}
+
+/* ===== Admin console polish (26-Nov-2026) ===== */
+/* darker secondary text everywhere in the console */
+.adm{--ink-faint:#64748b;--ink-soft:#3f4a5c;}
+.adm small, .adm .adm-note, .adm .adm-empty{color:var(--ink-soft);}
+/* one button look for the panels shown inside the console (Users, uploads, Missing Pictures) */
+#admHost button:not(.adm-btn):not(.access-switch):not(.adm-acc-sw):not(.chip),
+#poUpActions button{display:inline-flex;align-items:center;gap:6px;padding:7px 13px;border:1px solid var(--primary);border-radius:var(--r-sm);background:var(--primary);color:#fff;font:inherit;font-size:13px;font-weight:600;cursor:pointer;}
+#admHost button.po-up-ghost, #admHost .access-pw-btn, #admHost .access-remove, #admHost .access-add-btn, #admHost #accessClose, #admHost #picsClose, #admHost #picsExport{background:var(--panel);color:var(--ink);border-color:var(--line-strong);}
+#admHost button:disabled{opacity:.55;cursor:default;}
+#admHost .access-remove:hover{background:var(--neg-bg);border-color:var(--neg);color:var(--neg);}
+.adm-btn.danger{background:var(--neg);border-color:var(--neg);}
+.adm-btn.danger:hover{background:#be123c;border-color:#be123c;}
+.adm-btn:disabled{opacity:.55;cursor:default;}
+/* needs attention, by priority */
+.adm-todo-h{margin:12px 0 4px;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;}
+.adm-todo-h:first-of-type{margin-top:0;}
+.adm-todo-h.bad{color:var(--neg);}
+.adm-todo-h.warn{color:var(--warn);}
+.adm-todo-h.off{color:var(--ink-soft);}
+.adm-pill.off{background:var(--s-100);color:var(--ink-soft);}
+/* data changes search */
+.adm-chg-search{display:flex;align-items:center;gap:10px;margin-bottom:14px;}
+.adm-chg-search .adm-search{flex:1;}
+.adm-chg-search span{font-size:12.5px;color:var(--ink-soft);white-space:nowrap;}
+/* the styled confirmation */
+.ui-confirm{position:fixed;inset:0;z-index:2000;display:grid;place-items:center;padding:16px;background:rgba(15,23,42,.55);}
+.ui-confirm-box{width:min(440px,100%);padding:22px 22px 18px;border-radius:var(--r-lg);background:var(--panel);box-shadow:0 20px 50px rgba(15,23,42,.35);border-top:4px solid #caa142;}
+.ui-confirm-box h3{margin:0 0 8px;font-size:16px;color:var(--ink);}
+.ui-confirm-box p{margin:0 0 18px;font-size:13.5px;line-height:1.5;color:#3f4a5c;}
+.ui-confirm-btns{display:flex;justify-content:flex-end;gap:8px;}
+/* small screens: the sidebar becomes a bar across the top */
+@media (max-width:860px){
+  .adm{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);}
+  .adm-side{flex-direction:row;align-items:center;border-right:0;border-bottom:1px solid #1e293b;}
+  .adm-brand{padding:10px 12px;border-bottom:0;}
+  .adm-brand div{display:none;}
+  .adm-nav{display:flex;flex:1;overflow-x:auto;overflow-y:hidden;padding:6px 4px;gap:2px;}
+  .adm-nav-group{display:none;}
+  .adm-nav-btn{width:auto;flex:none;white-space:nowrap;padding:8px 10px;}
+  .adm-nav-btn.on::before{display:none;}
+  .adm-me{padding:8px 10px;border-top:0;}
+  .adm-me-t{display:none;}
+  .adm-head{padding:14px 16px 12px;flex-wrap:wrap;}
+  .adm-head h1{font-size:20px;}
+  .adm-today{display:none;}
+  .adm-body{padding:14px 12px 28px;}
+  .adm-kpis{grid-template-columns:minmax(0,1fr);}
+  .adm-table-wrap, .access-table-wrap{overflow-x:auto;}
+  .adm-main{overflow-x:hidden;}
+  .adm-head-r{flex:1 1 auto;justify-content:flex-end;}
+  .adm-card{padding:14px 14px;min-width:0;max-width:100%;}
+  .adm-card-h{flex-wrap:wrap;gap:6px;}
+  .adm-grid, .adm-col{min-width:0;grid-template-columns:minmax(0,1fr);}
+  .adm-feed{flex-wrap:wrap;}
+}

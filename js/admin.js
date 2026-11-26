@@ -95,8 +95,8 @@ function adminLoad(){
   if(adminState) return Promise.resolve(adminState);
   if(adminLoading) return adminLoading;
   const get = url => fetch(url, { cache: 'no-store' }).then(r => r.json()).catch(() => null);
-  adminLoading = Promise.all([get(ACCESS_URL), get(ACCESS_URL + '?alerts=0'), get('po-upload.php'), get('option-upload.php')])
-    .then(([access, alerts, po, opt]) => { adminLoading = null; adminState = { access, alerts: (alerts && alerts.alerts) || [], po, opt }; return adminState; });
+  adminLoading = Promise.all([get(ACCESS_URL), get(ACCESS_URL + '?alerts=0'), get('po-upload.php'), get('option-upload.php'), get(ACCESS_URL + '?refresh=1'), get('refresh-status.json?t=' + Date.now())])
+    .then(([access, alerts, po, opt, req, rs]) => { adminLoading = null; adminState = { access, alerts: (alerts && alerts.alerts) || [], po, opt, req, rs: rs || {} }; return adminState; });
   return adminLoading;
 }
 function adminGo(k){
@@ -126,7 +126,16 @@ function adminGo(k){
   if(S.k === 'pageacc'){ adminLoad().then(st => { if(adminSection === 'pageacc') adminPageAccess(st); }); return; }
   if(S.k === 'changes'){
     fetch('refresh-log.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.json() : []).catch(() => null)
-      .then(log => { if(adminSection === 'changes') page.innerHTML = adminChangesHtml(log); });
+      .then(log => { if(adminSection !== 'changes') return;
+        // one search across every refresh's lists: rows that don't match hide, runs with no match fold away
+        page.innerHTML = (log && log.length ? '<div class="adm-card adm-chg-search"><input type="search" id="admChgQ" class="adm-search" placeholder="Find an item or picture code or description in every refresh…" autocomplete="off"><span id="admChgN"></span></div>' : '') + adminChangesHtml(log);
+        const q = document.getElementById('admChgQ');
+        if(q) q.oninput = () => { const t = q.value.trim().toLowerCase(); let n = 0;
+          page.querySelectorAll('details.adm-chg').forEach(d => { let hit = 0;
+            d.querySelectorAll('tbody tr').forEach(tr => { const m = !t || tr.textContent.toLowerCase().includes(t); tr.hidden = !m; if(m) hit++; });
+            d.hidden = !!t && !hit; if(t && hit) d.open = true; n += hit; });
+          document.getElementById('admChgN').textContent = t ? admN(n) + ' matching rows' : ''; };
+      });
     return;
   }
   adminLoad().then(st => { if(adminSection === S.k) page.innerHTML = S.k === 'signins' ? adminSigninsHtml(st) : adminOverviewHtml(st); adminBadges(st); if(S.k === 'signins') adminWireSignins(st); });
@@ -170,7 +179,7 @@ function adminOverviewHtml(st){
   const tone = (days, okUpTo, warnUpTo) => days == null ? 'off' : days <= okUpTo ? 'good' : days <= warnUpTo ? 'warn' : 'bad';
   const ageText = days => days == null ? '' : days === 0 ? 'today' : days === 1 ? '1 day old' : days + ' days old';
   const row = (name, detail, t, age, go) => '<div class="adm-feed"><i class="adm-dot-s ' + t + '"></i><div class="adm-feed-t"><b>' + name + '</b><small>' + detail + '</small></div><span class="adm-feed-age ' + t + '">' + age + '</span>' +
-    (go ? '<button type="button" class="adm-btn sm" data-go="' + go + '">Upload</button>' : '<span></span>') + '</div>';
+    (go ? '<button type="button" class="adm-btn sm" data-go="' + go + '">' + (go === 'refresh' ? 'Open' : 'Upload') + '</button>' : '<span></span>') + '</div>';
   const po = st.po || {}, opt = st.opt || {};
   const dStock = data ? admDaysOld(STOCK_AS_OF) : null, dSales = data ? admDaysOld(SALES_AS_OF) : null;
   // PO Data and Logistics come in with the automatic import (IT's workbook + the PO Logistic
@@ -190,6 +199,8 @@ function adminOverviewHtml(st){
     row('PO Data (IT)', poText, dPo != null ? tone(dPo, 3, 7) : 'off', ageText(dPo), 'po') +
     row('Logistics Status', logText, dLog != null ? tone(dLog, 7, 14) : 'off', ageText(dLog), 'po') +
     row('Option CDGSP', opt.live ? admEsc(opt.live.name) + ' · ' + admN(opt.live.rows) + ' PUDAs · uploaded ' + admWhen(opt.live.at) : st.opt ? 'Not uploaded yet: Option Count has no benchmark' : 'Server not reached', opt.live ? 'good' : st.opt ? 'bad' : 'off', opt.live ? 'set' : st.opt ? 'missing' : '', 'cdgsp') +
+    (() => { const rs = st.rs || {}, seen = [st.req && st.req.pc, rs.pc].filter(Boolean).sort().pop(), on = seen && Date.now() - Date.parse(seen) < 20 * 6e4, last = rs.last;
+      return row('Refresh PC', (seen ? (on ? 'Online · ' : 'Offline · ') + 'last checked in ' + admWhen(seen) : 'Not seen yet') + (last ? ' · last refresh ' + (last.ok ? 'OK' : 'FAILED') + ' ' + admAgo(last.at) : ''), !st.req ? 'off' : on && (!last || last.ok) ? 'good' : 'bad', seen ? admAgo(seen) : '', 'refresh'); })() +
     row('Product pictures', typeof IMG_VER !== 'undefined' ? admN(Object.keys(IMG_VER).length) + ' pictures on the server' +
       (missing ? ' · ' + admN(ITEMS.length - missing.length) + ' match current items · ' + admN(Object.keys(IMG_VER).length - ITEMS.length + missing.length) + ' for items no longer in the list' : '') : 'Loading…', 'good', '') + '</div>';
   // Recent sign-ins
@@ -200,7 +211,10 @@ function adminOverviewHtml(st){
     (offline ? '<p class="adm-empty">Can’t reach the server. Sign-ins only show on the live site.</p>' : recent.length ? recent.map(person).join('') : '<p class="adm-empty">No sign-ins recorded yet.</p>') + '</div>';
   // Needs attention: one line each, with where to fix it
   const todo = [];
-  if(dStock != null && dStock > 1) todo.push(['warn', 'Stock data is ' + ageText(dStock), 'Run the OneDrive import on the PC', null]);
+  if(dStock != null && dStock > 1) todo.push(['warn', 'Stock data is ' + ageText(dStock), 'The automatic refresh hasn’t brought new data; check Refresh Data', 'refresh']);
+  { const rs = st.rs || {}, seen = [st.req && st.req.pc, rs.pc].filter(Boolean).sort().pop();
+    if(st.req && seen && Date.now() - Date.parse(seen) > 20 * 6e4) todo.push(['bad', 'The refresh PC is offline', 'Last checked in ' + admWhen(seen) + '. No refreshes happen until it is back on', 'refresh']);
+    if(rs.last && !rs.last.ok) todo.push(['bad', 'The last data refresh failed', admEsc(rs.last.msg || '') + ' (' + admAgo(rs.last.at) + ')', 'refresh']); }
   if(dPo != null && dPo > 7) todo.push(['warn', 'The PO file is ' + ageText(dPo), 'IT’s workbook hasn’t brought new PO data; check with IT, or upload it by hand', 'po']);
   if(dLog != null && dLog > 7) todo.push(['warn', 'Logistics Status is ' + ageText(dLog), 'Logistics haven’t saved a new PO Logistic Status on SharePoint; ask them, or upload it by hand', 'po']);
   if(st.opt && !opt.live) todo.push(['bad', 'Option CDGSP not uploaded', 'Option Count shows no benchmark until it is', 'cdgsp']);
@@ -210,8 +224,12 @@ function adminOverviewHtml(st){
   const never = P.filter(p => !p.last);
   if(never.length) todo.push(['off', admN(never.length) + ' never signed in', never.slice(0, 4).map(p => admEsc(p.name || p.id)).join(', ') + (never.length > 4 ? '…' : ''), 'signins']);
   if(missing){ const live = missing.filter(i => 'ACK'.includes(i['Current Plan Code'] || '?')).length; if(live) todo.push(['warn', admN(live) + ' items on sale have no picture', 'CPC A, C and K', 'pics']); }
-  const attention = '<div class="adm-card"><div class="adm-card-h"><h3>Needs attention</h3><span>' + (todo.length ? todo.length + (todo.length === 1 ? ' item' : ' items') : 'all clear') + '</span></div>' +
-    (todo.length ? todo.map(([t, a, b, go]) => '<div class="adm-todo"><i class="adm-dot-s ' + t + '"></i><div><b>' + a + '</b><small>' + b + '</small></div>' + (go ? '<button type="button" class="adm-link" data-go="' + go + '">Open →</button>' : '<span></span>') + '</div>').join('') : '<p class="adm-empty">Nothing needs attention.</p>') + '</div>';
+  // most urgent first, under a heading per level
+  const LV = [['bad', 'Urgent'], ['warn', 'Check soon'], ['off', 'For information']], nOf = t => todo.filter(x => x[0] === t).length;
+  todo.sort((a, b) => LV.findIndex(l => l[0] === a[0]) - LV.findIndex(l => l[0] === b[0]));
+  todo.forEach((x, i) => { if(!i || todo[i - 1][0] !== x[0]) x.head = (LV.find(l => l[0] === x[0]) || [])[1]; });
+  const attention = '<div class="adm-card"><div class="adm-card-h"><h3>Needs attention</h3><span>' + (todo.length ? LV.filter(([t]) => nOf(t)).map(([t, l]) => '<span class="adm-pill ' + (t === 'off' ? 'off' : t) + '">' + nOf(t) + ' ' + l.toLowerCase() + '</span>').join(' ') : 'all clear') + '</span></div>' +
+    (todo.length ? todo.map(([t, a, b, go], i) => (todo[i].head ? '<p class="adm-todo-h ' + t + '">' + todo[i].head + '</p>' : '') + '<div class="adm-todo"><i class="adm-dot-s ' + t + '"></i><div><b>' + a + '</b><small>' + b + '</small></div>' + (go ? '<button type="button" class="adm-link" data-go="' + go + '">Open →</button>' : '<span></span>') + '</div>').join('') : '<p class="adm-empty">Nothing needs attention.</p>') + '</div>';
   return (offline ? '<p class="adm-alert">Can’t reach the server, so people, sign-ins and uploads can’t be shown. They only work on the live site.</p>' : '') +
     kpis + '<div class="adm-grid"><div class="adm-col">' + attention + '</div><div class="adm-col">' + signins + '</div></div>' + feeds;
 }
@@ -288,12 +306,12 @@ function adminPageAccess(st){
   page.querySelector('#admAccWho').onchange = e => { admAccWho = e.target.value; adminPageAccess(st); };
   page.querySelector('#admAccCopy').onclick = () => { const f = page.querySelector('#admAccFrom').value, src = people.find(e => e.id === f);
     if(!f) return alert('Pick the person to copy from first.');
-    if(confirm('Give ' + (person.name || admAccWho) + ' exactly the same settings as ' + ((src && src.name) || f) + '?\nTheir current settings are replaced.')) save(offOf(f), 'copied from ' + ((src && src.name) || f)); };
-  page.querySelector('#admAccAll').onclick = () => { if(confirm('Switch everything back on for ' + (person.name || admAccWho) + '? They will see every sheet, table and column.')) save([], 'everything on'); };
+    uiConfirm('Copy settings to ' + (person.name || admAccWho) + '?', 'They get exactly the same Page Access as ' + ((src && src.name) || f) + '. Their current settings are replaced.', { ok: 'Copy settings' }).then(yes => { if(yes) save(offOf(f), 'copied from ' + ((src && src.name) || f)); }); };
+  page.querySelector('#admAccAll').onclick = () => uiConfirm('Switch everything on for ' + (person.name || admAccWho) + '?', 'They will see every sheet, table and column, including vendor names, costs and exports.', { ok: 'Switch everything on' }).then(yes => { if(yes) save([], 'everything on'); });
   page.querySelectorAll('[data-bulk]').forEach(b => b.onclick = () => {
     const keys = b.dataset.keys.split(' '), yes = b.dataset.bulk === 'on';
-    if(!confirm((yes ? 'Switch on' : 'Switch off') + ' all ' + keys.length + ' in ' + b.dataset.what + ' for ' + (person.name || admAccWho) + '?')) return;
-    save(yes ? off.filter(k => !keys.includes(k)) : off.concat(keys), b.dataset.what + (yes ? ' all on' : ' all off'));
+    uiConfirm((yes ? 'Switch on' : 'Switch off') + ' all ' + keys.length + '?', b.dataset.what + ', for ' + (person.name || admAccWho) + '.', { ok: yes ? 'Switch all on' : 'Switch all off', danger: !yes }).then(go => {
+      if(go) save(yes ? off.filter(k => !keys.includes(k)) : off.concat(keys), b.dataset.what + (yes ? ' all on' : ' all off')); });
   });
   page.querySelectorAll('.adm-acc-sw').forEach(b => b.onclick = () => { const k = b.dataset.k; save(on(k) ? off.concat(k) : off.filter(x => x !== k)); });
   page.querySelectorAll('[data-open]').forEach(b => b.onclick = () => { admAccQ = ''; admAccOpen.add(b.dataset.open); adminPageAccess(st); const d = page.querySelector('details[data-sheet="' + b.dataset.open + '"]'); if(d) d.scrollIntoView({ block: 'start', behavior: 'smooth' }); });
@@ -405,11 +423,12 @@ function adminRefreshPage(){
       '<p class="adm-note">Refresh now: use it when IT or logistics saved a corrected file on SharePoint after the automatic windows. Save the file on SharePoint first; the refresh PC must be on.</p>';
     const btn = document.getElementById('admRefreshNow');
     if(btn) btn.onclick = () => {
-      if(!confirm('Ask for a data refresh now?\nThe PC imports the latest workbook and logistics file within 15 minutes and puts them live.')) return;
+      uiConfirm('Ask for a data refresh now?', 'The refresh PC imports the latest workbook and logistics file from SharePoint within 15 minutes and puts them live. Save the corrected file on SharePoint first.', { ok: 'Refresh now' }).then(yes => { if(!yes) return;
       btn.disabled = true;
       fetch(ACCESS_URL, { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: getAdminPass(), action: 'refreshNow' }) })
         .then(r => r.json()).then(j => { if(j.error) throw new Error(j.error); adminRefreshPage(); })
         .catch(e => { btn.disabled = false; alert('Not sent: ' + (e.message || 'could not reach the server')); });
+      });
     };
     admRefreshTimer = setTimeout(() => { if(adminSection === 'refresh') adminRefreshPage(); }, running || asked ? 20000 : 60000);   // follow it live
   });
