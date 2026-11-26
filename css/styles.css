@@ -3019,3 +3019,11 @@ details[open] > .adm-acc-head .adm-acc-caret{transform:rotate(90deg);}
 .adm-chg-sec.good h4{color:var(--pos);}
 .adm-chg-sec.bad h4{color:var(--neg);}
 .adm-chg-sec.warn h4{color:var(--warn);}
+
+/* Sign-ins, phase 2: People / History views, sortable history */
+.adm-sin-tabs{margin-bottom:14px;}
+.adm-sin-alert{background:var(--neg-bg);border-color:#fecdd3;color:var(--neg);font-size:13px;padding:10px 14px;}
+.adm-sin-alert .adm-link{color:var(--neg);text-decoration:underline;}
+.adm-table th.adm-sort{cursor:pointer;user-select:none;}
+.adm-table th.adm-sort.on{color:var(--ink);}
+.adm-act-tools + .adm-act-tools{margin-top:8px;}

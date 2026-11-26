@@ -61,6 +61,11 @@ function checkLogin(id, password){
 const ACCESS_OFF_MSG = 'Your access is switched off. Please ask the admin.';
 // After a sign-in the server notes where it came from (country, emirate/state,
 // from the IP address); User Access shows it per person.
+// A failed sign-in the server didn't check itself (original passwords are checked here), for the
+// admin's sign-in history. Best effort: nothing waits for it.
+function reportSignInFailed(id, why){
+  fetch(ACCESS_URL, { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'signinFailed', id, why }) }).catch(() => {});
+}
 function recordSignIn(id){
   fetch(ACCESS_URL, { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'signedin', id }) }).catch(() => {});
 }
@@ -609,9 +614,11 @@ function rerenderForUser(){
       if(!loginId) return wrong();
       checkLogin(loginId, pwVal).then(j => {
         const emp = j.user || known;   // someone added in User Access is only known to the server
-        if(!emp || j.removed) return wrong();
-        if(!(j.changed ? j.ok === true : emp.password === pwVal)) return wrong();
-        if(j.allowed === false) return showLoginOverlay(ACCESS_OFF_MSG);
+        if(j.removed){ reportSignInFailed(loginId, 'removed'); return wrong(); }
+        if(!emp && !j.changed){ reportSignInFailed(loginId, 'unknown ID'); return wrong(); }
+        if(!emp) return wrong();   // a server-checked password that was wrong: already logged there
+        if(!(j.changed ? j.ok === true : emp.password === pwVal)){ if(!j.changed) reportSignInFailed(loginId, 'wrong password'); return wrong(); }
+        if(j.allowed === false){ reportSignInFailed(loginId, 'switched off'); return showLoginOverlay(ACCESS_OFF_MSG); }
         CURRENT_PERMS = permsFrom(j);
         saveSession(emp);
         saveAdminPass(j.token || '');   // only the admin's sign-in gets a pass

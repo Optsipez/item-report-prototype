@@ -26,7 +26,7 @@ const ADMIN_SECTIONS = [
   { k: 'users', label: 'Users', group: 'People', title: 'Users', sub: 'Who can sign in, what each person sees, passwords', panel: 'accessOverlay', open: 'openAccessScreen' },
   { k: 'pageacc', label: 'Page Access', group: 'People', title: 'Page Access', sub: 'Per person: which sheets, and which tables and dashboards in them, they can see' },
   { k: 'activity', label: 'Activity Log', group: 'People', title: 'Activity Log', sub: 'Who changed what and when: users, Page Access, uploads and admin sign-ins, with the old and new values' },
-  { k: 'signins', label: 'Sign-ins', group: 'People', title: 'Sign-ins', sub: 'When and from where everyone last signed in' },
+  { k: 'signins', label: 'Sign-ins', group: 'People', title: 'Sign-ins', sub: 'Everyone’s last sign-in, and the history of every attempt' },
   { k: 'po', label: 'PO Data', group: 'Data', title: 'Upload PO Data', sub: 'PO Data from IT and Logistics Status from logistics, each when it comes', panel: 'poUpOverlay', open: 'openPoUpload', needsData: true },
   { k: 'cdgsp', label: 'Option CDGSP', group: 'Data', title: 'Upload Option CDGSP', sub: 'Benchmark options per PUDA, for the Option Count page', panel: 'poUpOverlay', open: 'openOptUpload', needsData: true },
   { k: 'refresh', label: 'Refresh Data', group: 'Data', title: 'Refresh data now', sub: 'Bring in a corrected workbook or logistics file from SharePoint outside the automatic windows' },
@@ -129,7 +129,7 @@ function adminGo(k){
       .then(log => { if(adminSection === 'changes') adminChangesPage(log); });
     return;
   }
-  adminLoad().then(st => { if(adminSection === S.k) page.innerHTML = S.k === 'signins' ? adminSigninsHtml(st) : adminOverviewHtml(st); adminBadges(st); if(S.k === 'signins') adminWireSignins(st); });
+  adminLoad().then(st => { if(adminSection !== S.k) return adminBadges(st); if(S.k === 'signins') adminSigninsPage(st); else page.innerHTML = adminOverviewHtml(st); adminBadges(st); });
 }
 // The data scripts load after the console shows: redraw what depends on them
 function adminDataReady(){
@@ -490,7 +490,7 @@ function adminSigninsHtml(st){
       '<td class="l">' + (p.last ? admWhen(p.last.t) : '<span class="adm-muted">Never</span>') + '</td><td class="l">' + (p.last ? admAgo(p.last.t) : '') + '</td>' +
       '<td class="l' + (away ? ' adm-bad' : '') + '">' + (p.last ? admEsc(placeText(p.last)) : '') + '</td><td><span class="adm-pill ' + (p.on ? 'good' : 'bad') + '">' + (p.on ? 'Can sign in' : 'Switched off') + '</span></td></tr>'; };
   const alerts = st.alerts.slice().reverse();
-  return '<div class="adm-card"><div class="adm-card-h"><div class="adm-seg" id="admSigninSeg">' + ADMIN_SIGNIN_FILTERS.map(([k, l]) => '<button type="button" data-f="' + k + '" class="' + (k === adminSigninFilter ? 'on' : '') + '">' + l + ' <em>' + count(k) + '</em></button>').join('') + '</div>' +
+  return admSigninTabs() + '<div class="adm-card"><div class="adm-card-h"><div class="adm-seg" id="admSigninSeg">' + ADMIN_SIGNIN_FILTERS.map(([k, l]) => '<button type="button" data-f="' + k + '" class="' + (k === adminSigninFilter ? 'on' : '') + '">' + l + ' <em>' + count(k) + '</em></button>').join('') + '</div>' +
       '<input id="admSigninQ" class="adm-search" type="search" placeholder="Name, ID or role…" value="' + admEsc(q) + '" autocomplete="off"></div>' +
       '<div class="adm-table-wrap"><table class="adm-table"><thead><tr><th class="l">Name</th><th>ID</th><th class="l">Role</th><th class="l">Last sign-in</th><th class="l">When</th><th class="l">From</th><th>Access</th></tr></thead><tbody>' +
       (rows.length ? rows.map(tr).join('') : '<tr><td colspan="7" class="adm-empty">Nobody matches.</td></tr>') + '</tbody></table></div></div>' +
@@ -500,9 +500,84 @@ function adminSigninsHtml(st){
         : '<p class="adm-empty">None so far.</p>') +
       '<p class="adm-note">Places: <a href="https://db-ip.com" target="_blank" rel="noopener">IP Geolocation by DB-IP</a>, from the internet address, so emirate or state level, not exact.</p></div>';
 }
+// Two views: People (last sign-in each) and History (every attempt, from access.php ?signins=N)
+let adminSigninView = 'people', admSinData = null;
+let admSinF = { q: '', res: '', where: '', from: '', to: '', sort: 'at', dir: -1, page: 0 };
+const admSigninTabs = () => '<div class="adm-seg adm-sin-tabs" id="admSinTabs">' + [['people', 'People'], ['history', 'History']].map(([k, l]) => '<button type="button" data-v="' + k + '" class="' + (k === adminSigninView ? 'on' : '') + '">' + l + '</button>').join('') + '</div>';
+function adminSigninsPage(st){
+  const page = document.getElementById('admPage');
+  if(adminSigninView === 'history') adminSigninHistory(st); else { page.innerHTML = adminSigninsHtml(st); adminWireSignins(st); }
+  page.querySelectorAll('#admSinTabs button').forEach(b => b.onclick = () => { adminSigninView = b.dataset.v; if(b.dataset.v === 'history') admSinData = null; adminSigninsPage(st); });
+}
+// 'Mozilla/5.0 (Windows NT 10.0…) … Chrome/…' -> 'Chrome on Windows'
+function admDevice(ua){
+  if(!ua) return '';
+  const b = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /SamsungBrowser/.test(ua) ? 'Samsung Internet' : /CriOS|Chrome\//.test(ua) ? 'Chrome' : /FxiOS|Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : 'A browser';
+  const o = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac OS X|Macintosh/.test(ua) ? 'Mac' : /CrOS/.test(ua) ? 'Chromebook' : /Linux/.test(ua) ? 'Linux' : 'an unknown device';
+  return b + ' on ' + o;
+}
+function adminSigninHistory(st){
+  const page = document.getElementById('admPage');
+  const load = admSinData ? Promise.resolve(admSinData) : fetch(ACCESS_URL + '?signins=3000&token=' + encodeURIComponent(getAdminPass()), { cache: 'no-store' }).then(r => r.json()).catch(() => null);
+  load.then(j => {
+    if(adminSection !== 'signins' || adminSigninView !== 'history') return;
+    const wire = () => page.querySelectorAll('#admSinTabs button').forEach(b => b.onclick = () => { adminSigninView = b.dataset.v; adminSigninsPage(st); });
+    if(!j || j.error){ page.innerHTML = admSigninTabs() + '<p class="adm-alert">' + admEsc(j && j.error ? j.error : 'Can’t reach the server. The sign-in history only works on the live site.') + '</p>'; return wire(); }
+    admSinData = j;
+    const F = admSinF, all = j.signins, people = {};
+    (st.access ? accessPeople(st.access) : EMPLOYEES).forEach(e => { people[String(e.id).toUpperCase()] = e.name || e.id; });
+    const name = e => e.name || people[String(e.id).toUpperCase()] || (String(e.id).toUpperCase() === 'ADMIN' ? 'Admin' : '');
+    const where = e => !e.country ? 'unknown' : e.country === 'AE' ? 'ae' : 'away';
+    const day = e => admLocalDay(e.at), q = F.q.trim().toLowerCase();
+    const base = all.filter(e => (!F.from || day(e) >= F.from) && (!F.to || day(e) <= F.to) &&
+      (!q || [e.id, name(e), e.ip, placeText(e), admDevice(e.ua), e.why].some(v => String(v || '').toLowerCase().includes(q))));
+    const cnt = (k, v) => base.filter(e => k === 'res' ? (v === 'ok' ? e.ok : !e.ok) : where(e) === v).length;
+    const SORT = { at: e => e.at, who: e => (name(e) || e.id).toLowerCase(), res: e => (e.ok ? 1 : 0), place: e => placeText(e), dev: e => admDevice(e.ua), ip: e => e.ip || '' };
+    const rows = base.filter(e => (!F.res || (F.res === 'ok') === !!e.ok) && (!F.where || where(e) === F.where))
+      .sort((a, b) => { const x = SORT[F.sort](a), y = SORT[F.sort](b); return (x < y ? -1 : x > y ? 1 : 0) * F.dir || (a.at < b.at ? 1 : -1); });
+    const per = 50, pages = Math.max(1, Math.ceil(rows.length / per)); F.page = Math.min(F.page, pages - 1);
+    const shown = rows.slice(F.page * per, F.page * per + per);
+    // worth a look: 3+ failures for one ID in the last 24 hours
+    const fails = {}; all.forEach(e => { if(!e.ok && Date.now() - Date.parse(e.at) < 864e5){ const k = String(e.id).toUpperCase(); fails[k] = (fails[k] || 0) + 1; } });
+    const many = Object.entries(fails).filter(([, n]) => n >= 3).sort((a, b) => b[1] - a[1]);
+    const seg = (k, opts) => '<div class="adm-seg" data-k="' + k + '">' + opts.map(([v, l, n]) => '<button type="button" data-v="' + v + '" class="' + (F[k] === v ? 'on' : '') + '">' + l + (n == null ? '' : ' <em>' + admN(n) + '</em>') + '</button>').join('') + '</div>';
+    const th = (k, l) => '<th class="l adm-sort' + (F.sort === k ? ' on' : '') + '" data-s="' + k + '">' + l + (F.sort === k ? (F.dir < 0 ? ' ▾' : ' ▴') : '') + '</th>';
+    page.innerHTML = admSigninTabs() +
+      (many.length ? '<div class="adm-card adm-sin-alert"><b>Worth a look:</b> ' + many.map(([id, n]) => '<button type="button" class="adm-link" data-q="' + admEsc(id) + '">' + admEsc(people[id] ? people[id] + ' (' + id + ')' : id) + '</button> ' + n + ' failed attempts').join(' · ') + ' in the last 24 hours</div>' : '') +
+      '<div class="adm-card"><div class="adm-act-tools"><input type="search" id="admSinQ" class="adm-search" placeholder="Name, ID, IP, place or device…" value="' + admEsc(F.q) + '" autocomplete="off">' +
+        '<label class="adm-date">From<input type="date" id="admSinFrom" value="' + F.from + '"></label><label class="adm-date">To<input type="date" id="admSinTo" value="' + F.to + '"></label>' +
+        '<button type="button" class="adm-btn ghost sm" id="admSinClear">Clear filters</button></div>' +
+        '<div class="adm-act-tools">' + seg('res', [['', 'All attempts', base.length], ['ok', 'Signed in', cnt('res', 'ok')], ['fail', 'Failed', cnt('res', 'fail')]]) +
+          seg('where', [['', 'Anywhere'], ['ae', 'UAE', cnt('where', 'ae')], ['away', 'Outside the UAE', cnt('where', 'away')], ['unknown', 'Place unknown', cnt('where', 'unknown')]]) +
+          '<span class="adm-act-count">' + admN(rows.length) + ' of ' + admN(all.length) + ' attempts</span></div>' +
+        (shown.length ? '<div class="adm-table-wrap"><table class="adm-table adm-act"><thead><tr>' + th('at', 'When') + th('who', 'Person') + th('res', 'Result') + th('place', 'Place') + th('dev', 'Device') + th('ip', 'IP address') + '</tr></thead><tbody>' +
+          shown.map(e => '<tr><td class="l"><b>' + admWhen(e.at) + '</b><small>' + admAgo(e.at) + '</small></td>' +
+            '<td class="l"><b>' + admEsc(name(e) || '—') + '</b><small class="mono">' + admEsc(e.id) + '</small></td>' +
+            '<td class="l"><span class="adm-pill ' + (e.ok ? 'good' : 'bad') + '">' + (e.ok ? 'Signed in' : 'Failed') + '</span>' + (e.ok ? '' : '<small>' + admEsc(e.why || '') + (e.src === 'browser' ? ' · reported by the browser' : '') + '</small>') + '</td>' +
+            '<td class="l' + (where(e) === 'away' ? ' adm-bad' : '') + '">' + admEsc(placeText(e)) + '</td><td class="l">' + admEsc(admDevice(e.ua) || '—') + '</td><td class="l mono">' + admEsc(e.ip || '') + '</td></tr>').join('') +
+          '</tbody></table></div>' : '<p class="adm-empty">' + (all.length ? 'Nothing matches.' : 'Nothing recorded yet. Every sign-in attempt from now on appears here.') + '</p>') +
+        (pages > 1 ? '<div class="adm-pager"><button type="button" class="adm-btn ghost sm" id="admSinPrev"' + (F.page ? '' : ' disabled') + '>‹ Previous</button><span>Page ' + (F.page + 1) + ' of ' + pages + '</span><button type="button" class="adm-btn ghost sm" id="admSinNext"' + (F.page < pages - 1 ? '' : ' disabled') + '>Next ›</button></div>' : '') +
+      '</div><p class="adm-note">The newest 3,000 attempts are shown. Most people are still on their original password, which is checked in the browser, so those failures are reported by the browser (“reported by the browser”) and someone tampering with the page could hide them. Changed passwords and the admin password are checked, and logged, on the server. Places: <a href="https://db-ip.com" target="_blank" rel="noopener">IP Geolocation by DB-IP</a>, emirate or state level.</p>';
+    wire();
+    const redraw = () => adminSigninHistory(st);
+    const qi = document.getElementById('admSinQ'); let tm = null;
+    qi.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { F.q = qi.value; F.page = 0; redraw(); const n = document.getElementById('admSinQ'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 250); };
+    document.getElementById('admSinFrom').onchange = e => { F.from = e.target.value; F.page = 0; redraw(); };
+    document.getElementById('admSinTo').onchange = e => { F.to = e.target.value; F.page = 0; redraw(); };
+    document.getElementById('admSinClear').onclick = () => { admSinF = { q: '', res: '', where: '', from: '', to: '', sort: 'at', dir: -1, page: 0 }; redraw(); };
+    page.querySelectorAll('.adm-seg[data-k] button').forEach(b => b.onclick = () => { F[b.parentNode.dataset.k] = b.dataset.v; F.page = 0; redraw(); });
+    page.querySelectorAll('th.adm-sort').forEach(h => h.onclick = () => { const k = h.dataset.s; F.dir = F.sort === k ? -F.dir : (k === 'at' ? -1 : 1); F.sort = k; F.page = 0; redraw(); });
+    page.querySelectorAll('.adm-sin-alert [data-q]').forEach(b => b.onclick = () => { F.q = b.dataset.q; F.res = 'fail'; F.page = 0; redraw(); });
+    const pv = document.getElementById('admSinPrev'), nx = document.getElementById('admSinNext');
+    if(pv) pv.onclick = () => { F.page--; redraw(); };
+    if(nx) nx.onclick = () => { F.page++; redraw(); };
+  });
+}
+// a sign-in time as the local calendar day, for the date filters
+const admLocalDay = t => { const d = new Date(t); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 function adminWireSignins(st){
   const page = document.getElementById('admPage');
-  page.querySelectorAll('#admSigninSeg button').forEach(b => b.onclick = () => { adminSigninFilter = b.dataset.f; page.innerHTML = adminSigninsHtml(st); adminWireSignins(st); });
+  page.querySelectorAll('#admSigninSeg button').forEach(b => b.onclick = () => { adminSigninFilter = b.dataset.f; adminSigninsPage(st); });
   const q = document.getElementById('admSigninQ');
-  if(q) q.oninput = () => { const pos = q.selectionStart; page.innerHTML = adminSigninsHtml(st); adminWireSignins(st); const n = document.getElementById('admSigninQ'); n.focus(); n.setSelectionRange(pos, pos); };
+  if(q) q.oninput = () => { const pos = q.selectionStart; adminSigninsPage(st); const n = document.getElementById('admSigninQ'); n.focus(); n.setSelectionRange(pos, pos); };
 }

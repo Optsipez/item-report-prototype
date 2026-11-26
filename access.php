@@ -23,6 +23,9 @@
 //   POST {"action": "adminPassword", "password", "newPassword"} -> changes the admin's
 //        password, needs the current one; every open admin pass stops working
 //   POST {"action": "signedin", "id"}      -> records where this sign-in came from
+//   POST {"action": "signinFailed", "id", "why"} -> the browser reports a failed sign-in it
+//        caught itself (sign-in history; server-checked failures are logged on the server)
+//   GET ?signins=N&token=T -> the newest N sign-in attempts (admin pass needed)
 //   POST {"token", "id", "allowed"}     -> switches one person, admin only
 //   POST {"token", "action": "perm", "id", "key": "vendor"|"export"|"fob"|"lcost"|"cogs", "value"} -> sees vendor
 //        names / may export / sees FOB / sees L-Cost, admin only
@@ -84,7 +87,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   $id = norm(isset($in['id']) ? $in['id'] : '');
   $action = isset($in['action']) ? $in['action'] : '';
   if ($action === 'login' && $id === 'ADMIN') {
-    if (!admin_ok($ADMIN_HASH, isset($in['password']) ? $in['password'] : '')) { activity_add('Admin sign-in failed (wrong password)', '', null, null, 'Someone'); sleep(1); done(200, array('allowed' => true, 'changed' => true, 'ok' => false, 'removed' => false)); }
+    if (!admin_ok($ADMIN_HASH, isset($in['password']) ? $in['password'] : '')) { activity_add('Admin sign-in failed (wrong password)', '', null, null, 'Someone'); signin_add('ADMIN', 'Admin', false, 'wrong password', geo($HOME . '/2xlpurchase-geo', $_SERVER['REMOTE_ADDR']), 'server'); sleep(1); done(200, array('allowed' => true, 'changed' => true, 'ok' => false, 'removed' => false)); }
     activity_add('Admin signed in', '', null, null, 'Admin');
     $token = bin2hex(openssl_random_pseudo_bytes(32));
     foreach ($data['adminPasses'] as $h => $until) if ($until < time()) unset($data['adminPasses'][$h]);
@@ -107,7 +110,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $ok = $hash === null ? null : password_verify(isset($in['password']) ? (string)$in['password'] : '', $hash);
     $out = array('allowed' => !in_array($id, $data['blocked'], true) && !in_array($id, $data['removed'], true), 'changed' => $hash !== null, 'ok' => $ok, 'removed' => in_array($id, $data['removed'], true));
     if ($ok && isset($data['users'][$id])) $out['user'] = $data['users'][$id];
+    if ($ok === false) signin_add($id, isset($data['users'][$id]) ? $data['users'][$id]['name'] : '', false, 'wrong password', geo($HOME . '/2xlpurchase-geo', $_SERVER['REMOTE_ADDR']), 'server');
     done(200, array_merge($out, perms($data, $id)));
+  }
+  if ($action === 'signinFailed') {   // unchecked report from the browser: only known reasons, short IDs
+    $why = isset($in['why']) ? (string)$in['why'] : '';
+    if ($id === '' || strlen($id) > 40 || !in_array($why, array('wrong password', 'unknown ID', 'removed', 'switched off'), true)) done(400, array('error' => 'Bad request'));
+    signin_add($id, isset($data['users'][$id]) ? $data['users'][$id]['name'] : '', false, $why, geo($HOME . '/2xlpurchase-geo', $_SERVER['REMOTE_ADDR']), 'browser');
+    done(200, array('ok' => true));
   }
   if ($action === 'signedin') {
     if ($id === '') done(400, array('error' => 'Bad request'));
@@ -115,6 +125,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $c = $g && $g[0] !== 'ZZ' ? $g[0] : '';
     $last = array('t' => gmdate('c'), 'country' => $c, 'region' => $g ? $g[1] : '');
     $data['last'][$id] = $last;
+    signin_add($id, isset($data['users'][$id]) ? $data['users'][$id]['name'] : '', true, '', $g, 'browser');
     if ($c !== '' && $c !== 'AE') {   // outside the UAE: an alert for Javaid / admin, the latest 50 kept
       $n = $data['alerts'] ? $data['alerts'][count($data['alerts']) - 1]['n'] + 1 : 1;
       $data['alerts'][] = array_merge(array('n' => $n, 'id' => $id, 'name' => isset($data['users'][$id]) ? $data['users'][$id]['name'] : ''), $last);
@@ -193,6 +204,11 @@ if (isset($_GET['activity'])) {   // admin only: the newest entries of the activ
   $pass = isset($_GET['token']) ? hash('sha256', (string)$_GET['token']) : '';
   if ($pass === '' || !isset($data['adminPasses'][$pass]) || $data['adminPasses'][$pass] < time()) done(401, array('error' => 'Your admin sign-in has expired. Log out and sign in again.'));
   done(200, array('activity' => activity_read(max(1, min(2000, (int)$_GET['activity'])))));
+}
+if (isset($_GET['signins'])) {   // admin only: the newest sign-in attempts
+  $pass = isset($_GET['token']) ? hash('sha256', (string)$_GET['token']) : '';
+  if ($pass === '' || !isset($data['adminPasses'][$pass]) || $data['adminPasses'][$pass] < time()) done(401, array('error' => 'Your admin sign-in has expired. Log out and sign in again.'));
+  done(200, array('signins' => jsonl_read(signin_file(), max(1, min(3000, (int)$_GET['signins'])))));
 }
 if (isset($_GET['refresh'])) {   // + when the refresh PC last checked in (tools/auto_refresh.py, every 15 min)
   $r = is_file($REFRESH_REQ) ? json_decode(file_get_contents($REFRESH_REQ), true) : null;
