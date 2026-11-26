@@ -105,7 +105,7 @@ def code_check(r):
     STORAGE, MM-002, VAR23-2 ...) go."""
     v = r.get('Item Code')
     s = '' if v is None else str(v)
-    if s[:1] == 'P': return 'Keep'
+    if s[:1].upper() == 'P': return 'Keep'   # Excel's = ignores case
     if isinstance(v, (int, float)) and not isinstance(v, bool): return 'Keep' if v > 0 else 'Out'
     try: return 'Keep' if float(s.strip()) > 0 else 'Out'   # text*1: numeric text counts, anything else is an error -> Out
     except ValueError: return 'Out'
