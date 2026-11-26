@@ -43,7 +43,7 @@ $ADMIN_PASS_HOURS = 12;
 $HOME = dirname(dirname(__DIR__));
 $file = $HOME . '/2xlpurchase-access.json';
 // Page Access keys a new buyer starts switched off: the old "no vendor names for buyers" default
-$BUYER_OFF = array('all.c.vendorname', 'podata.c.vendorname', 'lookup.f.vendorname');
+$BUYER_OFF = array('all.c.vendorname', 'podata.c.vendorname', 'lookup.f.vendorname', 'trip.vendorname', 'gallery.vendorname', 'compare.vendorname', 'compare.m.cost', 'compare.m.gm');
 $REFRESH_REQ = $HOME . '/2xlpurchase-data/refresh-request.json';
 $data = is_file($file) ? json_decode(file_get_contents($file), true) : array();
 if (!is_array($data)) $data = array();

@@ -1698,7 +1698,7 @@ function renderGallery(){
   document.getElementById('galGrid').innerHTML = shown.map((it, i) => {
     const c = it['Item Code'], src = itemImg(c, 'm'), cpc = String(it['Current Plan Code'] || '').trim();
     const soh = Number(it['SOH']) || 0, po = Number(it['PO-Qty']) || 0, v = vend(it);
-    const name = v && canSeeVendorName() && it['Vendor Name'] ? it['Vendor Name'] : '';
+    const name = v && canSeeAcc('gallery.vendorname') && it['Vendor Name'] ? it['Vendor Name'] : '';
     const label = v ? 'Vendor ' + v : 'No vendor code';
     const first = !i || vend(shown[i - 1]) !== v, last = i === shown.length - 1 || vend(shown[i + 1]) !== v;
     const head = !first ? '' : '<section class="gal-group"><h3 class="gal-vendor">' + escHtml(label) + (name ? ' <span>' + escHtml(name) + '</span>' : '') +
@@ -1706,10 +1706,10 @@ function renderGallery(){
       '<div class="gal-vbody"><div class="sales-vtitle gal-vtitle" title="' + escHtml(label + (name ? ' · ' + name : '')) + '"><span>' + escHtml(label + (name ? ' · ' + name : '')) + '</span></div><div class="gal-grid gal-sub">';
     return head + '<figure class="gal-card' + (soh <= 0 && po <= 0 ? ' gal-out' : '') + '">' +
       '<div class="gal-pic">' + (src ? '<img src="' + src + '" loading="lazy" alt="">' : '<span class="gal-nopic">No picture</span>') +
-      (cpc ? '<span class="gal-cpc"' + (src ? ' data-big="' + src + '"' : ' title="Plan code (CPC)"') + '>' + escHtml(cpc) + '</span>' : '') + '</div>' +
-      '<figcaption><div class="gal-name"><b>' + escHtml(c) + '</b> - ' + escHtml(it['Description']) + '</div>' +
-      '<div class="gal-qty"' + (soh <= 0 && po <= 0 ? ' title="No stock and nothing on order"' : '') + '>SOH <b>' + fmtInt(soh) + '</b> - PO <b>' + fmtInt(po) + '</b></div>' +
-      '<div class="gal-qty" title="Prices in AED">Was <b>' + (Number(it['Was (Aed)']) ? fmtMoney(it['Was (Aed)'], 0) : '—') + '</b> - Now <b>' + (Number(it['Now (Aed)']) ? fmtMoney(it['Now (Aed)'], 0) : '—') + '</b></div></figcaption>' +
+      (cpc && canSeeAcc('gallery.f.cpc') ? '<span class="gal-cpc"' + (src ? ' data-big="' + src + '"' : ' title="Plan code (CPC)"') + '>' + escHtml(cpc) + '</span>' : '') + '</div>' +
+      '<figcaption><div class="gal-name"><b>' + escHtml(c) + '</b>' + (canSeeAcc('gallery.f.desc') ? ' - ' + escHtml(it['Description']) : '') + '</div>' +
+      '<div class="gal-qty" data-acc="gallery.f.stock"' + (soh <= 0 && po <= 0 ? ' title="No stock and nothing on order"' : '') + '>SOH <b>' + fmtInt(soh) + '</b> - PO <b>' + fmtInt(po) + '</b></div>' +
+      '<div class="gal-qty" data-acc="gallery.f.prices" title="Prices in AED">Was <b>' + (Number(it['Was (Aed)']) ? fmtMoney(it['Was (Aed)'], 0) : '—') + '</b> - Now <b>' + (Number(it['Now (Aed)']) ? fmtMoney(it['Now (Aed)'], 0) : '—') + '</b></div></figcaption>' +
     '</figure>' + (last ? '</div></div></section>' : '');
   }).join('') || '<p class="gal-empty">No ' + (showMissing ? 'items' : 'pictures') + ' for these filters.</p>';
 }
@@ -3391,7 +3391,7 @@ function renderTripSummary(rows){
   // used to be admin-only so the name was always safe to show; now that
   // every role can open this tab, it needs the same gate as everywhere else.
   const code = tripScope.vendor;
-  const name = code && canSeeVendorName() ? VENDOR_CODE_TO_NAME[code] : null;
+  const name = code && canSeeAcc('trip.vendorname') ? VENDOR_CODE_TO_NAME[code] : null;
   const parts = DASH_CHIP_LABELS.filter(([k]) => tripScope[k] && !(k === 'vendor' && name)).map(([k]) => [].concat(tripScope[k]).join(', '));
   const kpi = (k, v, n) => '<div class="dash-kpi"><span class="dash-kpi-k">' + k + '</span><span class="dash-kpi-v">' + v + '</span><span class="dash-kpi-n">' + n + '</span></div>';
   const noLrcv = S.items - S.knownCount;
@@ -3421,12 +3421,18 @@ function tripEmptyState(){
     '<p>Pick a vendor, category, range or any other filter above to see those items — stock on hand, units sold since each was last received, and the resulting sell-through.</p>' +
   '</div>';
 }
+// Page Access (stage 2): 'trip.c.<key>' per column (page, Excel and PDF); the item code
+// (2XL Barcode No) always shows. 'trip.vendorname' and 'trip.export' replaced the old
+// Vendor names / Export switches on this sheet.
+const TRIP_COLS = [['sno', 'No'], ['vendorcode', 'Vendor Code (Excel and PDF)'], ['range', 'Range Name'], ['cpc', 'CPC'], ['pudacode', 'PUDA Code'], ['pudadesc', 'PUDA Desc'], ['photo', 'Photo'],
+  ['desc', 'Description'], ['lrcvdate', 'Last Posting Date'], ['poqty', 'Purchase Qty'], ['soh', 'SOH'], ['sold', 'Sold (since Lrcv)'], ['recovery', 'Recovery %'], ['disc', 'Disct%'], ['mrg', 'Sale Mrg'], ['mrgrem', 'Mrg Rem']];
+const tripC = (k, html) => canSeeAcc('trip.c.' + k) ? html : '';
 function renderTripTable(rows){
-  const cols = '<th class="trip-hide-col"></th><th class="branch-sno">No</th><th class="l">Range Name</th><th class="c">CPC</th><th class="l">PUDA Code</th><th class="l">PUDA Desc</th>' +
-    '<th>2XL Barcode No</th><th class="c">Photo</th>' +
-    '<th class="l">Description</th><th class="trip-po">Last Posting Date</th><th class="trip-po">Purchase Qty</th>' +
-    '<th class="dr-soh">SOH</th><th>Sold (since Lrcv)</th>' +
-    '<th>Recovery %</th><th>Disct%</th><th title="Net sales ÷ COGS: ' + REPORT_MONTH.year + ',' + (REPORT_MONTH.year - 1) + ' (x = no sales that year)">Sale Mrg</th><th class="c">Mrg Rem</th>';
+  const cols = '<th class="trip-hide-col"></th>' + tripC('sno', '<th class="branch-sno">No</th>') + tripC('range', '<th class="l">Range Name</th>') + tripC('cpc', '<th class="c">CPC</th>') + tripC('pudacode', '<th class="l">PUDA Code</th>') + tripC('pudadesc', '<th class="l">PUDA Desc</th>') +
+    '<th>2XL Barcode No</th>' + tripC('photo', '<th class="c">Photo</th>') +
+    tripC('desc', '<th class="l">Description</th>') + tripC('lrcvdate', '<th class="trip-po">Last Posting Date</th>') + tripC('poqty', '<th class="trip-po">Purchase Qty</th>') +
+    tripC('soh', '<th class="dr-soh">SOH</th>') + tripC('sold', '<th>Sold (since Lrcv)</th>') +
+    tripC('recovery', '<th>Recovery %</th>') + tripC('disc', '<th>Disct%</th>') + tripC('mrg', '<th title="Net sales ÷ COGS: ' + REPORT_MONTH.year + ',' + (REPORT_MONTH.year - 1) + ' (x = no sales that year)">Sale Mrg</th>') + tripC('mrgrem', '<th class="c">Mrg Rem</th>');
   const body = rows.map((row, i) => {
     const { it, soh, sold, pct, mrgCur, mrgPrev } = row;
     const code = it['Item Code'];
@@ -3439,22 +3445,22 @@ function renderTripTable(rows){
     const rem = mrgRem(mrgCur);
     return '<tr class="' + (hidden ? 'trip-row-hidden' : '') + '">' +
       '<td class="trip-hide-col"><input type="checkbox" class="trip-hide-cb" data-code="' + escHtml(code) + '"' + (hidden ? ' checked' : '') + ' title="Hide this line from the printed list"></td>' +
-      '<td class="branch-sno">' + (i + 1) + '</td>' +
-      '<td class="l">' + escHtml(it['Range Name']) + '</td>' +
-      '<td class="c">' + escHtml(it['Current Plan Code']) + '</td>' +
-      '<td class="l">' + escHtml(it['PUDA Code']) + '</td>' +
-      '<td class="l">' + escHtml(it['PUDA Desc']) + '</td>' +
+      tripC('sno', '<td class="branch-sno">' + (i + 1) + '</td>') +
+      tripC('range', '<td class="l">' + escHtml(it['Range Name']) + '</td>') +
+      tripC('cpc', '<td class="c">' + escHtml(it['Current Plan Code']) + '</td>') +
+      tripC('pudacode', '<td class="l">' + escHtml(it['PUDA Code']) + '</td>') +
+      tripC('pudadesc', '<td class="l">' + escHtml(it['PUDA Desc']) + '</td>') +
       '<td>' + escHtml(code) + '</td>' +
-      '<td class="c">' + itemThumb(code) + '</td>' +
-      '<td class="l">' + escHtml(it['Description']) + '</td>' +
-      '<td class="trip-po' + lrcvCls(it) + '"' + lrcvTitle(it) + '>' + fmtLrcvDate(it['Lrcv Date']) + '</td>' +
-      '<td class="trip-po">' + fmtInt(it['PO-Qty']) + '</td>' +
-      '<td class="dr-soh">' + fmtInt(soh) + '</td>' +
-      '<td>' + (sold == null ? '—' : fmtInt(sold)) + '</td>' +
-      '<td>' + recovery + '</td>' +
-      '<td>' + fmtPct(it['Disct%']) + '</td>' +
-      '<td class="c">' + mrgHistory(mrgCur, mrgPrev) + '</td>' +
-      '<td class="c mrg-rem mrg-' + rem.toLowerCase() + '">' + rem + '</td>' +
+      tripC('photo', '<td class="c">' + itemThumb(code) + '</td>') +
+      tripC('desc', '<td class="l">' + escHtml(it['Description']) + '</td>') +
+      tripC('lrcvdate', '<td class="trip-po' + lrcvCls(it) + '"' + lrcvTitle(it) + '>' + fmtLrcvDate(it['Lrcv Date']) + '</td>') +
+      tripC('poqty', '<td class="trip-po">' + fmtInt(it['PO-Qty']) + '</td>') +
+      tripC('soh', '<td class="dr-soh">' + fmtInt(soh) + '</td>') +
+      tripC('sold', '<td>' + (sold == null ? '—' : fmtInt(sold)) + '</td>') +
+      tripC('recovery', '<td>' + recovery + '</td>') +
+      tripC('disc', '<td>' + fmtPct(it['Disct%']) + '</td>') +
+      tripC('mrg', '<td class="c">' + mrgHistory(mrgCur, mrgPrev) + '</td>') +
+      tripC('mrgrem', '<td class="c mrg-rem mrg-' + rem.toLowerCase() + '">' + rem + '</td>') +
       '</tr>';
   }).join('');
   return '<div class="dr-wrap trip-wrap"><table class="matrix dr-table"><thead><tr>' + cols + '</tr></thead><tbody>' + body + '</tbody></table></div>';
@@ -3598,13 +3604,14 @@ function tripExportRows(rows){
   });
   // Same column order as the page: Last Posting Date and Purchase Qty right after Description.
   const ORDER = [0, 1, 2, 3, 4, 5, 7, 8, 14, 6, 9, 10, 11, 12, 13, 15];
-  const keep = ORDER.filter(i => !(tripScope.vendor && all[i] === 'Vendor Code'));
+  const KEY = ['sno', 'vendorcode', 'range', 'cpc', 'pudacode', 'pudadesc', 'poqty', '', 'desc', 'soh', 'sold', 'recovery', 'disc', 'mrg', 'lrcvdate', 'mrgrem'];   // '' = item code, always kept
+  const keep = ORDER.filter(i => !(tripScope.vendor && all[i] === 'Vendor Code') && (!KEY[i] || canSeeAcc('trip.c.' + KEY[i])));
   const pick = arr => keep.map(i => arr[i]);
   return { header: pick(all), types: pick(allTypes), widths: pick(allWidths), body: body.map(pick) };
 }
 // Title + summary shared by the Excel and PDF exports.
 function tripExportHeading(rows){
-  const code = tripScope.vendor, name = code && canSeeVendorName() ? VENDOR_CODE_TO_NAME[code] : null;
+  const code = tripScope.vendor, name = code && canSeeAcc('trip.vendorname') ? VENDOR_CODE_TO_NAME[code] : null;
   const S = tripSummary(rows);
   return { name, code, title: tripSentence(tripScope, name),
     summary: fmtInt(S.items) + ' items  ·  ' + fmtInt(S.totalSoh) + ' units on hand' + (S.avgPct == null ? '' : '  ·  ' + Math.round(S.avgPct) + '% avg recovery') };
@@ -3647,7 +3654,7 @@ async function tripPdf(rows, save = true){
   const doc = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
   const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 8;
   const NAVY = [15, 23, 42], SLATE = [30, 41, 59], BRASS = [163, 120, 29], FAINT = [100, 116, 139], TEAL = [13, 148, 136];
-  const code = tripScope.vendor, name = code && canSeeVendorName() ? VENDOR_CODE_TO_NAME[code] : null;
+  const code = tripScope.vendor, name = code && canSeeAcc('trip.vendorname') ? VENDOR_CODE_TO_NAME[code] : null;
   const sentence = tripSentence(tripScope, name);
   const S = tripSummary(rows);
 
@@ -3743,8 +3750,8 @@ function renderTrip(){
       (hiddenCount ? '<button type="button" id="tripHiddenToggle" class="dash-btn ghost filters-active-btn trip-hidden-toggle">' +
         (tripShowHidden ? 'Hide them again' : 'Show hidden lines (' + hiddenCount + ')') + '</button>' : '') +
       (hiddenCount && tripShowHidden ? '<button type="button" id="tripRestoreAll" class="dash-btn ghost">Restore all ' + hiddenCount + '</button>' : '') +
-      '<button type="button" id="tripExport" class="dash-btn" title="Download the items below as an Excel file (hidden lines left out)">Export to Excel</button>' +
-      '<button type="button" id="tripPdf" class="dash-btn" title="Download the items below as a styled PDF table (hidden lines left out)">Export to PDF</button>' +
+      '<button type="button" id="tripExport" data-acc="trip.export" class="dash-btn" title="Download the items below as an Excel file (hidden lines left out)">Export to Excel</button>' +
+      '<button type="button" id="tripPdf" data-acc="trip.export" class="dash-btn" title="Download the items below as a styled PDF table (hidden lines left out)">Export to PDF</button>' +
     '</div>' : '') +
     '</div>' +
     dashScopeBar(tripScope, tripVendorAmbiguous, { headless: true, listPrefix: 'trip', multiPlan: true }) +
@@ -3760,14 +3767,14 @@ function renderTrip(){
   const hiddenToggle = $('tripHiddenToggle');
   if(hiddenToggle) hiddenToggle.addEventListener('click', () => { tripShowHidden = !tripShowHidden; renderTrip(); });
   const exportBtn = $('tripExport');
-  if(exportBtn) exportBtn.addEventListener('click', () => withExportPassword(() => tripExport(rows.filter(r => !tripHidden.has(r.it['Item Code'])))));
+  if(exportBtn) exportBtn.addEventListener('click', () => withExportPassword(() => tripExport(rows.filter(r => !tripHidden.has(r.it['Item Code']))), 'trip.export'));
   const pdfBtn = $('tripPdf');
   if(pdfBtn) pdfBtn.addEventListener('click', () => withExportPassword(() => {
     pdfBtn.disabled = true; pdfBtn.textContent = 'Preparing PDF…';
     tripPdf(rows.filter(r => !tripHidden.has(r.it['Item Code'])))
       .catch(e => alert('Could not make the PDF: ' + e.message))
       .finally(() => { pdfBtn.disabled = false; pdfBtn.textContent = 'Export to PDF'; });
-  }));
+  }, 'trip.export'));
   const restoreAll = $('tripRestoreAll');
   if(restoreAll) restoreAll.addEventListener('click', () => { tripHidden = new Set(); tripShowHidden = false; renderTrip(); });
 }

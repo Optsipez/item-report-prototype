@@ -235,7 +235,7 @@ function adminPageAccess(st){
       '<button type="button" class="adm-btn ghost sm" id="admAccCopy">Copy</button>' +
       '<button type="button" class="adm-btn ghost sm" id="admAccAll"' + (off.length ? '' : ' disabled') + '>Everything Yes</button>' +
       '<span class="adm-acc-sum">' + (off.length ? admN(off.length) + ' switched off' : 'Sees everything') + '</span></div>' +
-    '<p class="adm-note">Changes reach the person on their next page change or refresh. All Products, PO Data and Item Lookup are fully set here, columns included. On the other sheets Vendor names, Export, FOB, L-Cost and COGS &amp; Margin AED still come from the Users page until their columns move in here.</p></div>' +
+    '<p class="adm-note">Changes reach the person on their next page change or refresh. All Products, PO Data, Item Lookup, Trip Requirement, Pictures and Compare are fully set here, columns included. On the other sheets Vendor names, Export, FOB, L-Cost and COGS &amp; Margin AED still come from the Users page until their columns move in here.</p></div>' +
     ACC_TREE.map(P => {
       const pOn = on(P.k);
       return '<div class="adm-card adm-acc-sheet' + (pOn ? '' : ' off') + '"><div class="adm-acc-row adm-acc-head"><b>' + admEsc(P.label) + '</b>' + sw(P.k, pOn) + '</div>' +
