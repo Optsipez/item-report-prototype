@@ -1491,7 +1491,14 @@ let simChartSet = 'cat', simChartSel = null;
 const simDeptRank = r => { const cat = salesCatOf(r.it['Catg Code'], r.k), ci = SALES_SCOPES.ALL.cats.indexOf(cat);
   return (ci < 0 ? 99 : ci) * 1000 + (Number((SALES_DEPTS.find(d => d[0] === r.it['Catg Code'] && d[3] === r.k) || [])[2]) || 999); };
 const simDeptSort = list => list.slice().sort((a, b) => simDeptRank(a) - simDeptRank(b));
-function simChartHtml(D){
+// The filters picked at the top, joined, for the graphs' heading (user, 26-Nov-2026):
+// KAF/WOS, then Category ... CPC, vendor and range, each value as picked
+function simFilterLine(sc){
+  const vals = k => [].concat(sc[k] || []).filter(Boolean);
+  const vend = c => canSeeVendorName() && VENDOR_CODE_TO_NAME[c] ? c + ' — ' + VENDOR_CODE_TO_NAME[c] : c;
+  return [].concat(sc.grp ? [sc.grp] : [], vals('cat'), vals('dept'), vals('group'), vals('sub'), vals('puda'), vals('plan').map(p => 'CPC ' + p), vals('vendor').map(vend), vals('range')).join(' · ');
+}
+function simChartHtml(D, filters){
   const n = D.n, L = D.level;
   if(!D.list.length) return '';
   const nm = r => !L ? r.k + ' ' + (r.it['Description'] || '') : L[0] === 'life' ? lifestyleLabel(r.k) : r.k || '(blank)';
@@ -1543,7 +1550,7 @@ function simChartHtml(D){
   const band = '<div class="simv-bandlbl"><span style="left:' + pc(2, cMax) + ';width:' + pc(10, cMax) + '">Healthy target: 2–12 months</span></div>';
   const panel = (title, sub, legend, ax, colHead, body) => '<div class="simv-panel"><h4>' + title + '</h4><p class="simv-sub">' + sub + '</p><div class="simv-legend">' + legend + '</div>' +
     '<div class="simv-row simv-headrow"><div></div><div>' + ax + '</div><div class="simv-ch">' + colHead[0] + '</div><div class="simv-ch">' + colHead[1] + '</div></div>' + body + '</div>';
-  return '<section class="dash-card wide simv-card"><h3>Stock cover and balance <span>' + dashEsc(which) + ' · inside the filters above · click a row to mark it in both · hover for the figures</span></h3>' +
+  return '<section class="dash-card wide simv-card"><h3>Stock cover and balance' + (filters ? ' <b class="simv-filters">· ' + dashEsc(filters) + '</b>' : '') + ' <span>' + dashEsc(which) + ' · inside the filters above · click a row to mark it in both · hover for the figures</span></h3>' +
     '<div class="simv-tools"><div class="dash-seg">' + SIM_CHART_LEVELS.map(([k, l]) => seg(k, l)).join('') + '</div></div>' +
     '<div class="simv-panels">' +
       panel('How Long Will Our Stock Last?', 'Months of cover: stock and open orders at cost ÷ average monthly COGS. Target: 2–12 months.',
@@ -1595,7 +1602,7 @@ function renderSimPim(){
     (simHeaderCollapsed ? '' : dashScopeBar({ ...simScope, event: '', life: '', pp: '' }, simVendorAmbiguous, { headless: true, listPrefix: 'sim', vendorBox: true, multi: true, noAttr: true, subGroup: true,
       grpExtra: simScope.grp === 'KAF' ? '<label class="sim-consmat" title="Ticked: consignment items and Mattress count. Unticked: both are left out of stock, orders and sales."><input type="checkbox" id="simConsMat"' + (simInclConsMat ? ' checked' : '') + '> Consignment + Mattress</label>' : '' })) +
     '</div>' +
-    '<div class="sim-stack">' + accTag('simpim.chart', simChartHtml(CG)) + accTag('simpim.main', card) + '</div>';
+    '<div class="sim-stack">' + accTag('simpim.chart', simChartHtml(CG, simFilterLine(simScope))) + accTag('simpim.main', card) + '</div>';
   accDropCols(root);   // Page Access columns
   if(!root.dataset.tips){ root.dataset.tips = '1'; salesWireTips(root); }
   dashWireScopeBar(root, renderSimPim, SIM_SLOT);   // the top filters

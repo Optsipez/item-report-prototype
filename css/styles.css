@@ -2346,6 +2346,7 @@ table.year-matrix tr.year-row td{animation:popIn .22s cubic-bezier(.16,1,.3,1) b
 .sim-stack > .dash-card{margin:0;}
 /* Stock cover and balance: label | cover bar | its numbers | share dots | their numbers */
 .simv-tools{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-3);margin:-4px 0 var(--sp-3);}
+.simv-card h3 .simv-filters{margin:0 auto 0 -4px;font-weight:600;color:var(--primary);}
 .simv-panels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px;}
 @media (max-width:1250px){.simv-panels{grid-template-columns:minmax(0,1fr);}}
 .simv-panel h4{margin:0;font-size:15px;font-weight:700;color:var(--ink);}
