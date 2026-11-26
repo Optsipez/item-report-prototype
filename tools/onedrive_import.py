@@ -32,6 +32,7 @@ import urllib.request, urllib.parse, http.cookiejar
 import openpyxl
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from derive import SALES_COLUMNS, Lines, LinesWriter
+from stocklogic import code_check
 
 TOOLS = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(TOOLS)
@@ -87,6 +88,7 @@ def rows_of(ws, min_row=1):
 SALES_KEEP = ('Date',) + tuple(c for c in SALES_COLUMNS if c not in ('Year Name', 'Month Name'))   # the only columns the build reads
 
 SALES_HEADER = ('Year Name', 'Month Name') + SALES_KEEP
+SALES_ITEM = SALES_HEADER.index('Item No')
 
 def sales_rows(wb, name):
     """Yields the sheet's lines with Year Name + Month Name added from Date
@@ -284,16 +286,19 @@ def read():
             rows, store = iter(Lines(keep, SALES_HEADER, 0, 1)), None
             log(name, 'from cache' + ('' if cached[name] == crc else ' (sheet re-saved in Excel, contents assumed unchanged)'))
         else: rows, store = sales_rows(wb, name), (LinesWriter(keep + '.part', SALES_HEADER) if '24-25' in name else None)
-        n, live = 0, 'Live' in name
+        n, live, out = 0, 'Live' in name, collections.Counter()
         for r in rows:
+            if store: store.add(r)   # the 24-25 cache keeps every line, as read
+            # the same Item Code check as the stock (stocklogic.code_check, user 2026-11-26):
+            # service lines (EXPDEL, STDDEL, DEL CHRGS, CNREFUND, STORAGE ...) never reach any sales figure
+            if code_check({'Item Code': r[SALES_ITEM]}) == 'Out': out[r[SALES_ITEM]] += 1; continue
             if r[0] not in years: years[r[0]] = LinesWriter(os.path.join(ld, 'sales-%s.lines' % r[0]), SALES_HEADER)
             years[r[0]].add(r); months[country].add((int(r[0]), MON.index(r[1]))); n += 1
-            if store: store.add(r)
             # the day the sales run to: latest Date on the Live sheets (r[2] is Date, see SALES_HEADER)
             if live and (last_day is None or r[2] > last_day): last_day = r[2]
         if store:
             store.close(); os.replace(keep + '.part', keep); cached[name] = crc; json.dump(cached, open(hist, 'w'))
-        log(name, n, 'lines')
+        log(name, n, 'lines', ('| left out (item code check) %d: %s' % (sum(out.values()), dict(out.most_common(8)))) if out else '')
     # every month from Jan 2024 to the latest one, for both countries
     last = max(max(m) for m in months.values())
     problems = []
