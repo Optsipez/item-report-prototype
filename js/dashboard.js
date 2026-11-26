@@ -1487,6 +1487,10 @@ function simReportHtml(C){
 // always inside the top filters (the table keeps its own drill-down)
 const SIM_CHART_LEVELS = [['cat', 'Category'], ['dept', 'Department'], ['group', 'Group'], ['sub', 'Sub Group'], ['puda', 'PUDA']];
 let simChartSet = 'cat', simChartSel = null;
+// the agreed department order (memory: department-order): category F, A, K, M, W, O, S, then department code
+const simDeptRank = r => { const cat = salesCatOf(r.it['Catg Code'], r.k), ci = SALES_SCOPES.ALL.cats.indexOf(cat);
+  return (ci < 0 ? 99 : ci) * 1000 + (Number((SALES_DEPTS.find(d => d[0] === r.it['Catg Code'] && d[3] === r.k) || [])[2]) || 999); };
+const simDeptSort = list => list.slice().sort((a, b) => simDeptRank(a) - simDeptRank(b));
 function simChartHtml(D){
   const n = D.n, L = D.level;
   if(!D.list.length) return '';
@@ -1494,9 +1498,7 @@ function simChartHtml(D){
   // every row, biggest stock first (user, 26-Nov-2026: the old top-15 cut hid most Groups and Sub Groups)
   // By Department: the Sales Dashboard's order (user, 26-Nov-2026): category F, A, K, M, W, O, S,
   // then department code inside each; every other level: biggest stock first
-  const deptRank = r => { const cat = salesCatOf(r.it['Catg Code'], r.k), ci = SALES_SCOPES.ALL.cats.indexOf(cat);
-    return (ci < 0 ? 99 : ci) * 1000 + (Number((SALES_DEPTS.find(d => d[0] === r.it['Catg Code'] && d[3] === r.k) || [])[2]) || 999); };
-  const ordered = simChartSet === 'dept' ? D.list.slice().sort((a, b) => deptRank(a) - deptRank(b)) : D.list;
+  const ordered = simChartSet === 'dept' ? simDeptSort(D.list) : D.list;
   const rows = ordered.map((r, i) => { const a = r.cogs / n;
     return { i, r, name: nm(r), sim: a > 0 ? r.cost / a : null, pim: a > 0 ? r.poCost / a : null, s: dashPct(r.cost, D.T.cost) || 0, c: dashPct(r.cogs, D.T.cogs) || 0 }; });
   const top = Math.max(0, ...rows.map(x => x.sim == null ? 0 : x.sim + x.pim));
@@ -1560,7 +1562,11 @@ function renderSimPim(){
     try { s = JSON.parse(localStorage.getItem(simScopeKey()) || 'null'); } catch(e){}
     simScope = { ...DASH_SCOPE_DEFAULTS, ...(s || {}) };
   }
-  const C = simCompute({ ...simScope, event: '', life: '', pp: '' }), L = C.level, R = simReportHtml(C);
+  // the table starts at the graphs' level (user, 26-Nov-2026: clicking By Department changes the
+  // table too) and drills on from there; By Category is the full drill as before
+  const C = simCompute({ ...simScope, event: '', life: '', pp: '' }, SIM_LEVELS.slice(Math.max(0, SIM_LEVELS.findIndex(([k]) => k === simChartSet)))), L = C.level;
+  if(L && L[0] === 'dept') C.list = simDeptSort(C.list);
+  const R = simReportHtml(C);
   const per = dashMonthLabel(C.from) + (C.from === C.to ? '' : ' – ' + dashMonthLabel(C.to));
   const avgOpts = [3, 6, 9, 12].map(m => [m, m + ' months']).concat([['best', 'Best of average']]);
   const note = (simMonths === 'best' ? 'Mean of the 3, 6, 9 and 12 month averages and the best month (' + per + '), per department'
