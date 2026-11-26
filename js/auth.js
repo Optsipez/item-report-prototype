@@ -171,7 +171,7 @@ const ACC_TREE = [
       ['trading', 'How it’s trading'], ['rising', 'Rising'], ['falling', 'Falling'], ['landing', 'Landing soon'], ['expired', 'POs Expired'], ['bands', 'Discount banding tables'], ['export', 'Export to Excel buttons']],
     cols: () => typeof DASH_ACC_COLS === 'undefined' ? [] : DASH_ACC_COLS.map(([t, title, cols]) => ({ title, cols: cols.map(([k, l]) => ['dashboard.' + t + '.c.' + k, l]) }))
       .concat([{ title: 'Vendor names', cols: [['dashboard.vendorname', 'Vendor names (tables, filters, exports)']] }]) },
-  { k: 'simpim', label: 'SIM PIM', items: [['chart', 'Stock cover and balance chart'], ['main', 'Table by category / department'], ['attr', 'Table by Event / Lifestyle / Price Point'], ['vendorname', 'Vendor names (filters and headings)']] },
+  { k: 'simpim', label: 'SIM PIM', items: [['chart', 'Stock cover and balance graphs'], ['main', 'SIM PIM table'], ['vendorname', 'Vendor names (filters and headings)']] },
   { k: 'options', label: 'Option Count', items: [['vendorname', 'Vendor names (filters and headings)']] },
   { k: 'sales', label: 'Sales Dashboard', items: [['summary', 'Summary tab'], ['margin', 'Summary: Net Sales, COGS and margin by month'], ['dept', 'Summary: Sales by department'], ['month', 'Summary: Sales by month'],
       ['stock', 'Sales & Stock tab'], ['stores', 'Stores Month on Month tab'], ['cogs', 'COGS and Margin AED (No = the buyers’ “Sales Dashboard”; Margin % stays)'], ['vendorname', 'Vendor names (filters)']] },

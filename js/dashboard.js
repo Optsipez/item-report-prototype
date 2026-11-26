@@ -1339,7 +1339,6 @@ const SIM_LEVELS = [
   ['cat', 'Category', it => it['Category']], ['dept', 'Department', it => it['Department Desc']], ['group', 'Group Desc', it => it['Group Desc']],
   ['sub', 'Sub Group', it => it['Sub Group Desc']], ['puda', 'PUDA Desc', it => it['PUDA Desc']], ['plan', 'Plan Code (CPC)', it => dashPlan(it)],
 ];
-const SIM_ATTR_LEVELS = [['event', 'Event', it => it['Event']], ['life', 'Lifestyle', it => it['Lifestyle']], ['pp', 'Price Point', it => it['Price Point']]];
 const SIM_CHART_ROWS = 15;
 let simPoByItem = null;   // item code -> { qty, cost } on open POs
 function simPO(){
@@ -1463,9 +1462,12 @@ function simReportHtml(C){
         sales (purple) as two bars on one scale; difference = stock share - sales share in
         points: > +0.5 More Stock Than Sales, < -0.5 Sales Ahead of Stock, else Balanced
    Clicking a row (or hovering it) marks the same row in both panels (simChartSel). */
-let simChartSet = 'main', simChartSel = null;
-function simChartHtml(C, C2){
-  const D = simChartSet === 'attr' ? C2 : C, n = D.n, L = D.level;
+// The graphs' own grouping (user, 26-Nov-2026): Category / Department / Group / Sub Group / PUDA,
+// always inside the top filters (the table keeps its own drill-down)
+const SIM_CHART_LEVELS = [['cat', 'Category'], ['dept', 'Department'], ['group', 'Group'], ['sub', 'Sub Group'], ['puda', 'PUDA']];
+let simChartSet = 'cat', simChartSel = null;
+function simChartHtml(D){
+  const n = D.n, L = D.level;
   if(!D.list.length) return '';
   const nm = r => !L ? r.k + ' ' + (r.it['Description'] || '') : L[0] === 'life' ? lifestyleLabel(r.k) : r.k || '(blank)';
   const rows = D.list.slice(0, SIM_CHART_ROWS).map((r, i) => { const a = r.cogs / n;
@@ -1507,13 +1509,13 @@ function simChartHtml(C, C2){
       '<div class="simv-st">' + pill(st[0], st[1], st[2]) + (st[3] ? '<small class="simv-hint">' + st[3] + '</small>' : '') + '</div>';
   };
   const which = D.list.length > SIM_CHART_ROWS ? 'biggest ' + SIM_CHART_ROWS + ' of ' + D.list.length + ' by stock' : 'by stock';
-  const seg = (k, lv) => '<button type="button" data-set="' + k + '"' + (simChartSet === k ? ' class="on"' : '') + '>By ' + dashEsc(lv ? lv[1] : 'Item') + '</button>';
+  const seg = (k, l) => '<button type="button" data-set="' + k + '"' + (simChartSet === k ? ' class="on"' : '') + '>By ' + dashEsc(l) + '</button>';
   const key = (cls, t) => '<span><i class="simv-key ' + cls + '"></i>' + dashEsc(t) + '</span>';
   const band = '<div class="simv-bandlbl"><span style="left:' + pc(2, cMax) + ';width:' + pc(10, cMax) + '">Healthy target: 2–12 months</span></div>';
   const panel = (title, sub, legend, ax, colHead, body) => '<div class="simv-panel"><h4>' + title + '</h4><p class="simv-sub">' + sub + '</p><div class="simv-legend">' + legend + '</div>' +
     '<div class="simv-row simv-headrow"><div></div><div>' + ax + '</div><div class="simv-ch">' + colHead[0] + '</div><div class="simv-ch">' + colHead[1] + '</div></div>' + body + '</div>';
-  return '<section class="dash-card wide simv-card"><h3>Stock cover and balance <span>' + dashEsc(which) + ' · the same rows as the table · click a row to mark it in both · hover for the figures</span></h3>' +
-    '<div class="simv-tools"><div class="dash-seg">' + seg('main', C.level) + seg('attr', C2.level) + '</div></div>' +
+  return '<section class="dash-card wide simv-card"><h3>Stock cover and balance <span>' + dashEsc(which) + ' · inside the filters above · click a row to mark it in both · hover for the figures</span></h3>' +
+    '<div class="simv-tools"><div class="dash-seg">' + SIM_CHART_LEVELS.map(([k, l]) => seg(k, l)).join('') + '</div></div>' +
     '<div class="simv-panels">' +
       panel('How Long Will Our Stock Last?', 'Months of cover: stock and open orders at cost ÷ average monthly COGS. Target: 2–12 months.',
         key('stock', 'Stock in hand') + key('order', 'On order (open POs)') + key('zone', 'Target 2–12 months'), band + axis(cMax, cStep, ' mo'), ['Stock · On order', 'Status'],
@@ -1531,7 +1533,6 @@ function renderSimPim(){
     try { s = JSON.parse(localStorage.getItem(simScopeKey()) || 'null'); } catch(e){}
     simScope = { ...DASH_SCOPE_DEFAULTS, ...(s || {}) };
   }
-  // Event, Lifestyle and Price Point are picked above the Event table and narrow only it
   const C = simCompute({ ...simScope, event: '', life: '', pp: '' }), L = C.level, R = simReportHtml(C);
   const per = dashMonthLabel(C.from) + (C.from === C.to ? '' : ' – ' + dashMonthLabel(C.to));
   const avgOpts = [3, 6, 9, 12].map(m => [m, m + ' months']).concat([['best', 'Best of average']]);
@@ -1544,10 +1545,10 @@ function renderSimPim(){
       '<label title="Scales the average: 1 = as is, 0.9 = 10% down, 1.1 = 10% up">Pro-rata<input type="number" id="simProRata" class="sim-prorata" min="0.1" max="5" step="0.05" value="' + simProRata + '"></label>' +
       '<span class="band-period-note">' + dashEsc(note) + '</span></div>' +
     (C.list.length ? R.table : '<p class="dash-empty">Nothing matches these filters.</p>') + '</section>';
-  const C2 = simCompute(simScope, SIM_ATTR_LEVELS), L2 = C2.level, R2 = simReportHtml(C2);
-  const card2 = '<section class="dash-card wide tone-pos dash-bands"><h3>' + dashEsc(vName) + 'By ' + dashEsc(L2 ? L2[1] : 'Item') + ' <span>Event → Lifestyle → Price Point, inside the filters at the top · same average as above</span></h3>' +
-    dashScopeBar(simScope, null, { attrOnly: true, multi: true, listPrefix: 'simA' }) +
-    (C2.list.length ? R2.table : '<p class="dash-empty">Nothing matches these filters.</p>') + '</section>';
+  // the graphs group by their own level; the key is renamed so a filter on that same level
+  // (say one Department picked) narrows the rows instead of turning the grouping off
+  const lvl = SIM_LEVELS.find(([k]) => k === simChartSet) || SIM_LEVELS[0];
+  const CG = simCompute({ ...simScope, event: '', life: '', pp: '' }, [['chart_' + lvl[0], lvl[1], lvl[2]]]);
   root.innerHTML =
     '<div class="dash-sticky">' +
     '<div class="dash-hero">' +
@@ -1561,9 +1562,9 @@ function renderSimPim(){
     (simHeaderCollapsed ? '' : dashScopeBar({ ...simScope, event: '', life: '', pp: '' }, simVendorAmbiguous, { headless: true, listPrefix: 'sim', vendorBox: true, multi: true, noAttr: true, subGroup: true,
       grpExtra: simScope.grp === 'KAF' ? '<label class="sim-consmat" title="Ticked: consignment items and Mattress count. Unticked: both are left out of stock, orders and sales."><input type="checkbox" id="simConsMat"' + (simInclConsMat ? ' checked' : '') + '> Consignment + Mattress</label>' : '' })) +
     '</div>' +
-    '<div class="sim-stack">' + accTag('simpim.chart', simChartHtml(C, C2)) + accTag('simpim.main', card) + accTag('simpim.attr', card2) + '</div>';
+    '<div class="sim-stack">' + accTag('simpim.chart', simChartHtml(CG)) + accTag('simpim.main', card) + '</div>';
   if(!root.dataset.tips){ root.dataset.tips = '1'; salesWireTips(root); }
-  dashWireScopeBar(root, renderSimPim, SIM_SLOT);   // the top bar, and the Event table's own
+  dashWireScopeBar(root, renderSimPim, SIM_SLOT);   // the top filters
   root.querySelector('#simHeaderToggle').addEventListener('click', () => { simHeaderCollapsed = !simHeaderCollapsed; renderSimPim(); });
   root.querySelectorAll('.simv-card [data-set]').forEach(b => b.addEventListener('click', () => { simChartSet = b.dataset.set; simChartSel = null; renderSimPim(); }));
   // a row clicked (or hovered) in one graph is marked in the other too
