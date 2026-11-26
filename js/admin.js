@@ -77,7 +77,7 @@ function buildAdminConsole(){
   el.querySelector('#admLogout').onclick = () => { const b = document.getElementById('logoutBtn'); if(b) b.click(); else location.reload(); };
   el.querySelector('#admRefresh').onclick = () => { adminState = null; admActData = null; adminGo(adminSection); };
   // links inside the pages: data-go="section"
-  el.querySelector('#admPage').addEventListener('click', e => { const g = e.target.closest('[data-go]'); if(g) adminGo(g.dataset.go); });
+  el.querySelector('#admPage').addEventListener('click', e => { const g = e.target.closest('[data-go]'); if(g){ admPreset(g.dataset.pre, g.dataset.q); adminGo(g.dataset.go); } });
 }
 function showAdminConsole(){
   buildAdminConsole();
@@ -91,12 +91,23 @@ function showAdminConsole(){
   adminGo(ADMIN_SECTIONS.some(s => s.k === k) ? k : 'overview');
 }
 // Server figures: people + switches + last sign-ins, outside-UAE alerts, PO and CDGSP upload status
+// Overview links that open a page with its filters already set
+function admPreset(pre, q){
+  if(!pre) return;
+  const sin = (o) => { adminSigninView = 'history'; admSinData = null; admSinF = Object.assign({ q: '', res: '', where: '', from: '', to: '', sort: 'at', dir: -1, page: 0 }, o); };
+  if(pre === 'sin-fail') sin({ res: 'fail', q: q || '' });
+  else if(pre === 'sin-away') sin({ where: 'away', q: q || '' });
+  else if(pre === 'sin-never'){ adminSigninView = 'people'; adminSigninFilter = 'never'; }
+  else if(pre === 'users-off') openAccessScreen.f = { q: '', role: '', access: 'off', sort: 'name', dir: 1 };
+  else if(pre === 'pics-high') picsF = { q: '', cpc: new Set(['A', 'C', 'K']), stock: true, sort: 'pri', dir: 1 };
+}
 function adminLoad(){
   if(adminState) return Promise.resolve(adminState);
   if(adminLoading) return adminLoading;
   const get = url => fetch(url, { cache: 'no-store' }).then(r => r.json()).catch(() => null);
-  adminLoading = Promise.all([get(ACCESS_URL), get(ACCESS_URL + '?alerts=0'), get('po-upload.php'), get('option-upload.php'), get(ACCESS_URL + '?refresh=1'), get('refresh-status.json?t=' + Date.now())])
-    .then(([access, alerts, po, opt, req, rs]) => { adminLoading = null; adminState = { access, alerts: (alerts && alerts.alerts) || [], po, opt, req, rs: rs || {} }; return adminState; });
+  adminLoading = Promise.all([get(ACCESS_URL), get(ACCESS_URL + '?alerts=0'), get('po-upload.php'), get('option-upload.php'), get(ACCESS_URL + '?refresh=1'), get('refresh-status.json?t=' + Date.now()),
+    get(ACCESS_URL + '?signins=500&token=' + encodeURIComponent(getAdminPass()))])
+    .then(([access, alerts, po, opt, req, rs, sins]) => { adminLoading = null; adminState = { access, alerts: (alerts && alerts.alerts) || [], po, opt, req, rs: rs || {}, sins: sins && sins.signins }; return adminState; });
   return adminLoading;
 }
 function adminGo(k){
@@ -169,8 +180,9 @@ function adminOverviewHtml(st){
   // Data status: how old each feed is
   const tone = (days, okUpTo, warnUpTo) => days == null ? 'off' : days <= okUpTo ? 'good' : days <= warnUpTo ? 'warn' : 'bad';
   const ageText = days => days == null ? '' : days === 0 ? 'today' : days === 1 ? '1 day old' : days + ' days old';
-  const row = (name, detail, t, age, go) => '<div class="adm-feed"><i class="adm-dot-s ' + t + '"></i><div class="adm-feed-t"><b>' + name + '</b><small>' + detail + '</small></div><span class="adm-feed-age ' + t + '">' + age + '</span>' +
-    (go ? '<button type="button" class="adm-btn sm" data-go="' + go + '">' + (go === 'refresh' ? 'Open' : 'Upload') + '</button>' : '<span></span>') + '</div>';
+  const FRESH = { good: 'Up to date', warn: 'Getting old', bad: 'Out of date', off: 'Unknown' };
+  const row = (name, detail, t, age, go, label) => '<div class="adm-feed"><i class="adm-dot-s ' + t + '"></i><div class="adm-feed-t"><b>' + name + '</b><small>' + detail + '</small></div><span class="adm-feed-age ' + t + '"><span class="adm-pill ' + t + '">' + (label || FRESH[t]) + '</span>' + (age ? '<small>' + age + '</small>' : '') + '</span>' +
+    (go ? '<button type="button" class="adm-btn sm" data-go="' + go + '">' + (go === 'po' || go === 'cdgsp' ? 'Upload' : 'Open') + '</button>' : '<span></span>') + '</div>';
   const po = st.po || {}, opt = st.opt || {};
   const dStock = data ? admDaysOld(STOCK_AS_OF) : null, dSales = data ? admDaysOld(SALES_AS_OF) : null;
   // PO Data and Logistics come in with the automatic import (IT's workbook + the PO Logistic
@@ -185,15 +197,17 @@ function adminOverviewHtml(st){
   const logText = autoLog ? 'PO Logistic Status on SharePoint · saved by logistics ' + admWhen(autoLog) + ' · automatic import'
     : po.log ? admEsc(po.log.name) + ' · uploaded ' + admWhen(po.log.at) : st.po ? 'Not uploaded here yet' : 'Server not reached';
   const feeds = '<div class="adm-card"><div class="adm-card-h"><h3>Data status</h3><span>what the app is running on</span></div>' +
-    row('Stock', data ? 'Stock as of ' + admDate(STOCK_AS_OF) + ' · OneDrive import' : 'Loading…', tone(dStock, 1, 3), ageText(dStock)) +
-    row('Sales', data ? 'Sales to ' + admDate(SALES_AS_OF) + ' · ' + admN(ITEMS.length) + ' items' : 'Loading…', tone(dSales, 2, 4), ageText(dSales)) +
-    row('PO Data (IT)', poText, dPo != null ? tone(dPo, 3, 7) : 'off', ageText(dPo), 'po') +
-    row('Logistics Status', logText, dLog != null ? tone(dLog, 7, 14) : 'off', ageText(dLog), 'po') +
-    row('Option CDGSP', opt.live ? admEsc(opt.live.name) + ' · ' + admN(opt.live.rows) + ' PUDAs · uploaded ' + admWhen(opt.live.at) : st.opt ? 'Not uploaded yet: Option Count has no benchmark' : 'Server not reached', opt.live ? 'good' : st.opt ? 'bad' : 'off', opt.live ? 'set' : st.opt ? 'missing' : '', 'cdgsp') +
+    row('Stock', data ? 'Stock as of ' + admDate(STOCK_AS_OF) + ' · OneDrive import · expected every morning' : 'Loading…', tone(dStock, 1, 3), ageText(dStock)) +
+    row('Sales', data ? 'Sales to ' + admDate(SALES_AS_OF) + ' · ' + admN(ITEMS.length) + ' items · normally runs to yesterday' : 'Loading…', tone(dSales, 2, 4), ageText(dSales)) +
+    row('PO Data (IT)', poText + ' · expected weekly at least', dPo != null ? tone(dPo, 3, 7) : 'off', ageText(dPo), 'po') +
+    row('Logistics Status', logText + ' · expected every week or two', dLog != null ? tone(dLog, 7, 14) : 'off', ageText(dLog), 'po') +
+    row('Option CDGSP', opt.live ? admEsc(opt.live.name) + ' · ' + admN(opt.live.rows) + ' PUDAs · uploaded ' + admWhen(opt.live.at) : st.opt ? 'Not uploaded yet: Option Count has no benchmark' : 'Server not reached', opt.live ? 'good' : st.opt ? 'bad' : 'off', '', 'cdgsp', opt.live ? 'In place' : st.opt ? 'Missing' : '') +
     (() => { const rs = st.rs || {}, seen = [st.req && st.req.pc, rs.pc].filter(Boolean).sort().pop(), on = seen && Date.now() - Date.parse(seen) < 20 * 6e4, last = rs.last;
-      return row('Refresh PC', (seen ? (on ? 'Online · ' : 'Offline · ') + 'last checked in ' + admWhen(seen) : 'Not seen yet') + (last ? ' · last refresh ' + (last.ok ? 'OK' : 'FAILED') + ' ' + admAgo(last.at) : ''), !st.req ? 'off' : on && (!last || last.ok) ? 'good' : 'bad', seen ? admAgo(seen) : '', 'refresh'); })() +
+      const t = !st.req ? 'off' : on && (!last || last.ok) ? 'good' : 'bad';
+      return row('Refresh PC', (seen ? (on ? 'Online · ' : 'Offline · ') + 'last checked in ' + admWhen(seen) : 'Not seen yet') + (last ? ' · last refresh ' + (last.ok ? 'OK' : 'FAILED') + ' ' + admAgo(last.at) : ''), t, seen ? admAgo(seen) : '', 'refresh',
+        !st.req ? '' : !on ? 'Offline' : last && !last.ok ? 'Last run failed' : 'Working'); })() +
     row('Product pictures', typeof IMG_VER !== 'undefined' ? admN(Object.keys(IMG_VER).length) + ' pictures on the server' +
-      (missing ? ' · ' + admN(ITEMS.length - missing.length) + ' match current items · ' + admN(Object.keys(IMG_VER).length - ITEMS.length + missing.length) + ' for items no longer in the list' : '') : 'Loading…', 'good', '') + '</div>';
+      (missing ? ' · ' + admN(ITEMS.length - missing.length) + ' match current items · ' + admN(Object.keys(IMG_VER).length - ITEMS.length + missing.length) + ' for items no longer in the list' : '') : 'Loading…', 'good', '', 'pics', 'In place') + '</div>';
   // Recent sign-ins
   const recent = P.filter(p => p.last).sort((a, b) => new Date(b.last.t) - new Date(a.last.t)).slice(0, 7);
   const person = p => '<div class="adm-person"><span class="adm-av">' + admEsc((p.name || p.id).trim().charAt(0).toUpperCase()) + '</span><div class="adm-person-t"><b>' + admEsc(p.name || p.id) + '</b><small>' + admEsc(admRole(p)) + ' · ' + admEsc(placeText(p.last)) + '</small></div>' +
@@ -202,25 +216,36 @@ function adminOverviewHtml(st){
     (offline ? '<p class="adm-empty">Can’t reach the server. Sign-ins only show on the live site.</p>' : recent.length ? recent.map(person).join('') : '<p class="adm-empty">No sign-ins recorded yet.</p>') + '</div>';
   // Needs attention: one line each, with where to fix it
   const todo = [];
-  if(dStock != null && dStock > 1) todo.push(['warn', 'Stock data is ' + ageText(dStock), 'The automatic refresh hasn’t brought new data; check Refresh Data', 'refresh']);
+  if(dStock != null && dStock > 1) todo.push([dStock > 3 ? 'bad' : 'warn', 'Stock data is ' + ageText(dStock), 'Stock as of ' + admDate(STOCK_AS_OF) + '. Every page shows old stock until the refresh brings new data', 'refresh', '', 'See the refresh']);
+  if(dSales != null && dSales > 2) todo.push([dSales > 4 ? 'bad' : 'warn', 'Sales data is ' + ageText(dSales), 'Sales run to ' + admDate(SALES_AS_OF) + '. Sales Dashboard and sell-through figures are behind', 'refresh', '', 'See the refresh']);
   { const rs = st.rs || {}, seen = [st.req && st.req.pc, rs.pc].filter(Boolean).sort().pop();
     if(st.req && seen && Date.now() - Date.parse(seen) > 20 * 6e4) todo.push(['bad', 'The refresh PC is offline', 'Last checked in ' + admWhen(seen) + '. No refreshes happen until it is back on', 'refresh']);
     if(rs.last && !rs.last.ok) todo.push(['bad', 'The last data refresh failed', admEsc(rs.last.msg || '') + ' (' + admAgo(rs.last.at) + ')', 'refresh']); }
   if(dPo != null && dPo > 7) todo.push(['warn', 'The PO file is ' + ageText(dPo), 'IT’s workbook hasn’t brought new PO data; check with IT, or upload it by hand', 'po']);
   if(dLog != null && dLog > 7) todo.push(['warn', 'Logistics Status is ' + ageText(dLog), 'Logistics haven’t saved a new PO Logistic Status on SharePoint; ask them, or upload it by hand', 'po']);
   if(st.opt && !opt.live) todo.push(['bad', 'Option CDGSP not uploaded', 'Option Count shows no benchmark until it is', 'cdgsp']);
-  away30.slice(-3).reverse().forEach(a => todo.push(['bad', admEsc(a.name || a.id) + ' signed in from ' + admEsc(placeText(a)), admWhen(a.t), 'signins']));
+  away30.slice(-3).reverse().forEach(a => todo.push(['bad', admEsc(a.name || a.id) + ' signed in from ' + admEsc(placeText(a)), admWhen(a.t) + ' (' + admAgo(a.t) + '). If it wasn’t them, switch their sign-in off on Users', 'signins', 'sin-away', 'See their sign-ins', a.id]));
+  // failed sign-ins in the last 24 hours (sign-in history): 3+ for one ID is urgent
+  if(st.sins){
+    const fails = st.sins.filter(e => !e.ok && Date.now() - Date.parse(e.at) < 864e5), by = {};
+    fails.forEach(e => { const k = String(e.id).toUpperCase(); (by[k] = by[k] || []).push(e); });
+    const name = k => { const p = P.find(x => String(x.id).toUpperCase() === k); return p ? p.name || p.id : k; };
+    Object.entries(by).filter(([, l]) => l.length >= 3).forEach(([k, l]) => todo.push(['bad', l.length + ' failed sign-ins for ' + admEsc(name(k)), 'Last ' + admAgo(l[0].at) + ' from ' + admEsc(placeText(l[0])) + ' (' + admEsc(l[0].ip || '') + '). Someone may be guessing the password', 'signins', 'sin-fail', 'See the attempts', k]));
+    const rest = fails.filter(e => by[String(e.id).toUpperCase()].length < 3);
+    if(rest.length) todo.push(['off', rest.length + ' failed sign-in' + (rest.length > 1 ? 's' : '') + ' in the last 24 hours', 'Usually a mistyped password: ' + [...new Set(rest.map(e => admEsc(name(String(e.id).toUpperCase()))))].slice(0, 4).join(', '), 'signins', 'sin-fail', 'See them']);
+  }
   const off = P.filter(p => !p.on);
-  if(off.length) todo.push(['off', admN(off.length) + ' ' + (off.length === 1 ? 'person is' : 'people are') + ' switched off', off.slice(0, 4).map(p => admEsc(p.name || p.id)).join(', ') + (off.length > 4 ? '…' : ''), 'users']);
+  if(off.length) todo.push(['off', admN(off.length) + ' ' + (off.length === 1 ? 'person is' : 'people are') + ' switched off', off.slice(0, 4).map(p => admEsc(p.name || p.id)).join(', ') + (off.length > 4 ? '…' : ''), 'users', 'users-off', 'Show them']);
   const never = P.filter(p => !p.last);
-  if(never.length) todo.push(['off', admN(never.length) + ' never signed in', never.slice(0, 4).map(p => admEsc(p.name || p.id)).join(', ') + (never.length > 4 ? '…' : ''), 'signins']);
-  if(missing){ const live = missing.filter(i => 'ACK'.includes(i['Current Plan Code'] || '?')).length; if(live) todo.push(['warn', admN(live) + ' items on sale have no picture', 'CPC A, C and K', 'pics']); }
+  if(never.length) todo.push(['off', admN(never.length) + ' never signed in', never.slice(0, 4).map(p => admEsc(p.name || p.id)).join(', ') + (never.length > 4 ? '…' : ''), 'signins', 'sin-never', 'Show them']);
+  if(missing){ const high = missing.filter(i => 'ACK'.includes(i['Current Plan Code'] || '?') && (+i['SOH'] || 0) > 0).length;
+    if(high) todo.push(['warn', admN(high) + ' items in stock and on sale have no picture', 'CPC A, C or K with stock on hand; ' + admN(missing.length) + ' items have no picture in all', 'pics', 'pics-high', 'Show these ' + admN(high)]); }
   // most urgent first, under a heading per level
   const LV = [['bad', 'Urgent'], ['warn', 'Check soon'], ['off', 'For information']], nOf = t => todo.filter(x => x[0] === t).length;
   todo.sort((a, b) => LV.findIndex(l => l[0] === a[0]) - LV.findIndex(l => l[0] === b[0]));
   todo.forEach((x, i) => { if(!i || todo[i - 1][0] !== x[0]) x.head = (LV.find(l => l[0] === x[0]) || [])[1]; });
   const attention = '<div class="adm-card"><div class="adm-card-h"><h3>Needs attention</h3><span>' + (todo.length ? LV.filter(([t]) => nOf(t)).map(([t, l]) => '<span class="adm-pill ' + (t === 'off' ? 'off' : t) + '">' + nOf(t) + ' ' + l.toLowerCase() + '</span>').join(' ') : 'all clear') + '</span></div>' +
-    (todo.length ? todo.map(([t, a, b, go], i) => (todo[i].head ? '<p class="adm-todo-h ' + t + '">' + todo[i].head + '</p>' : '') + '<div class="adm-todo"><i class="adm-dot-s ' + t + '"></i><div><b>' + a + '</b><small>' + b + '</small></div>' + (go ? '<button type="button" class="adm-link" data-go="' + go + '">Open →</button>' : '<span></span>') + '</div>').join('') : '<p class="adm-empty">Nothing needs attention.</p>') + '</div>';
+    (todo.length ? todo.map(([t, a, b, go], i) => (todo[i].head ? '<p class="adm-todo-h ' + t + '">' + todo[i].head + '</p>' : '') + '<div class="adm-todo"><i class="adm-dot-s ' + t + '"></i><div><b>' + a + '</b><small>' + b + '</small></div>' + (go ? '<button type="button" class="adm-link" data-go="' + go + '"' + (todo[i][4] ? ' data-pre="' + todo[i][4] + '"' : '') + (todo[i][6] ? ' data-q="' + admEsc(todo[i][6]) + '"' : '') + '>' + (todo[i][5] || 'Open') + ' →</button>' : '<span></span>') + '</div>').join('') : '<p class="adm-empty">Nothing needs attention.</p>') + '</div>';
   return (offline ? '<p class="adm-alert">Can’t reach the server, so people, sign-ins and uploads can’t be shown. They only work on the live site.</p>' : '') +
     kpis + '<div class="adm-grid"><div class="adm-col">' + attention + '</div><div class="adm-col">' + signins + '</div></div>' + feeds;
 }

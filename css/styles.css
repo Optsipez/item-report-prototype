@@ -3044,3 +3044,7 @@ details[open] > .adm-acc-head .adm-acc-caret{transform:rotate(90deg);}
 .pics-pri.p1{background:var(--neg-bg);color:var(--neg);}
 .pics-pri.p2{background:var(--warn-bg);color:var(--warn);}
 .pics-pri.p3{background:var(--line);color:var(--ink-soft);}
+
+/* Overview, phase 2: freshness label + age */
+.adm-feed-age{display:flex;flex-direction:column;align-items:flex-end;gap:2px;}
+.adm-feed-age small{font-weight:500;color:var(--ink-soft);}
