@@ -1684,19 +1684,24 @@ function renderGallery(){
   const nOf = {};
   shown.forEach(it => { nOf[vend(it)] = (nOf[vend(it)] || 0) + 1; });
   shown.sort((a, b) => ['Vendor Code', 'Range Name', 'PUDA Desc'].reduce((r, f) => r || key(a, f).localeCompare(key(b, f), 'en', { numeric: true }), 0));
+  // Each vendor: its header, then its cards with the vendor written down the left side too
+  // (like the Sales Dashboard's side titles).
   document.getElementById('galGrid').innerHTML = shown.map((it, i) => {
     const c = it['Item Code'], src = itemImg(c, 'm'), cpc = String(it['Current Plan Code'] || '').trim();
     const soh = Number(it['SOH']) || 0, po = Number(it['PO-Qty']) || 0, v = vend(it);
-    const head = i && vend(shown[i - 1]) === v ? '' : '<h3 class="gal-vendor">' + (v ? 'Vendor ' + escHtml(v) : 'No vendor code') +
-      (v && canSeeVendorName() && it['Vendor Name'] ? ' <span>' + escHtml(it['Vendor Name']) + '</span>' : '') +
-      '<em>' + fmtInt(nOf[v]) + (nOf[v] === 1 ? ' item' : ' items') + '</em></h3>';
+    const name = v && canSeeVendorName() && it['Vendor Name'] ? it['Vendor Name'] : '';
+    const label = v ? 'Vendor ' + v : 'No vendor code';
+    const first = !i || vend(shown[i - 1]) !== v, last = i === shown.length - 1 || vend(shown[i + 1]) !== v;
+    const head = !first ? '' : '<section class="gal-group"><h3 class="gal-vendor">' + escHtml(label) + (name ? ' <span>' + escHtml(name) + '</span>' : '') +
+      '<em>' + fmtInt(nOf[v]) + (nOf[v] === 1 ? ' item' : ' items') + '</em></h3>' +
+      '<div class="gal-vbody"><div class="sales-vtitle gal-vtitle" title="' + escHtml(label + (name ? ' · ' + name : '')) + '"><span>' + escHtml(label + (name ? ' · ' + name : '')) + '</span></div><div class="gal-grid gal-sub">';
     return head + '<figure class="gal-card' + (soh <= 0 && po <= 0 ? ' gal-out' : '') + '">' +
       '<div class="gal-pic">' + (src ? '<img src="' + src + '" loading="lazy" alt="">' : '<span class="gal-nopic">No picture</span>') +
       (cpc ? '<span class="gal-cpc"' + (src ? ' data-big="' + src + '"' : ' title="Plan code (CPC)"') + '>' + escHtml(cpc) + '</span>' : '') + '</div>' +
       '<figcaption><div class="gal-name"><b>' + escHtml(c) + '</b> - ' + escHtml(it['Description']) + '</div>' +
       '<div class="gal-qty"' + (soh <= 0 && po <= 0 ? ' title="No stock and nothing on order"' : '') + '>SOH <b>' + fmtInt(soh) + '</b> - PO <b>' + fmtInt(po) + '</b></div>' +
       '<div class="gal-qty" title="Prices in AED">Was <b>' + (Number(it['Was (Aed)']) ? fmtMoney(it['Was (Aed)'], 0) : '—') + '</b> - Now <b>' + (Number(it['Now (Aed)']) ? fmtMoney(it['Now (Aed)'], 0) : '—') + '</b></div></figcaption>' +
-    '</figure>';
+    '</figure>' + (last ? '</div></div></section>' : '');
   }).join('') || '<p class="gal-empty">No ' + (showMissing ? 'items' : 'pictures') + ' for these filters.</p>';
 }
 document.getElementById('galMissing').addEventListener('change', renderGallery);
