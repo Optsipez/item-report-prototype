@@ -43,8 +43,22 @@ let dashHeaderCollapsed = false;
 // GRN have ETAs already past, so a date window would hide them. Closest to the
 // warehouse first, then soonest ETA.
 const DASH_LANDING_ORDER = ['GRN Pending', 'At Port', 'In Transit', 'Released'];
-const DASH_LANDING_VIEWS = [['', 'All', DASH_LANDING_ORDER], ['port', 'GRN Pending + At Port', ['GRN Pending', 'At Port']], ['transit', 'In Transit', ['In Transit']], ['released', 'Released', ['Released']]];
-let dashLandingView = '';
+// Landing soon's two tick-box filters: statuses and vendor codes ([] = all), which
+// list is open ('st' | 'vend' | null) and the vendor list's search text.
+let dashLandSt = [], dashLandVend = [], dashLandOpen = null, dashLandQ = '';
+document.addEventListener('click', e => { if(dashLandOpen && !e.target.closest('.dash-tick')){ dashLandOpen = null; dashLandQ = ''; if(typeof renderDashboard === 'function') renderDashboard(); } });
+// One tick-box dropdown: opts = [[value, label, count]]
+function dashTickPick(key, label, opts, sel, allText){
+  const open = dashLandOpen === key, picked = opts.filter(o => sel.includes(o[0]));
+  const sum = !sel.length ? allText : sel.length === 1 ? (picked[0] ? picked[0][1] : sel[0]) : sel.length + ' selected';
+  return '<div class="dash-tick" data-tick="' + key + '"><span class="dash-tick-k">' + label + '</span>' +
+    '<button type="button" class="dr-ms-btn dash-tick-btn' + (sel.length ? ' dr-ms-active' : '') + '" title="' + dashEsc(picked.map(o => o[1]).join(', ')) + '">' + dashEsc(sum) + '<span class="dr-ms-caret">▾</span></button>' +
+    (open ? '<div class="dr-ms-panel dash-tick-panel">' +
+      (opts.length > 12 ? '<input type="search" class="dash-tick-search" placeholder="Search…" autocomplete="off" value="' + dashEsc(dashLandQ) + '">' : '') +
+      (sel.length ? '<button type="button" class="dr-ms-clear dash-tick-clear">Clear</button>' : '') +
+      opts.map(([v, l, n]) => '<label class="dr-ms-opt' + (sel.includes(v) ? ' dr-ms-checked' : '') + '"><input type="checkbox" value="' + dashEsc(v) + '"' + (sel.includes(v) ? ' checked' : '') + '><span class="dr-ms-lbl">' + dashEsc(l) + ' (' + dashInt(n) + ')</span></label>').join('') +
+    '</div>' : '') + '</div>';
+}
 // POs Expired's Status pick: '' = all, else one of logistics' own statuses (dashLogStatus)
 let dashExpiredView = '';
 // Logistics' own word for a PO (PO_SHIP[7]) -- Under Process, Short Ship, Next Booking ...,
@@ -586,9 +600,8 @@ function dashExportList(kind, R, landing, scopeLine, vcodeName){
     });
   }
   if(kind === 'soon'){
-    const view = (DASH_LANDING_VIEWS.find(v => v[0] === dashLandingView) || [])[1] || '';
     return downloadXlsx('Landing soon.xlsx', 'Landing soon', { title: 'Landing soon',
-      subtitle: sub(dashInt(landing.length) + ' POs, ' + dashInt(landing.reduce((a, p) => a + p.units, 0)) + ' units   ·   Status: ' + view),
+      subtitle: sub(dashInt(landing.length) + ' POs, ' + dashInt(landing.reduce((a, p) => a + p.units, 0)) + ' units   ·   Status: ' + (dashLandSt.join(', ') || 'All') + '   ·   Vendor: ' + (dashLandVend.join(', ') || 'All')),
       header: ['PO', 'Vendor', 'Units', 'Status', 'ETA', 'Days to ETA (- = past)', 'Items'],
       types: ['center', 'text', 'int', 'text', 'center', 'int', 'int'], widths: [12, 34, 10, 14, 12, 12, 8],
       rows: landing.map(p => [p.po, vcodeName(p.vendor), p.units, p.status || '', day(p.eta), p.in, new Set(p.codes).size]) });
@@ -2627,7 +2640,12 @@ function renderDashboard(){
   if(!root) return;
   if(!dashScope) dashLoadScope();
   const R = dashCompute(), W = R.W;
-  const landingStatuses = DASH_LANDING_VIEWS.find(v => v[0] === dashLandingView)[2], landing = R.landingPOs.filter(p => landingStatuses.includes(p.status));
+  // Landing soon: each list counts the POs that pass the other list's ticks
+  const stOk = p => !dashLandSt.length || dashLandSt.includes(p.status), vOk = p => !dashLandVend.length || dashLandVend.includes(p.vendor);
+  const landing = R.landingPOs.filter(p => stOk(p) && vOk(p));
+  const landStOpts = DASH_LANDING_ORDER.map(st => [st, st, R.landingPOs.filter(p => p.status === st && vOk(p)).length]).filter(o => o[2] || dashLandSt.includes(o[0]));
+  const landVCount = {}; R.landingPOs.filter(stOk).forEach(p => { landVCount[p.vendor] = (landVCount[p.vendor] || 0) + 1; });
+  dashLandVend.forEach(v => { if(!(v in landVCount)) landVCount[v] = 0; });
   const expCount = {}; R.expired.forEach(p => { expCount[p.log] = (expCount[p.log] || 0) + 1; });
   if(dashExpiredView && !expCount[dashExpiredView]) dashExpiredView = '';
   const expired = R.expiredShown = dashExpiredView ? R.expired.filter(p => p.log === dashExpiredView) : R.expired;
@@ -2686,12 +2704,13 @@ function renderDashboard(){
         '<p class="dash-note">Recovery under ' + dashMoverCut.down + '% and the latest GRN selling through slower in its first 3 months than the GRN before it.</p>' +
         dashMoverTable(R.fallersAll, false, R.fallersAll.length) + '</section>' +
       '<section class="dash-card tone-stock"><h3>Landing soon <span>' + dashInt(landing.reduce((a, p) => a + p.units, 0)) + ' units on ' + dashInt(landing.length) + (landing.length === 1 ? ' PO' : ' POs') + '</span></h3>' +
-        '<label class="dash-landing-pick">Status<select id="dashLandingView">' + DASH_LANDING_VIEWS.map(([k, l, st]) => '<option value="' + k + '"' + (k === dashLandingView ? ' selected' : '') + '>' + dashEsc(l) + ' (' + dashInt(R.landingPOs.filter(p => st.includes(p.status)).length) + ')</option>').join('') + '</select></label>' +
+        '<div class="dash-ticks">' + dashTickPick('st', 'Status', landStOpts, dashLandSt, 'All statuses') +
+          dashTickPick('vend', 'Vendor', Object.keys(landVCount).sort().map(v => [v, vcodeName(v), landVCount[v]]), dashLandVend, 'All vendors') + '</div>' +
         (landing.length ? '<div class="dash-table-scroll"><table class="dash-table"><thead><tr><th class="l po">PO</th><th class="l vend">Vendor</th><th>Units</th><th class="l dash-landing-st">Status</th><th>ETA</th></tr></thead><tbody>' +
           landing.map(p => '<tr class="dash-pick dash-po" data-po="' + dashEsc(p.po) + '" title="Show the items on this PO"><td class="l po"><b class="mono">' + dashEsc(p.po) + '</b></td><td class="l muted">' + dashEsc(vname(p.vendor)) + '</td><td>' + dashInt(p.units) + '</td><td class="l dash-landing-st">' + dashEsc(p.status) + '</td><td>' + dashEsc(dashDate(p.eta)) + ' <small>(' + (p.in < 0 ? -p.in + ' d ago' : p.in + ' d') + ')</small></td></tr>').join('') + '</tbody></table></div>' +
             '<div class="dash-card-btns"><button type="button" class="dash-btn ghost dash-more" data-list="soon">See all ' + dashInt(landing.length) + ' POs (' + dashInt(dashPOCodes(landing).size) + ' items) &rarr;</button>' +
             '<button type="button" class="dash-btn ghost dash-xl" data-xl="soon">Export to Excel</button></div>'
-          : '<p class="dash-empty">No POs with this status.</p>') + '</section>' +
+          : '<p class="dash-empty">No POs for these filters.</p>') + '</section>' +
       '<section class="dash-card tone-warn"><h3>POs Expired <span>still Pending, ETD before ' + dashEsc(dashDate(R.expiredCutoff)) + '</span></h3>' +
         (R.expired.length ? '<label class="dash-landing-pick" title="Logistics’ own status; the app counts all of these as Pending">Status<select id="dashExpiredView"><option value="">All (' + dashInt(R.expired.length) + ')</option>' +
           Object.keys(expCount).sort().map(s => '<option value="' + dashEsc(s) + '"' + (s === dashExpiredView ? ' selected' : '') + '>' + dashEsc(s) + ' (' + dashInt(expCount[s]) + ')</option>').join('') + '</select></label>' : '') +
@@ -2706,7 +2725,22 @@ function renderDashboard(){
   // wiring
   const $ = id => document.getElementById(id);
   root.querySelectorAll('.dash-tile').forEach(b => b.addEventListener('click', () => { dashTab = b.dataset.tab; renderDashboard(); }));
-  $('dashLandingView').addEventListener('change', e => { dashLandingView = e.target.value; renderDashboard(); });
+  root.querySelectorAll('.dash-tick').forEach(box => {
+    const key = box.dataset.tick, set = list => { if(key === 'st') dashLandSt = list; else dashLandVend = list; renderDashboard(); };
+    box.querySelector('.dash-tick-btn').addEventListener('click', e => { e.stopPropagation(); dashLandOpen = dashLandOpen === key ? null : key; dashLandQ = ''; renderDashboard(); });
+    const panel = box.querySelector('.dash-tick-panel');
+    if(!panel) return;
+    panel.addEventListener('click', e => e.stopPropagation());
+    panel.querySelectorAll('input[type=checkbox]').forEach(cb => cb.addEventListener('change', () => set([...panel.querySelectorAll('input[type=checkbox]:checked')].map(x => x.value))));
+    const clr = panel.querySelector('.dash-tick-clear');
+    if(clr) clr.addEventListener('click', () => set([]));
+    const q = panel.querySelector('.dash-tick-search');
+    if(q){
+      const filter = () => { const t = dashNormText(dashLandQ); panel.querySelectorAll('.dr-ms-opt').forEach(o => { o.style.display = !t || dashNormText(o.textContent).includes(t) ? '' : 'none'; }); };
+      q.addEventListener('input', () => { dashLandQ = q.value; filter(); });
+      filter(); q.focus();
+    }
+  });
   if($('dashExpiredView')) $('dashExpiredView').addEventListener('change', e => { dashExpiredView = e.target.value; renderDashboard(); });
   root.querySelectorAll('.dash-po').forEach(tr => tr.addEventListener('click', () => {
     const p = R.landingPOs.concat(R.expired).find(x => x.po === tr.dataset.po);
