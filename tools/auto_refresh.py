@@ -1,5 +1,8 @@
-"""Scheduled refresh: run by Windows Task Scheduler every 15 min, 07:30-09:00
-and 13:00-14:00 (see tools/README.md). Each run:
+"""Scheduled refresh: Windows Task Scheduler starts this every 15 min, all day.
+It does a refresh in the windows 07:30-09:00 and 13:00-14:00 (WINDOWS below),
+and outside them only when the admin pressed "Refresh now" (admin console >
+Refresh data: a request file on the server, see access.php), then always imports.
+Each run:
 
 1. asks SharePoint when the data workbook and PO Logistic Status were last
    saved; if either is newer than the last import (onedrive-cache/meta.json),
@@ -27,6 +30,8 @@ LOG = os.path.join(O.CACHE, 'auto-refresh.log')
 LOCK = os.path.join(O.CACHE, 'auto-refresh.lock')
 STATUS = os.path.join(O.CACHE, 'refresh-status.json')   # local copy of what the server has
 SERVER, WEBDIR = 'cpanel-2xl', 'public_html/2xlpurchase'
+WINDOWS = ((7 * 60 + 30, 9 * 60), (13 * 60, 14 * 60))   # minutes of the day, both ends included
+REQUEST = '2xlpurchase-data/refresh-request.json'        # on the server, written by access.php
 DATA_JS = ('data', 'branch-monthly', 'sales-weekly', 'po-data', 'lead-times', 'sales-values', 'sales-dept', 'sales-only', 'item-attrs', 'img-index')
 
 def log(*a):
@@ -64,13 +69,24 @@ def deployed(head, wait=600):
         time.sleep(20)
     return False
 
-def main():
+def in_window():
+    t = datetime.datetime.now(); m = t.hour * 60 + t.minute
+    return any(a <= m <= b for a, b in WINDOWS)
+
+def admin_request():
+    """The time the admin asked for a refresh, or None. Taken off the server as it's read."""
+    r = run('ssh', SERVER, 'cat %s 2>/dev/null && rm -f %s' % (REQUEST, REQUEST))
+    try: return json.loads(r.stdout).get('at') if r.returncode == 0 and r.stdout.strip() else None
+    except ValueError: return None
+
+def main(force=False):
     if git('branch', '--show-current').stdout.strip() != 'main': return log('SKIP: not on main')
     if git('status', '--porcelain', 'js/', 'index.html', 'refresh-log.json').stdout.strip(): return log('SKIP: js/, index.html or refresh-log.json has uncommitted changes')
 
     op, files = O.folder_files()
     meta = json.load(open(os.path.join(O.CACHE, 'meta.json')))
     new = [n for n in (O.BOOK, O.LOGI) if n in files and files[n]['TimeLastModified'] != meta.get(n)]
+    if force and not new: new = ['(admin asked for a refresh)']
     what = []
     if new:
         log('new on SharePoint:', new, '-> importing')
@@ -109,15 +125,22 @@ def newer_on_sharepoint():
 
 if __name__ == '__main__':
     os.makedirs(O.CACHE, exist_ok=True)
-    if os.path.exists(LOCK) and time.time() - os.path.getmtime(LOCK) < 3600: log('SKIP: previous run still going'); sys.exit()
+    if os.path.exists(LOCK) and time.time() - os.path.getmtime(LOCK) < 3600:
+        if in_window(): log('SKIP: previous run still going')
+        sys.exit()   # an admin request stays on the server for the next tick
+    # outside the windows nothing runs unless the admin asked; an ask always imports
+    asked = admin_request()
+    if not in_window() and not asked: sys.exit()
+    if asked: log('admin asked for a refresh at', asked)
+    FORCE = bool(asked)
     open(LOCK, 'w').close()
     try:
         # An import takes ~15 min and checks falling inside it are skipped, so a file IT
         # saves meanwhile (often the second of the two, minutes after the first) would
         # wait for the next window. Look again when done; a failed import isn't retried
         # (meta.json already has that file), and 3 rounds at most.
-        for _ in range(3):
-            main()
+        for i in range(3):
+            main(force=FORCE and i == 0)
             if not newer_on_sharepoint(): break
             log('saved again on SharePoint during this run -> another round')
     except Exception:

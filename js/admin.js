@@ -25,6 +25,7 @@ const ADMIN_SECTIONS = [
   { k: 'signins', label: 'Sign-ins', group: 'People', title: 'Sign-ins', sub: 'When and from where everyone last signed in' },
   { k: 'po', label: 'PO Data', group: 'Data', title: 'Upload PO Data', sub: 'PO Data from IT and Logistics Status from logistics, each when it comes', panel: 'poUpOverlay', open: 'openPoUpload', needsData: true },
   { k: 'cdgsp', label: 'Option CDGSP', group: 'Data', title: 'Upload Option CDGSP', sub: 'Benchmark options per PUDA, for the Option Count page', panel: 'poUpOverlay', open: 'openOptUpload', needsData: true },
+  { k: 'refresh', label: 'Refresh Data', group: 'Data', title: 'Refresh data now', sub: 'Bring in a corrected workbook or logistics file from SharePoint outside the automatic windows' },
   { k: 'changes', label: 'Data Changes', group: 'Data', title: 'Data Changes', sub: 'What each data refresh added to and removed from the app: items and pictures' },
   { k: 'pics', label: 'Missing Pictures', group: 'Data', title: 'Missing Pictures', sub: 'Items with no product picture yet; the list empties as pictures are added', panel: 'picsOverlay', open: 'openMissingPics', needsData: true },
 ];
@@ -116,6 +117,7 @@ function adminGo(k){
   }
   delete host.dataset.k;
   page.innerHTML = '<div class="adm-card adm-wait">Loading…</div>';
+  if(S.k === 'refresh'){ adminRefreshPage(); return; }
   if(S.k === 'changes'){
     fetch('refresh-log.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.json() : []).catch(() => null)
       .then(log => { if(adminSection === 'changes') page.innerHTML = adminChangesHtml(log); });
@@ -206,6 +208,43 @@ function adminOverviewHtml(st){
     (todo.length ? todo.map(([t, a, b, go]) => '<div class="adm-todo"><i class="adm-dot-s ' + t + '"></i><div><b>' + a + '</b><small>' + b + '</small></div>' + (go ? '<button type="button" class="adm-link" data-go="' + go + '">Open →</button>' : '<span></span>') + '</div>').join('') : '<p class="adm-empty">Nothing needs attention.</p>') + '</div>';
   return (offline ? '<p class="adm-alert">Can’t reach the server, so people, sign-ins and uploads can’t be shown. They only work on the live site.</p>' : '') +
     kpis + '<div class="adm-grid"><div class="adm-col">' + attention + '</div><div class="adm-col">' + signins + '</div></div>' + feeds;
+}
+
+/* ---------- Refresh Data ----------
+   "Refresh now" leaves a request on the server (access.php, action refreshNow).
+   tools/auto_refresh.py looks for it every 15 min, all day, and then imports the
+   latest workbook + logistics file from SharePoint, even outside 07:30-09:00 and
+   13:00-14:00. Its progress shows in refresh-status.json, the same file behind
+   the users' "Data refreshed" popup. */
+let admRefreshTimer = null;
+function adminRefreshPage(){
+  const page = document.getElementById('admPage');
+  const get = url => fetch(url, { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null);
+  clearTimeout(admRefreshTimer);
+  Promise.all([get(ACCESS_URL + '?refresh=1'), get('refresh-status.json?t=' + Date.now()), get('refresh-log.json?t=' + Date.now())]).then(([req, st, log]) => {
+    if(adminSection !== 'refresh') return;
+    const asked = req && req.request, running = st && st.state === 'running' && Date.now() - Date.parse(st.since) < 3600000;
+    const last = log && log[0];
+    const time = t => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+    const now = !req ? ['bad', 'Can’t reach the server. Refresh now only works on the live site.']
+      : running ? ['warn', 'A refresh is running now (started ' + time(st.since) + '). It takes about 10–15 minutes.']
+      : asked ? ['warn', 'Asked at ' + time(asked) + '. Waiting for the refresh to start: it checks every 15 minutes.']
+      : ['good', 'Nothing waiting.'];
+    page.innerHTML = '<div class="adm-card"><div class="adm-card-h"><h3>Refresh now</h3><span>' + (last ? 'last refresh live ' + admWhen(last.at) + ' (' + admAgo(last.at) + ')' : '') + '</span></div>' +
+      '<p class="adm-refresh-now"><span class="adm-pill ' + now[0] + '">' + (now[0] === 'good' ? 'Ready' : now[0] === 'warn' ? 'In progress' : 'Offline') + '</span> ' + admEsc(now[1]) + '</p>' +
+      '<button type="button" class="adm-btn" id="admRefreshNow"' + (!req || asked || running ? ' disabled' : '') + '>' + admIcon('refresh') + 'Refresh now</button>' +
+      '<p class="adm-note">Use this when IT or logistics saved a corrected file on SharePoint after the automatic windows (07:30–09:00 and 13:00–14:00). ' +
+      'Within 15 minutes the latest workbook and PO Logistic Status are imported from SharePoint, checked and put live, about 10–15 minutes in all, and signed-in users get the usual “Data refreshed” note. ' +
+      'Save the file on SharePoint first. The refresh runs on the PC that does the automatic refreshes, so that PC must be switched on.</p></div>';
+    const btn = document.getElementById('admRefreshNow');
+    if(btn) btn.onclick = () => {
+      btn.disabled = true;
+      fetch(ACCESS_URL, { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: getAdminPass(), action: 'refreshNow' }) })
+        .then(r => r.json()).then(j => { if(j.error) throw new Error(j.error); adminRefreshPage(); })
+        .catch(e => { btn.disabled = false; alert(e.message || 'Could not reach the server'); });
+    };
+    if(asked || running) admRefreshTimer = setTimeout(() => { if(adminSection === 'refresh') adminRefreshPage(); }, 30000);   // follow it until it's done
+  });
 }
 
 /* ---------- Data Changes ----------

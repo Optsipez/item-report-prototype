@@ -26,6 +26,9 @@
 //   POST {"token", "id", "allowed"}     -> switches one person, admin only
 //   POST {"token", "action": "perm", "id", "key": "vendor"|"export"|"fob"|"lcost"|"cogs", "value"} -> sees vendor
 //        names / may export / sees FOB / sees L-Cost, admin only
+//   POST {"token", "action": "refreshNow"} -> asks the data refresh to run now, admin only
+//        (writes 2xlpurchase-data/refresh-request.json; tools/auto_refresh.py picks it up)
+//   GET ?refresh=1 -> {"request": time of a request not picked up yet, or null}
 //   POST {"token", "id", "newPassword"} -> sets one person's password, admin only;
 //        "" puts them back on the password in js/auth.js
 // Places come from DB-IP's free IP to City Lite (tools/geo_build.py), kept in
@@ -36,6 +39,7 @@ $ADMIN_HASH = dirname(dirname(__DIR__)) . '/2xlpurchase-data/admin-pw.hash';
 $ADMIN_PASS_HOURS = 12;
 $HOME = dirname(dirname(__DIR__));
 $file = $HOME . '/2xlpurchase-access.json';
+$REFRESH_REQ = $HOME . '/2xlpurchase-data/refresh-request.json';
 $data = is_file($file) ? json_decode(file_get_contents($file), true) : array();
 if (!is_array($data)) $data = array();
 if (!isset($data['blocked'])) $data = array('blocked' => array_values($data));   // the old file was just the blocked list
@@ -110,6 +114,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   }
   $pass = isset($in['token']) ? hash('sha256', (string)$in['token']) : '';
   if ($pass === '' || !isset($data['adminPasses'][$pass]) || $data['adminPasses'][$pass] < time()) done(401, array('error' => 'Your admin sign-in has expired. Log out and sign in again.'));
+  if ($action === 'refreshNow') {
+    $at = gmdate('c');
+    if (file_put_contents($REFRESH_REQ, json_encode(array('at' => $at)), LOCK_EX) === false) done(500, array('error' => 'Could not save on the server'));
+    done(200, array('ok' => true, 'request' => $at));
+  }
   if ($id === '' || $id === 'ADMIN') done(400, array('error' => 'The admin account cannot be changed here'));
   if ($action === 'addUser') {
     $rawId = trim((string)$in['id']);
@@ -151,6 +160,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   done(200, summary($data));
 }
 if (isset($_GET['id'])) { $id = norm($_GET['id']); done(200, array_merge(array('allowed' => !in_array($id, $data['blocked'], true) && !in_array($id, $data['removed'], true)), perms($data, $id))); }
+if (isset($_GET['refresh'])) { $r = is_file($REFRESH_REQ) ? json_decode(file_get_contents($REFRESH_REQ), true) : null; done(200, array('request' => $r && isset($r['at']) ? $r['at'] : null)); }
 if (isset($_GET['alerts'])) {
   $since = (int)$_GET['alerts'];
   done(200, array('alerts' => array_values(array_filter($data['alerts'], function ($a) use ($since) { return $a['n'] > $since; }))));
