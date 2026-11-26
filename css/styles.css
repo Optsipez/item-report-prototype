@@ -2871,3 +2871,23 @@ details[open] > .adm-acc-head .adm-acc-caret{transform:rotate(90deg);}
 .gal-vendor:first-child{margin-top:0;}
 .gal-vendor span{font-weight:500;color:var(--ink-soft);}
 .gal-vendor em{margin-left:auto;font-style:normal;font-size:12.5px;font-weight:500;color:var(--ink-soft);}
+
+/* Users (admin): searchable, sortable table */
+.access-filters{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:4px 0 10px;}
+.access-search{flex:1;min-width:200px;padding:7px 10px;font:inherit;font-size:13px;border:1px solid var(--line-strong);border-radius:var(--r-sm);background:var(--panel);color:var(--ink);}
+.access-f{padding:7px 9px;font:inherit;font-size:13px;border:1px solid var(--line-strong);border-radius:var(--r-sm);background:var(--panel);color:var(--ink);}
+.access-count{margin-left:auto;font-size:12.5px;color:var(--ink-soft);}
+.access-table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--r-md);}
+.access-table{width:100%;border-collapse:collapse;font-size:13px;}
+.access-table th{position:sticky;top:0;background:var(--s-100);text-align:left;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--ink-soft);padding:8px 10px;white-space:nowrap;}
+.access-table th.sortable{cursor:pointer;user-select:none;}
+.access-table th.sortable:hover,.access-table th.sorted{color:var(--ink);}
+.access-table td{padding:8px 10px;border-top:1px solid var(--line);vertical-align:middle;color:var(--ink);}
+.access-table td small{display:block;font-size:11.5px;color:var(--ink-soft);}
+.access-table tr.is-off td{background:var(--neg-bg);}
+.access-table td.access-last.away,.access-table td.access-last.away small{color:var(--neg);}
+.access-tag{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;background:var(--s-100);font-size:11px;color:var(--ink-soft);}
+.access-acts{white-space:nowrap;text-align:right;}
+.access-acts button{margin-left:6px;}
+.access-pw-row td{background:var(--primary-weak);}
+.access-none{text-align:center;color:var(--ink-soft);padding:18px;}

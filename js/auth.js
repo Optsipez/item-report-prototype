@@ -106,7 +106,7 @@ function checkSignInAlerts(){
 // loaded with means the page is showing old data.
 let refreshSeen, refreshTimer = null;
 function checkRefreshStatus(){
-  if(!refreshTimer) refreshTimer = setInterval(checkRefreshStatus, 60000);
+  if(!refreshTimer) refreshTimer = setInterval(() => { checkRefreshStatus(); signOutIfSwitchedOff(); }, 60000);   // a person switched off or removed is signed out within a minute
   fetch('refresh-status.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.json() : {}).then(j => {   // no file yet = nothing refreshed yet
     if(refreshSeen === undefined) refreshSeen = j.done || '';
     const running = j.state === 'running' && Date.now() - Date.parse(j.since) < 3600000;   // a run that died doesn't stay "running"
@@ -391,23 +391,41 @@ function openAccessScreen(){
   // original" puts them back on the one in EMPLOYEES.
   let state = { blocked: [], changed: [], last: {}, users: [], removed: [], perms: {} }, pwOpen = null, note = '';
   // Sign in / Vendor names / Export: Yes-No switches; the last two show the default until set
-  const sw = (idE, key, on, label) => '<span class="access-sw"><small>' + label + '</small><button type="button" class="access-switch' + (on ? ' on' : '') + '" data-id="' + idE + '"' + (key ? ' data-key="' + key + '"' : '') + ' aria-pressed="' + on + '">' + (on ? 'Yes' : 'No') + '</button></span>';
+  const sw = (idE, key, on, label) => '<span class="access-sw">' + (label ? '<small>' + label + '</small>' : '') + '<button type="button" class="access-switch' + (on ? ' on' : '') + '" data-id="' + idE + '"' + (key ? ' data-key="' + key + '"' : '') + ' aria-pressed="' + on + '">' + (on ? 'Yes' : 'No') + '</button></span>';
+  // a searchable, sortable table (26-Nov-2026): filters by role and access, click a heading to sort
+  const UF = openAccessScreen.f || (openAccessScreen.f = { q: '', role: '', access: '', sort: 'name', dir: 1 });
   const draw = () => {
     const changed = state.changed.map(String), last = state.last || {};
-    list.innerHTML = people().map(e => {
-      const id = e.id.toUpperCase(), on = !state.blocked.includes(id), ch = changed.includes(id), L = last[id];
-      const seen = L ? '<small class="access-last' + (L.country && L.country !== 'AE' ? ' away' : '') + '">Last sign-in ' + whenText(L.t) + ' · ' + placeText(L) + '</small>' : '<small class="access-last">No sign-in recorded yet</small>';
-      const idE = accessEsc(e.id), nameE = accessEsc(e.name || e.id), P = (state.perms || {})[id] || {};
-      const vOn = typeof P.vendor === 'boolean' ? P.vendor : e.role !== 'buyer', xOn = P.export !== false;
-      return '<div class="access-row"><span><b>' + nameE + '</b><small>' + idE + ' · ' + (e.title ? accessEsc(e.title) + ' (' + roleLabel(e.role) + ' access)' : roleLabel(e.role)) + (e.added ? ' · added here' : ch ? ' · password changed' : '') + '</small>' + seen + '</span>' +
-        '<span class="access-btns"><button type="button" class="access-pw-btn" data-id="' + idE + '">Password</button>' +
-        sw(idE, '', on, 'Sign in') + 
-        '<button type="button" class="access-remove" data-id="' + idE + '" aria-label="Remove ' + nameE + '" title="Remove ' + nameE + '">&times;</button></span></div>' +
-        (pwOpen === e.id ? '<form class="access-pw-form" data-id="' + idE + '"><input type="text" class="access-pw-input" placeholder="New password for ' + nameE + '" autocomplete="off">' +
-          '<button type="submit">Save</button>' + (ch && !e.added ? '<button type="button" class="access-pw-reset">Use original</button>' : '') + '</form>' : '');
-    }).join('');
+    const rows = people().map(e => { const id = e.id.toUpperCase(), L = last[id]; return { e, id, on: !state.blocked.includes(id), ch: changed.includes(id), L, t: L ? new Date(L.t).getTime() : 0 }; });
+    const q = UF.q.trim().toLowerCase();
+    const shown = rows.filter(r => (!q || [r.e.name, r.e.id, r.e.title, roleLabel(r.e.role)].some(v => String(v || '').toLowerCase().includes(q)))
+      && (!UF.role || r.e.role === UF.role) && (!UF.access || (UF.access === 'on' ? r.on : UF.access === 'off' ? !r.on : !r.L)));
+    const key = { name: r => (r.e.name || r.e.id).toLowerCase(), id: r => r.e.id.toLowerCase(), role: r => roleLabel(r.e.role), signin: r => r.on ? 0 : 1, last: r => -r.t }[UF.sort];
+    shown.sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0) * UF.dir);
+    const th = (k, label) => '<th class="sortable' + (UF.sort === k ? ' sorted' : '') + '" data-sort="' + k + '" title="Sort by ' + label + '">' + label + (UF.sort === k ? (UF.dir === 1 ? ' ▲' : ' ▼') : '') + '</th>';
+    const opt = (v, l, cur) => '<option value="' + v + '"' + (v === cur ? ' selected' : '') + '>' + l + '</option>';
+    const nOff = rows.filter(r => !r.on).length, nNever = rows.filter(r => !r.L).length;
+    list.innerHTML = '<div class="access-filters"><input type="search" class="access-search" placeholder="Search name, ID or role…" value="' + accessEsc(UF.q) + '" autocomplete="off">' +
+        '<select class="access-f" data-f="role">' + opt('', 'All roles', UF.role) + opt('buyer', 'Buyer', UF.role) + opt('manager', 'Manager', UF.role) + opt('ceo', 'CEO', UF.role) + '</select>' +
+        '<select class="access-f" data-f="access">' + opt('', 'Any access', UF.access) + opt('on', 'Can sign in', UF.access) + opt('off', 'Switched off (' + nOff + ')', UF.access) + opt('never', 'Never signed in (' + nNever + ')', UF.access) + '</select>' +
+        '<span class="access-count">' + shown.length + ' of ' + rows.length + ' people</span></div>' +
+      '<div class="access-table-wrap"><table class="access-table"><thead><tr>' + th('name', 'Name') + th('id', 'ID') + th('role', 'Role') + th('signin', 'Sign in') + th('last', 'Last sign-in') + '<th></th></tr></thead><tbody>' +
+      (shown.length ? shown.map(({ e, id, on, ch, L }) => {
+        const idE = accessEsc(e.id), nameE = accessEsc(e.name || e.id);
+        return '<tr class="' + (on ? '' : 'is-off') + '"><td><b>' + nameE + '</b>' + (e.added ? '<span class="access-tag">added here</span>' : ch ? '<span class="access-tag">password changed</span>' : '') + '</td>' +
+          '<td class="mono">' + idE + '</td><td>' + (e.title ? accessEsc(e.title) + ' <small>(' + roleLabel(e.role) + ' access)</small>' : roleLabel(e.role)) + '</td>' +
+          '<td>' + sw(idE, '', on, '') + '</td>' +
+          '<td class="access-last' + (L && L.country && L.country !== 'AE' ? ' away' : '') + '">' + (L ? whenText(L.t) + '<small>' + accessEsc(placeText(L)) + '</small>' : '<small>Never</small>') + '</td>' +
+          '<td class="access-acts"><button type="button" class="access-pw-btn" data-id="' + idE + '">Password</button><button type="button" class="access-remove" data-id="' + idE + '" aria-label="Remove ' + nameE + '" title="Remove ' + nameE + '">&times;</button></td></tr>' +
+          (pwOpen === e.id ? '<tr class="access-pw-row"><td colspan="6"><form class="access-pw-form" data-id="' + idE + '"><input type="text" class="access-pw-input" placeholder="New password for ' + nameE + '" autocomplete="off">' +
+            '<button type="submit">Save</button>' + (ch && !e.added ? '<button type="button" class="access-pw-reset">Use original</button>' : '') + '</form></td></tr>' : '');
+      }).join('') : '<tr><td colspan="6" class="access-none">Nobody matches.</td></tr>') + '</tbody></table></div>';
     const input = list.querySelector('.access-pw-input');
     if(input) input.focus();
+    const sq = list.querySelector('.access-search'); let t = null;
+    sq.oninput = () => { clearTimeout(t); t = setTimeout(() => { UF.q = sq.value; draw(); const n = list.querySelector('.access-search'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 200); };
+    list.querySelectorAll('.access-f').forEach(f => f.onchange = () => { UF[f.dataset.f] = f.value; draw(); });
+    list.querySelectorAll('th[data-sort]').forEach(h => h.onclick = () => { if(UF.sort === h.dataset.sort) UF.dir = -UF.dir; else { UF.sort = h.dataset.sort; UF.dir = 1; } draw(); });
     err.textContent = note; err.classList.toggle('ok', !!note); note = '';
   };
   const fail = msg => { err.textContent = msg; err.classList.remove('ok'); };
@@ -422,7 +440,7 @@ function openAccessScreen(){
     const sw = e.target.closest('.access-switch'), pw = e.target.closest('.access-pw-btn'), reset = e.target.closest('.access-pw-reset'), rm = e.target.closest('.access-remove');
     if(rm){
       const id = rm.dataset.id, nm = nameOf(id);
-      if(!confirm('Remove ' + nm + ' (' + id + ')? They will no longer be able to sign in.')) return;
+      if(!confirm('Remove ' + nm + ' (' + id + ')?\nThey can no longer sign in, and an app they have open signs them out within a minute.')) return;
       rm.disabled = true; fail('');
       save({ action: 'removeUser', id }, () => { pwOpen = null; note = nm + ' has been removed.'; });
       return;
@@ -431,7 +449,9 @@ function openAccessScreen(){
     if(!sw && !reset) return;
     (sw || reset).disabled = true; fail('');
     if(sw && sw.dataset.key) save({ action: 'perm', id: sw.dataset.id, key: sw.dataset.key, value: !sw.classList.contains('on') });
-    else if(sw) save({ id: sw.dataset.id, allowed: !sw.classList.contains('on') });
+    else if(sw){ const turnOff = sw.classList.contains('on'), nm = nameOf(sw.dataset.id);
+      if(turnOff && !confirm('Switch off ' + nm + '?\nThey can no longer sign in, and an app they have open signs them out within a minute.')){ sw.disabled = false; return; }
+      save({ id: sw.dataset.id, allowed: !turnOff }, () => { note = nm + (turnOff ? ' is switched off and will be signed out within a minute.' : ' can sign in again.'); }); }
     else { const id = reset.closest('form').dataset.id; save({ id, newPassword: '' }, () => { pwOpen = null; note = nameOf(id) + ' is back on the original password.'; }); }
   };
   list.onsubmit = e => {
