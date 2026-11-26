@@ -126,16 +126,7 @@ function adminGo(k){
   if(S.k === 'pageacc'){ adminLoad().then(st => { if(adminSection === 'pageacc') adminPageAccess(st); }); return; }
   if(S.k === 'changes'){
     fetch('refresh-log.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.json() : []).catch(() => null)
-      .then(log => { if(adminSection !== 'changes') return;
-        // one search across every refresh's lists: rows that don't match hide, runs with no match fold away
-        page.innerHTML = (log && log.length ? '<div class="adm-card adm-chg-search"><input type="search" id="admChgQ" class="adm-search" placeholder="Find an item or picture code or description in every refresh…" autocomplete="off"><span id="admChgN"></span></div>' : '') + adminChangesHtml(log);
-        const q = document.getElementById('admChgQ');
-        if(q) q.oninput = () => { const t = q.value.trim().toLowerCase(); let n = 0;
-          page.querySelectorAll('details.adm-chg').forEach(d => { let hit = 0;
-            d.querySelectorAll('tbody tr').forEach(tr => { const m = !t || tr.textContent.toLowerCase().includes(t); tr.hidden = !m; if(m) hit++; });
-            d.hidden = !!t && !hit; if(t && hit) d.open = true; n += hit; });
-          document.getElementById('admChgN').textContent = t ? admN(n) + ' matching rows' : ''; };
-      });
+      .then(log => { if(adminSection === 'changes') adminChangesPage(log); });
     return;
   }
   adminLoad().then(st => { if(adminSection === S.k) page.innerHTML = S.k === 'signins' ? adminSigninsHtml(st) : adminOverviewHtml(st); adminBadges(st); if(S.k === 'signins') adminWireSignins(st); });
@@ -437,25 +428,51 @@ function adminRefreshPage(){
 /* ---------- Data Changes ----------
    refresh-log.json, written by tools/refresh_log.py on every data refresh:
    newest run first; per run the items and pictures added and removed. */
-function adminChangesHtml(log){
-  if(log === null) return '<p class="adm-alert">Can’t load the change log.</p>';
-  if(!log.length) return '<div class="adm-card"><p class="adm-empty">No data refresh recorded yet.</p></div>';
-  const chip = (n, label, tone) => '<span class="adm-pill ' + (n ? tone : 'off') + '">' + (tone === 'good' ? '+' : tone === 'bad' ? '−' : '') + admN(n) + ' ' + label + '</span>';
-  const list = (title, rows, cols, empty) => '<div class="adm-chg-list"><h4>' + title + ' <em>' + admN(rows.length) + '</em></h4>' +
-    (rows.length ? '<div class="adm-table-wrap"><table class="adm-table"><thead><tr>' + cols.map((c, i) => '<th' + (i === 1 ? ' class="l"' : '') + '>' + c + '</th>').join('') + '</tr></thead><tbody>' +
-      rows.map(r => '<tr>' + r.map((v, i) => '<td' + (i === 0 ? ' class="mono"' : i === 1 ? ' class="l"' : '') + '>' + (i === 0 ? '<b>' + admEsc(v) + '</b>' : admEsc(v)) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>'
-      : '<p class="adm-empty">' + empty + '</p>') + '</div>';
+// Filters (26-Nov-2026): search, a date range, and which kinds of change to show; Excel export of
+// exactly what is shown. Each refresh keeps its five sections, each with its own count.
+const ADM_CHG_TYPES = [['ia', 'Items added', 'items', 'added', 'good'], ['ir', 'Items removed', 'items', 'removed', 'bad'],
+  ['pa', 'Pictures added', 'pictures', 'added', 'good'], ['pr', 'Pictures removed', 'pictures', 'removed', 'bad'], ['pp', 'Pictures replaced', 'pictures', 'replaced', 'warn']];
+let admChgF = { q: '', from: '', to: '', types: new Set(ADM_CHG_TYPES.map(t => t[0])) };
+function adminChangesPage(log){
+  const page = document.getElementById('admPage');
+  if(log === null){ page.innerHTML = '<p class="adm-alert">Can’t load the change log.</p>'; return; }
+  if(!log.length){ page.innerHTML = '<div class="adm-card"><p class="adm-empty">No data refresh recorded yet.</p></div>'; return; }
+  const F = admChgF, q = F.q.trim().toLowerCase(), day = e => String(e.at).slice(0, 10);
+  const rowsOf = (e, t) => ((e[t[2]] || {})[t[3]] || []).filter(r => !q || r.join(' ').toLowerCase().includes(q));
+  const runs = log.filter(e => (!F.from || day(e) >= F.from) && (!F.to || day(e) <= F.to))
+    .map(e => ({ e, parts: ADM_CHG_TYPES.filter(t => F.types.has(t[0])).map(t => ({ t, rows: rowsOf(e, t) })) }))
+    .filter(r => !(q || F.types.size < ADM_CHG_TYPES.length) || r.parts.some(x => x.rows.length));
+  const total = t => runs.reduce((a, r) => a + ((r.parts.find(x => x.t[0] === t[0]) || {}).rows || []).length, 0);
   const IC = ['Code', 'Description', 'CPC', 'Department'], PC = ['Code', 'Description'];
-  return log.map((e, i) => {
-    const it = e.items, pi = e.pictures;
-    return '<details class="adm-card adm-chg"' + (i === 0 ? ' open' : '') + '><summary class="adm-card-h"><div><h3>' + admWhen(e.at) + (i === 0 ? ' <span class="adm-pill good">Latest</span>' : '') + '</h3><small>' + admEsc(e.source) + '</small></div>' +
-        '<div class="adm-chg-chips">' + chip(it.added.length, 'items', 'good') + chip(it.removed.length, 'items', 'bad') + chip(pi.added.length, 'pictures', 'good') + chip(pi.removed.length, 'pictures', 'bad') +
-        (pi.replaced.length ? chip(pi.replaced.length, 'replaced', 'warn') : '') + '</div></summary>' +
-      '<p class="adm-chg-sum">Items ' + admN(it.before) + ' → <b>' + admN(it.after) + '</b> · Pictures ' + admN(pi.before) + ' → <b>' + admN(pi.after) + '</b></p>' +
-      '<div class="adm-chg-grid">' + list('Items added', it.added, IC, 'No new items') + list('Items removed', it.removed, IC, 'No items removed') +
-        list('Pictures added', pi.added, PC, 'No new pictures') + list('Pictures removed', pi.removed, PC, 'No pictures removed') +
-        (pi.replaced.length ? list('Pictures replaced', pi.replaced, PC, '') : '') + '</div></details>';
-  }).join('');
+  const table = (rows, cols) => '<div class="adm-table-wrap"><table class="adm-table"><thead><tr>' + cols.map((c, i) => '<th' + (i === 1 ? ' class="l"' : '') + '>' + c + '</th>').join('') + '</tr></thead><tbody>' +
+    rows.map(r => '<tr>' + cols.map((_, i) => '<td' + (i === 0 ? ' class="mono"' : i === 1 ? ' class="l"' : '') + '>' + (i === 0 ? '<b>' + admEsc(r[i]) + '</b>' : admEsc(r[i] == null ? '' : r[i])) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>';
+  const chip = (n, label, tone) => '<span class="adm-pill ' + (n ? tone : 'off') + '">' + admN(n) + ' ' + label.toLowerCase() + '</span>';
+  page.innerHTML = '<div class="adm-card adm-chg-tools"><div class="adm-act-tools">' +
+      '<input type="search" id="admChgQ" class="adm-search" placeholder="Search item or picture code, description, CPC or department…" value="' + admEsc(F.q) + '" autocomplete="off">' +
+      '<label class="adm-date">From<input type="date" id="admChgFrom" value="' + F.from + '"></label><label class="adm-date">To<input type="date" id="admChgTo" value="' + F.to + '"></label>' +
+      '<button type="button" class="adm-btn ghost sm" id="admChgClear">Clear filters</button><button type="button" class="adm-btn sm" id="admChgXl">Export to Excel</button></div>' +
+      '<div class="adm-chg-types">' + ADM_CHG_TYPES.map(t => '<button type="button" class="adm-type' + (F.types.has(t[0]) ? ' on ' + t[4] : '') + '" data-t="' + t[0] + '" aria-pressed="' + F.types.has(t[0]) + '">' + t[1] + ' <em>' + admN(total(t)) + '</em></button>').join('') +
+      '<span class="adm-act-count">' + admN(runs.length) + ' of ' + admN(log.length) + ' refreshes</span></div></div>' +
+    (runs.length ? runs.map(({ e, parts }, i) => {
+      const it = e.items, pi = e.pictures, n = t => ((parts.find(x => x.t[0] === t) || {}).rows || []).length;
+      return '<details class="adm-card adm-chg"' + (i === 0 || q ? ' open' : '') + '><summary class="adm-card-h"><div><h3>' + admWhen(e.at) + (e === log[0] ? ' <span class="adm-pill good">Latest</span>' : '') + '</h3><small>' + admEsc(e.source) + '</small></div>' +
+          '<div class="adm-chg-chips">' + ADM_CHG_TYPES.filter(t => F.types.has(t[0])).map(t => chip(n(t[0]), t[1], t[4])).join('') + '</div></summary>' +
+        '<p class="adm-chg-sum">Items ' + admN(it.before) + ' → <b>' + admN(it.after) + '</b> · Pictures ' + admN(pi.before) + ' → <b>' + admN(pi.after) + '</b></p>' +
+        parts.map(({ t, rows }) => '<section class="adm-chg-sec ' + t[4] + '"><h4>' + t[1] + ' <em>' + admN(rows.length) + '</em></h4>' + (rows.length ? table(rows, t[2] === 'items' ? IC : PC) : '<p class="adm-empty">None' + (q ? ' matching' : '') + '.</p>') + '</section>').join('') + '</details>';
+    }).join('') : '<div class="adm-card"><p class="adm-empty">No refresh matches these filters.</p></div>');
+  const redraw = () => adminChangesPage(log);
+  const qi = document.getElementById('admChgQ'); let tm = null;
+  qi.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { F.q = qi.value; redraw(); const n = document.getElementById('admChgQ'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 250); };
+  document.getElementById('admChgFrom').onchange = e => { F.from = e.target.value; redraw(); };
+  document.getElementById('admChgTo').onchange = e => { F.to = e.target.value; redraw(); };
+  document.getElementById('admChgClear').onclick = () => { admChgF = { q: '', from: '', to: '', types: new Set(ADM_CHG_TYPES.map(t => t[0])) }; redraw(); };
+  page.querySelectorAll('.adm-type').forEach(b => b.onclick = () => { const t = b.dataset.t; if(F.types.has(t)){ if(F.types.size > 1) F.types.delete(t); } else F.types.add(t); redraw(); });
+  document.getElementById('admChgXl').onclick = () => {
+    const rows = runs.flatMap(({ e, parts }) => parts.flatMap(({ t, rows }) => rows.map(r => [admWhen(e.at), e.source, t[1], r[0], r[1] || '', r[2] || '', r[3] || ''])));
+    if(!rows.length) return alert('Nothing to export with these filters.');
+    downloadXlsx('Data Changes.xlsx', 'Data Changes', { title: 'Data Changes', subtitle: 'DATA REFRESHES   ·   ' + admN(runs.length) + ' refreshes · ' + admN(rows.length) + ' changes' + (F.from || F.to ? '   ·   ' + (F.from || '…') + ' to ' + (F.to || '…') : '') + (q ? '   ·   search “' + F.q + '”' : ''),
+      header: ['Refresh', 'Source', 'Change', 'Code', 'Description', 'CPC', 'Department'], rows, widths: [20, 40, 18, 12, 46, 6, 22], types: ['text', 'text', 'text', 'center', 'text', 'center', 'text'] });
+  };
 }
 
 /* ---------- Sign-ins ---------- */

@@ -3002,3 +3002,20 @@ details[open] > .adm-acc-head .adm-acc-caret{transform:rotate(90deg);}
 .po-up-issue .po-up-table{margin:6px 10px;width:calc(100% - 20px);font-size:12px;}
 .po-up-now small.po-up-live{color:var(--pos);font-weight:600;}
 .po-up-now small.po-up-old{color:var(--ink-soft);}
+
+/* Data Changes, phase 2 */
+.adm-chg-tools{margin-bottom:14px;}
+.adm-date{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink-soft);}
+.adm-date input{padding:6px 8px;font:inherit;font-size:13px;border:1px solid var(--line-strong);border-radius:var(--r-sm);background:var(--panel);color:var(--ink);}
+.adm-chg-types{display:flex;flex-wrap:wrap;align-items:center;gap:6px;}
+.adm-type{padding:5px 11px;border:1px solid var(--line-strong);border-radius:999px;background:var(--panel);font:inherit;font-size:12.5px;color:var(--ink-soft);cursor:pointer;}
+.adm-type em{font-style:normal;font-weight:700;}
+.adm-type.on.good{background:var(--pos-bg);border-color:#a7f3d0;color:var(--pos);}
+.adm-type.on.bad{background:var(--neg-bg);border-color:#fecdd3;color:var(--neg);}
+.adm-type.on.warn{background:var(--warn-bg);border-color:#fcd9a8;color:var(--warn);}
+.adm-chg-sec{margin-top:12px;padding-top:10px;border-top:1px solid var(--line);}
+.adm-chg-sec h4{margin:0 0 6px;font-size:13px;color:var(--ink);}
+.adm-chg-sec h4 em{font-style:normal;font-weight:500;color:var(--ink-soft);}
+.adm-chg-sec.good h4{color:var(--pos);}
+.adm-chg-sec.bad h4{color:var(--neg);}
+.adm-chg-sec.warn h4{color:var(--warn);}
