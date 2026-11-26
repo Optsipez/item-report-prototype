@@ -1345,8 +1345,8 @@ function dashBandTables(){
      SIM      stock / avg (Qty: units, Value: cost / COGS), in months
      PIM      on order / avg, the same two ways
    Charts to the right of the table, in their own cards: stock, on order and
-   avg COGS at cost; share of stock against share of sales -- the biggest
-   SIM_CHART_ROWS rows by stock.
+   avg COGS at cost; share of stock against share of sales -- every row,
+   biggest stock first.
    Items dropped from the stock list (SALES_ONLY_ITEMS) still count in sales. */
 let simScope = null, simVendorAmbiguous = null, simMonths = 3, simHeaderCollapsed = false;
 const simScopeKey = () => 'simScope:' + (CURRENT_EMPLOYEE_ID || 'anon');
@@ -1361,7 +1361,6 @@ const SIM_LEVELS = [
   ['cat', 'Category', it => it['Category']], ['dept', 'Department', it => it['Department Desc']], ['group', 'Group Desc', it => it['Group Desc']],
   ['sub', 'Sub Group', it => it['Sub Group Desc']], ['puda', 'PUDA Desc', it => it['PUDA Desc']], ['plan', 'Plan Code (CPC)', it => dashPlan(it)],
 ];
-const SIM_CHART_ROWS = 15;
 let simPoByItem = null;   // item code -> { qty, cost } on open POs
 function simPO(){
   if(simPoByItem) return simPoByItem;
@@ -1476,7 +1475,7 @@ function simReportHtml(C){
   return { table };
 }
 /* The two graphs under the filters (user's brief, 26-Nov-2026): the same rows as one of
-   the tables (simChartSet), biggest SIM_CHART_ROWS by stock, in two panels:
+   the tables (simChartSet), every row, biggest stock first, in two panels:
      How Long Will Our Stock Last?   stock months (blue) + on-order months (gold) stacked,
         at cost against avg COGS a month, over the 2-12 month target band; total at the
         bar's end; status Low Cover (<2) / Within Target (2-12) / Excess Cover (>12)
@@ -1492,7 +1491,8 @@ function simChartHtml(D){
   const n = D.n, L = D.level;
   if(!D.list.length) return '';
   const nm = r => !L ? r.k + ' ' + (r.it['Description'] || '') : L[0] === 'life' ? lifestyleLabel(r.k) : r.k || '(blank)';
-  const rows = D.list.slice(0, SIM_CHART_ROWS).map((r, i) => { const a = r.cogs / n;
+  // every row, biggest stock first (user, 26-Nov-2026: the old top-15 cut hid most Groups and Sub Groups)
+  const rows = D.list.map((r, i) => { const a = r.cogs / n;
     return { i, r, name: nm(r), sim: a > 0 ? r.cost / a : null, pim: a > 0 ? r.poCost / a : null, s: dashPct(r.cost, D.T.cost) || 0, c: dashPct(r.cogs, D.T.cogs) || 0 }; });
   const top = Math.max(0, ...rows.map(x => x.sim == null ? 0 : x.sim + x.pim));
   const cMax = [12, 18, 24, 36, 48].find(v => v >= top) || 48, cStep = cMax > 24 ? 12 : 6;
@@ -1530,7 +1530,7 @@ function simChartHtml(D){
       '<div class="simv-val simv-diff ' + st[0] + '">' + (d > 0 ? '+' : d < 0 ? '−' : '') + Math.abs(d).toFixed(1) + ' pts</div>' +
       '<div class="simv-st">' + pill(st[0], st[1], st[2]) + (st[3] ? '<small class="simv-hint">' + st[3] + '</small>' : '') + '</div>';
   };
-  const which = D.list.length > SIM_CHART_ROWS ? 'biggest ' + SIM_CHART_ROWS + ' of ' + D.list.length + ' by stock' : 'by stock';
+  const which = 'all ' + D.list.length + ', biggest stock first';
   const seg = (k, l) => '<button type="button" data-set="' + k + '"' + (simChartSet === k ? ' class="on"' : '') + '>By ' + dashEsc(l) + '</button>';
   const key = (cls, t) => '<span><i class="simv-key ' + cls + '"></i>' + dashEsc(t) + '</span>';
   const band = '<div class="simv-bandlbl"><span style="left:' + pc(2, cMax) + ';width:' + pc(10, cMax) + '">Healthy target: 2–12 months</span></div>';
