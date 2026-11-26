@@ -45,6 +45,16 @@ let dashHeaderCollapsed = false;
 const DASH_LANDING_ORDER = ['GRN Pending', 'At Port', 'In Transit', 'Released'];
 const DASH_LANDING_VIEWS = [['', 'All', DASH_LANDING_ORDER], ['port', 'GRN Pending + At Port', ['GRN Pending', 'At Port']], ['transit', 'In Transit', ['In Transit']], ['released', 'Released', ['Released']]];
 let dashLandingView = '';
+// POs Expired's Status pick: '' = all, else one of logistics' own statuses (dashLogStatus)
+let dashExpiredView = '';
+// Logistics' own word for a PO (PO_SHIP[7]) -- Under Process, Short Ship, Next Booking ...,
+// all of which the app counts as Pending. Data imported before it was kept: 'Pending'.
+function dashLogStatus(po){
+  const s = PO_SHIP[po] || [];
+  if(s.length < 8) return 'Pending';
+  const v = String(s[7] || '').trim();
+  return !v ? 'Not in logistics file' : v === 'Under Proces' ? 'Under Process' : v;
+}
 let dashReorderMode = 'cover';     // 'cover' (SM+PM) | 'recovery' (Recovery%) -- buyer's choice of lens
 // Cover mode's cutoffs, each "under this many months", editable in the UI; null = no limit.
 // SIM = SM (stock cover), PIM = PM (on-order cover), TIM = SIM + PIM. Default: SIM under 5.
@@ -455,7 +465,7 @@ function dashCompute(){
   R.expiredCutoff = cut.getFullYear() + '-' + String(cut.getMonth() + 1).padStart(2, '0') + '-' + String(cut.getDate()).padStart(2, '0');
   R.expired = pos.map(p => ({ ...p, etd: (PO_SHIP[p.po] || [])[0] || '' }))
     .filter(p => String((PO_SHIP[p.po] || [])[2] || '').trim().toLowerCase() === 'pending' && p.etd && p.etd < R.expiredCutoff)
-    .map(p => ({ ...p, age: Math.round((today - new Date(p.etd + 'T00:00:00')) / DAY) }))
+    .map(p => ({ ...p, age: Math.round((today - new Date(p.etd + 'T00:00:00')) / DAY), log: dashLogStatus(p.po) }))
     .sort((a, b) => a.etd < b.etd ? -1 : a.etd > b.etd ? 1 : 0);
   return R;
 }
@@ -583,11 +593,12 @@ function dashExportList(kind, R, landing, scopeLine, vcodeName){
       types: ['center', 'text', 'int', 'text', 'center', 'int', 'int'], widths: [12, 34, 10, 14, 12, 12, 8],
       rows: landing.map(p => [p.po, vcodeName(p.vendor), p.units, p.status || '', day(p.eta), p.in, new Set(p.codes).size]) });
   }
+  const ex = R.expiredShown || R.expired;
   return downloadXlsx('POs Expired.xlsx', 'POs Expired', { title: 'POs Expired',
-    subtitle: sub(dashInt(R.expired.length) + ' POs still Pending with an ETD before ' + dashDate(R.expiredCutoff)),
-    header: ['PO', 'Vendor', 'ETD', 'Days since ETD', 'Units', 'Items'],
-    types: ['center', 'text', 'center', 'int', 'int', 'int'], widths: [12, 34, 12, 14, 10, 8],
-    rows: R.expired.map(p => [p.po, vcodeName(p.vendor), day(p.etd), p.age, p.units, new Set(p.codes).size]) });
+    subtitle: sub(dashInt(ex.length) + ' POs still Pending with an ETD before ' + dashDate(R.expiredCutoff) + '   ·   Status: ' + (dashExpiredView || 'All')),
+    header: ['PO', 'Vendor', 'Status', 'ETD', 'Days since ETD', 'Units', 'Items'],
+    types: ['center', 'text', 'text', 'center', 'int', 'int', 'int'], widths: [12, 34, 20, 12, 14, 10, 8],
+    rows: ex.map(p => [p.po, vcodeName(p.vendor), p.log, day(p.etd), p.age, p.units, new Set(p.codes).size]) });
 }
 
 /* PO money: Total = PO qty x the item's Latest FOB Cost, in that FOB's own
@@ -2617,6 +2628,9 @@ function renderDashboard(){
   if(!dashScope) dashLoadScope();
   const R = dashCompute(), W = R.W;
   const landingStatuses = DASH_LANDING_VIEWS.find(v => v[0] === dashLandingView)[2], landing = R.landingPOs.filter(p => landingStatuses.includes(p.status));
+  const expCount = {}; R.expired.forEach(p => { expCount[p.log] = (expCount[p.log] || 0) + 1; });
+  if(dashExpiredView && !expCount[dashExpiredView]) dashExpiredView = '';
+  const expired = R.expiredShown = dashExpiredView ? R.expired.filter(p => p.log === dashExpiredView) : R.expired;
   const showVendor = canSeeVendorName();
   const vname = c => showVendor ? (R.vendorName[c] || c) : c;
   const vcodeName = c => c + (showVendor && R.vendorName[c] ? ' — ' + R.vendorName[c] : '');
@@ -2679,9 +2693,11 @@ function renderDashboard(){
             '<button type="button" class="dash-btn ghost dash-xl" data-xl="soon">Export to Excel</button></div>'
           : '<p class="dash-empty">No POs with this status.</p>') + '</section>' +
       '<section class="dash-card tone-warn"><h3>POs Expired <span>still Pending, ETD before ' + dashEsc(dashDate(R.expiredCutoff)) + '</span></h3>' +
-        (R.expired.length ? '<div class="dash-table-scroll"><table class="dash-table"><thead><tr><th class="l po">PO</th><th class="l vend">Vendor</th><th title="Logistics’ New ETD, else the Revised Ship Date, else the Ship Date">ETD</th><th title="Days since the ETD">Days</th><th>Units</th></tr></thead><tbody>' +
-          R.expired.map(p => '<tr class="dash-pick dash-po" data-po="' + dashEsc(p.po) + '" title="Show the items on this PO"><td class="l po"><b class="mono">' + dashEsc(p.po) + '</b></td><td class="l">' + dashEsc(vcodeName(p.vendor)) + '</td><td>' + dashEsc(dashDate(p.etd)) + '</td><td class="bad">' + (p.age > 0 ? p.age + ' d ago' : 'in ' + -p.age + ' d') + '</td><td>' + dashInt(p.units) + '</td></tr>').join('') + '</tbody></table></div>' +
-            '<div class="dash-card-btns"><button type="button" class="dash-btn ghost dash-more" data-list="expired">See all ' + dashInt(R.expired.length) + ' POs (' + dashInt(dashPOCodes(R.expired).size) + ' items) &rarr;</button>' +
+        (R.expired.length ? '<label class="dash-landing-pick" title="Logistics’ own status; the app counts all of these as Pending">Status<select id="dashExpiredView"><option value="">All (' + dashInt(R.expired.length) + ')</option>' +
+          Object.keys(expCount).sort().map(s => '<option value="' + dashEsc(s) + '"' + (s === dashExpiredView ? ' selected' : '') + '>' + dashEsc(s) + ' (' + dashInt(expCount[s]) + ')</option>').join('') + '</select></label>' : '') +
+        (expired.length ? '<div class="dash-table-scroll"><table class="dash-table"><thead><tr><th class="l po">PO</th><th class="l vend">Vendor</th><th class="l dash-landing-st">Status</th><th title="Logistics’ New ETD, else the Revised Ship Date, else the Ship Date">ETD</th><th title="Days since the ETD">Days</th><th>Units</th></tr></thead><tbody>' +
+          expired.map(p => '<tr class="dash-pick dash-po" data-po="' + dashEsc(p.po) + '" title="Show the items on this PO"><td class="l po"><b class="mono">' + dashEsc(p.po) + '</b></td><td class="l">' + dashEsc(vcodeName(p.vendor)) + '</td><td class="l dash-landing-st">' + dashEsc(p.log) + '</td><td>' + dashEsc(dashDate(p.etd)) + '</td><td class="bad">' + (p.age > 0 ? p.age + ' d ago' : 'in ' + -p.age + ' d') + '</td><td>' + dashInt(p.units) + '</td></tr>').join('') + '</tbody></table></div>' +
+            '<div class="dash-card-btns"><button type="button" class="dash-btn ghost dash-more" data-list="expired">See all ' + dashInt(expired.length) + ' POs (' + dashInt(dashPOCodes(expired).size) + ' items) &rarr;</button>' +
             '<button type="button" class="dash-btn ghost dash-xl" data-xl="expired">Export to Excel</button></div>'
           : '<p class="dash-empty">No Pending POs with an ETD more than 15 days ago.</p>') + '</section>' +
       bandT.html +
@@ -2691,6 +2707,7 @@ function renderDashboard(){
   const $ = id => document.getElementById(id);
   root.querySelectorAll('.dash-tile').forEach(b => b.addEventListener('click', () => { dashTab = b.dataset.tab; renderDashboard(); }));
   $('dashLandingView').addEventListener('change', e => { dashLandingView = e.target.value; renderDashboard(); });
+  if($('dashExpiredView')) $('dashExpiredView').addEventListener('change', e => { dashExpiredView = e.target.value; renderDashboard(); });
   root.querySelectorAll('.dash-po').forEach(tr => tr.addEventListener('click', () => {
     const p = R.landingPOs.concat(R.expired).find(x => x.po === tr.dataset.po);
     if(p) openGridFocus(p.po, p.codes, null);
@@ -2705,7 +2722,7 @@ function renderDashboard(){
     const suffix = scopeParts.length ? ' – ' + scopeParts.join(' · ') : '';
     if(b.dataset.list){
       const soon = b.dataset.list === 'soon';
-      openGridFocus((soon ? 'Landing soon' : 'POs Expired') + suffix, dashPOCodes(soon ? landing : R.expired), null);
+      openGridFocus((soon ? 'Landing soon' : 'POs Expired' + (dashExpiredView ? ' (' + dashExpiredView + ')' : '')) + suffix, dashPOCodes(soon ? landing : expired), null);
       return;
     }
     const up = b.dataset.movers === 'up', list = up ? R.risersAll : R.fallersAll;

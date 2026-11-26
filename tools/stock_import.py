@@ -83,7 +83,8 @@ if po_built:
                          t(r.get('Vendor Code')), t(r.get('Department Desc')), t(r.get('Category Desc')), o['cpc'], xl_round(o['cost_aed'], 2)])
         if iso(r.get('PO Creation Date')): po_created[po].add(iso(r.get('PO Creation Date')))
         if po not in po_ship:
-            po_ship[po] = [iso(o['fnl_etd']), None, o['status'], t(r.get('Territorry')), t(r.get('Container Size')), t(r.get('Port Origin')), t(r.get('Port Of Discharge')).upper()]
+            po_ship[po] = [iso(o['fnl_etd']), None, o['status'], t(r.get('Territorry')), t(r.get('Container Size')), t(r.get('Port Origin')), t(r.get('Port Of Discharge')).upper(),
+                           (log[po][0] if po in log else '')]   # [7] logistics' own status, '' = not in their file
     po_created = {k: sorted(v)[0] for k, v in po_created.items()}
 else:
     print('WARNING: no "PO Data" sheet -- keeping the current js/po-data.js')

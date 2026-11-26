@@ -102,7 +102,7 @@ function build($po_rows, $log_rows, $asOf) {
     $cost = $r['fob'] !== null && $r['qty'] !== null ? xl_round($r['fob'] * $r['qty'], 2) : 0;
     $lines[] = array($po, $r['item'], preg_replace('/\s+/', ' ', $r['desc']), xl_round($q, 0), $eta, $r['vendor'], $r['dept'], $r['cat'], $r['cpc'], $cost);
     if ($r['created'] && (!isset($created[$po]) || $r['created'] < $created[$po])) $created[$po] = $r['created'];
-    if (!isset($ship[$po])) $ship[$po] = array($etd, null, $status, $r['terr'], $r['cont'], $r['porto'], strtoupper($r['portd']));
+    if (!isset($ship[$po])) $ship[$po] = array($etd, null, $status, $r['terr'], $r['cont'], $r['porto'], strtoupper($r['portd']), $L ? $L[0] : '');   // [7] logistics' own status, '' = not in their file
   }
   foreach ($lines as &$l) { if ($l[3] == (int)$l[3]) $l[3] = (int)$l[3]; if ($l[9] == (int)$l[9]) $l[9] = (int)$l[9]; }
   unset($l);
