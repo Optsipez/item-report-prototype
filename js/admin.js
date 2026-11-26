@@ -214,11 +214,20 @@ function adminOverviewHtml(st){
 }
 
 /* ---------- Page Access ----------
-   One person at a time: a Yes/No per sheet (ACC_TREE in auth.js) and per table /
-   dashboard in it. Only the No's are saved (access.php action "view"), so anything
-   added to the app later starts as Yes. A sheet set to No hides it whole; its tables
-   keep their own settings for when it's switched back on. */
-let admAccWho = '', admAccOpen = new Set();
+   One person at a time: Yes/No per sheet (ACC_TREE in auth.js), per table / dashboard in it
+   and per column. Only the No's are saved (access.php action "view"), so anything added to
+   the app later starts as Yes. A sheet set to No hides it whole; its tables keep their own
+   settings for when it's switched back on.
+   Layout (26-Nov-2026): a summary bar, a search, each sheet folding open, and All Yes / All No
+   for a sheet and for each group inside it. */
+let admAccWho = '', admAccOpen = new Set(), admAccQ = '', admAccMsg = '';
+// a sheet's switch groups: [{ title, keys: [[key, label]] }] (tables first, then its column groups)
+function admAccGroups(P){
+  const g = [];
+  if(P.items.length) g.push({ title: 'Tables and dashboards', keys: P.items.map(([k, l]) => [P.k + '.' + k, l]) });
+  if(P.cols) P.cols().forEach(c => g.push({ title: c.title, keys: c.cols }));
+  return g;
+}
 function adminPageAccess(st){
   const page = document.getElementById('admPage');
   const A = st.access || {}, people = accessPeople(A);
@@ -226,36 +235,70 @@ function adminPageAccess(st){
   if(!people.some(e => e.id === admAccWho)) admAccWho = people.length ? people[0].id : '';
   const offOf = id => ((A.view || {})[String(id).toUpperCase()] || []).slice();
   const off = offOf(admAccWho), on = k => !off.includes(k);
-  const sw = (k, yes, dis) => '<button type="button" class="adm-acc-sw' + (yes ? ' on' : '') + '" data-k="' + k + '"' + (dis ? ' disabled' : '') + ' aria-pressed="' + yes + '">' + (yes ? 'Yes' : 'No') + '</button>';
-  const opt = (sel) => people.map(e => '<option value="' + admEsc(e.id) + '"' + (e.id === sel ? ' selected' : '') + '>' + admEsc((e.name || e.id) + ' · ' + e.id + ' · ' + admRole(e)) + '</option>').join('');
-  const nOff = id => offOf(id).length;
-  page.innerHTML = '<div class="adm-card"><div class="adm-acc-top">' +
+  const q = admAccQ.trim().toLowerCase(), hit = t => !q || String(t).toLowerCase().includes(q);
+  const sw = (k, yes, dis) => '<button type="button" class="adm-acc-sw' + (yes ? ' on' : '') + '" data-k="' + k + '"' + (dis ? ' disabled' : '') + ' aria-pressed="' + yes + '" aria-label="' + (yes ? 'Yes' : 'No') + '">' + (yes ? 'Yes' : 'No') + '</button>';
+  const bulk = (keys, what) => '<span class="adm-acc-bulk"><button type="button" class="adm-btn ghost xs" data-bulk="on" data-keys="' + admEsc(keys.join(' ')) + '" data-what="' + admEsc(what) + '">All Yes</button>' +
+    '<button type="button" class="adm-btn ghost xs" data-bulk="off" data-keys="' + admEsc(keys.join(' ')) + '" data-what="' + admEsc(what) + '">All No</button></span>';
+  const person = people.find(e => e.id === admAccWho) || {};
+  // totals for the summary
+  const sheets = ACC_TREE.map(P => { const G = admAccGroups(P), keys = G.flatMap(g => g.keys.map(x => x[0])); return { P, G, keys, nOff: keys.filter(k => !on(k)).length + (on(P.k) ? 0 : 1), total: keys.length + 1 }; });
+  const total = sheets.reduce((a, x) => a + x.total, 0), nOff = sheets.reduce((a, x) => a + x.nOff, 0);
+  const opt = sel => people.map(e => '<option value="' + admEsc(e.id) + '"' + (e.id === sel ? ' selected' : '') + '>' + admEsc((e.name || e.id) + ' · ' + e.id + ' · ' + admRole(e)) + '</option>').join('');
+  const top = '<div class="adm-card adm-acc-headcard"><div class="adm-acc-top">' +
       '<label>Person<select id="admAccWho">' + opt(admAccWho) + '</select></label>' +
-      '<label>Copy settings from<select id="admAccFrom"><option value="">Pick a person…</option>' + people.filter(e => e.id !== admAccWho).map(e => '<option value="' + admEsc(e.id) + '">' + admEsc((e.name || e.id) + ' · ' + e.id + (nOff(e.id) ? ' (' + nOff(e.id) + ' off)' : ' (all Yes)')) + '</option>').join('') + '</select></label>' +
+      '<label>Copy settings from<select id="admAccFrom"><option value="">Pick a person…</option>' + people.filter(e => e.id !== admAccWho).map(e => '<option value="' + admEsc(e.id) + '">' + admEsc((e.name || e.id) + ' · ' + e.id + (offOf(e.id).length ? ' (' + offOf(e.id).length + ' off)' : ' (all Yes)')) + '</option>').join('') + '</select></label>' +
       '<button type="button" class="adm-btn ghost sm" id="admAccCopy">Copy</button>' +
-      '<button type="button" class="adm-btn ghost sm" id="admAccAll"' + (off.length ? '' : ' disabled') + '>Everything Yes</button>' +
-      '<span class="adm-acc-sum">' + (off.length ? admN(off.length) + ' switched off' : 'Sees everything') + '</span></div>' +
-    '<p class="adm-note">Changes reach the person on their next page change or refresh. Everything is set here now: the old Vendor names, Export, FOB, L-Cost and COGS &amp; Margin AED switches have moved in, sheet by sheet. Every sheet now has its columns here; the discount-banding tables on the Stock Dashboard switch as a whole.</p></div>' +
-    ACC_TREE.map(P => {
-      const pOn = on(P.k);
-      return '<div class="adm-card adm-acc-sheet' + (pOn ? '' : ' off') + '"><div class="adm-acc-row adm-acc-head"><b>' + admEsc(P.label) + '</b>' + sw(P.k, pOn) + '</div>' +
-        (P.items.length ? P.items.map(([k, l]) => '<div class="adm-acc-row"><span>' + admEsc(l) + '</span>' + sw(P.k + '.' + k, on(P.k + '.' + k), !pOn) + '</div>').join('')
-          : P.cols ? '' : '<p class="adm-acc-one">One table: the sheet switch covers it.</p>') +
-        (P.cols ? (() => { const G = P.cols(), keys = G.flatMap(g => g.cols.map(c => c[0])), nOffC = keys.filter(k => !on(k)).length;
-          return '<details class="adm-acc-cols"' + (admAccOpen.has(P.k) ? ' open' : '') + ' data-sheet="' + P.k + '"><summary>Columns <em>' + admN(keys.length) + (nOffC ? ' · ' + admN(nOffC) + ' off' : ' · all Yes') + '</em></summary>' +
-            G.map(g => '<p class="adm-acc-grp">' + admEsc(g.title) + '</p>' + g.cols.map(([k, l]) => '<div class="adm-acc-row"><span>' + admEsc(l) + '</span>' + sw(k, on(k), !pOn) + '</div>').join('')).join('') + '</details>'; })() : '') + '</div>';
-    }).join('');
-  const save = list => {
-    page.querySelectorAll('.adm-acc-sw, #admAccCopy, #admAccAll').forEach(b => { b.disabled = true; });
-    fetch(ACCESS_URL, { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: getAdminPass(), action: 'view', id: admAccWho, off: list }) })
-      .then(r => r.json()).then(j => { if(j.error) throw new Error(j.error); st.access = j; adminPageAccess(st); })
-      .catch(e => { alert(e.message || 'Could not save'); adminPageAccess(st); });
+      '<button type="button" class="adm-btn ghost sm" id="admAccAll"' + (nOff ? '' : ' disabled') + '>Everything Yes</button></div>' +
+    '<div class="adm-acc-summary"><div class="adm-acc-stat"><b>' + admN(total - nOff) + '</b><span>switched on</span></div><div class="adm-acc-stat' + (nOff ? ' off' : '') + '"><b>' + admN(nOff) + '</b><span>switched off</span></div>' +
+      '<div class="adm-acc-chips">' + (nOff ? sheets.filter(x => x.nOff).map(x => '<button type="button" class="adm-acc-chip" data-open="' + x.P.k + '">' + admEsc(x.P.label) + ' <em>' + admN(x.nOff) + ' off</em></button>').join('') : '<span class="adm-acc-all">' + admEsc(person.name || admAccWho) + ' sees everything</span>') + '</div></div>' +
+    '<div class="adm-acc-searchrow"><input type="search" id="admAccQ" class="adm-search" placeholder="Search sheets, tables and columns…" value="' + admEsc(admAccQ) + '" autocomplete="off">' +
+      '<button type="button" class="adm-btn ghost sm" id="admAccOpenAll">Open all</button><button type="button" class="adm-btn ghost sm" id="admAccCloseAll">Close all</button>' +
+      (admAccMsg ? '<span class="adm-acc-msg" role="status">' + admEsc(admAccMsg) + '</span>' : '') + '</div>' +
+    '<p class="adm-note">Changes save straight away and reach the person on their next page change or refresh. A sheet set to No disappears for them whole.</p></div>';
+  let shown = 0;
+  const body = sheets.map(({ P, G, keys, nOff: so, total: st2 }) => {
+    const pOn = on(P.k), sheetHit = hit(P.label);
+    // with a search: groups and rows that match (a matching sheet name shows all of it)
+    const groups = G.map(g => ({ g, rows: sheetHit || hit(g.title) ? g.keys : g.keys.filter(([, l]) => hit(l)) })).filter(x => x.rows.length);
+    if(q && !sheetHit && !groups.length) return '';
+    shown++;
+    const open = q ? true : admAccOpen.has(P.k);
+    return '<details class="adm-card adm-acc-sheet' + (pOn ? '' : ' off') + '" data-sheet="' + P.k + '"' + (open ? ' open' : '') + '>' +
+      '<summary class="adm-acc-head"><span class="adm-acc-caret" aria-hidden="true">▸</span><b>' + admEsc(P.label) + '</b><em class="adm-acc-count' + (so ? ' off' : '') + '">' + admN(st2 - so) + ' of ' + admN(st2) + ' on</em>' +
+        (keys.length ? bulk(keys, P.label) : '') + sw(P.k, pOn) + '</summary>' +
+      (groups.length ? groups.map(({ g, rows }) => '<div class="adm-acc-group"><div class="adm-acc-grp"><span>' + admEsc(g.title) + '</span>' + (rows.length > 1 ? bulk(rows.map(r => r[0]), P.label + ' · ' + g.title) : '') + '</div>' +
+          rows.map(([k, l]) => '<div class="adm-acc-row"><span>' + admEsc(l) + '</span>' + sw(k, on(k), !pOn) + '</div>').join('') + '</div>').join('')
+        : '<p class="adm-acc-one">One table: the sheet switch covers it.</p>') + '</details>';
+  }).join('');
+  page.innerHTML = top + (q && !shown ? '<div class="adm-card"><p class="adm-empty">Nothing matches “' + admEsc(admAccQ) + '”.</p></div>' : body);
+  admAccMsg = '';
+  const save = (list, msg) => {
+    page.querySelectorAll('.adm-acc-sw, #admAccCopy, #admAccAll, [data-bulk]').forEach(b => { b.disabled = true; });
+    fetch(ACCESS_URL, { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: getAdminPass(), action: 'view', id: admAccWho, off: [...new Set(list)] }) })
+      .then(r => r.json()).then(j => { if(j.error) throw new Error(j.error); st.access = j; admAccMsg = '✓ Saved' + (msg ? ': ' + msg : ''); adminPageAccess(st); })
+      .catch(e => { admAccMsg = ''; alert('Not saved: ' + (e.message || 'could not reach the server')); adminPageAccess(st); });
   };
-  page.querySelectorAll('.adm-acc-cols').forEach(d => d.addEventListener('toggle', () => { if(d.open) admAccOpen.add(d.dataset.sheet); else admAccOpen.delete(d.dataset.sheet); }));
+  const who = admEsc(person.name || admAccWho);
+  page.querySelectorAll('details.adm-acc-sheet').forEach(d => d.addEventListener('toggle', () => { if(q) return; if(d.open) admAccOpen.add(d.dataset.sheet); else admAccOpen.delete(d.dataset.sheet); }));
+  // buttons inside a sheet's header must not fold it
+  page.querySelectorAll('summary .adm-acc-sw, summary [data-bulk]').forEach(b => b.addEventListener('click', e => e.preventDefault(), true));
   page.querySelector('#admAccWho').onchange = e => { admAccWho = e.target.value; adminPageAccess(st); };
-  page.querySelector('#admAccCopy').onclick = () => { const f = page.querySelector('#admAccFrom').value; if(f) save(offOf(f)); };
-  page.querySelector('#admAccAll').onclick = () => save([]);
+  page.querySelector('#admAccCopy').onclick = () => { const f = page.querySelector('#admAccFrom').value, src = people.find(e => e.id === f);
+    if(!f) return alert('Pick the person to copy from first.');
+    if(confirm('Give ' + (person.name || admAccWho) + ' exactly the same settings as ' + ((src && src.name) || f) + '?\nTheir current settings are replaced.')) save(offOf(f), 'copied from ' + ((src && src.name) || f)); };
+  page.querySelector('#admAccAll').onclick = () => { if(confirm('Switch everything back on for ' + (person.name || admAccWho) + '? They will see every sheet, table and column.')) save([], 'everything on'); };
+  page.querySelectorAll('[data-bulk]').forEach(b => b.onclick = () => {
+    const keys = b.dataset.keys.split(' '), yes = b.dataset.bulk === 'on';
+    if(!confirm((yes ? 'Switch on' : 'Switch off') + ' all ' + keys.length + ' in ' + b.dataset.what + ' for ' + (person.name || admAccWho) + '?')) return;
+    save(yes ? off.filter(k => !keys.includes(k)) : off.concat(keys), b.dataset.what + (yes ? ' all on' : ' all off'));
+  });
   page.querySelectorAll('.adm-acc-sw').forEach(b => b.onclick = () => { const k = b.dataset.k; save(on(k) ? off.concat(k) : off.filter(x => x !== k)); });
+  page.querySelectorAll('[data-open]').forEach(b => b.onclick = () => { admAccQ = ''; admAccOpen.add(b.dataset.open); adminPageAccess(st); const d = page.querySelector('details[data-sheet="' + b.dataset.open + '"]'); if(d) d.scrollIntoView({ block: 'start', behavior: 'smooth' }); });
+  page.querySelector('#admAccOpenAll').onclick = () => { ACC_TREE.forEach(P => admAccOpen.add(P.k)); adminPageAccess(st); };
+  page.querySelector('#admAccCloseAll').onclick = () => { admAccOpen.clear(); admAccQ = ''; adminPageAccess(st); };
+  const qi = page.querySelector('#admAccQ');
+  let qt = null;
+  qi.oninput = () => { clearTimeout(qt); qt = setTimeout(() => { admAccQ = qi.value; adminPageAccess(st); const n = document.getElementById('admAccQ'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 200); };
 }
 
 /* ---------- Refresh Data ----------
