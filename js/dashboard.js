@@ -113,6 +113,34 @@ const dashAsOfText = () => STOCK_AS_OF === DATA_AS_OF && SALES_AS_OF === DATA_AS
 const dashLink = code => 'href="#item=' + encodeURIComponent(code) + '"';
 const dashPOLink = po => 'href="#po=' + encodeURIComponent(po) + '"';
 
+/* Page Access, Stock Dashboard columns (stage 2): a table tagged data-cols="dashboard.<t>" loses
+   each column whose 'dashboard.<t>.c.<key>' is No; key = th[data-k] or its heading's first text,
+   letters and digits only. Only for tables without merged cells. The exports drop the same. */
+const DASH_ACC_COLS = [
+  ['reorder', 'Reorder now table', [['cpc', 'CPC'], ['vendor', 'Vendor'], ['cover', 'Cover / Recovery%'], ['salesatriskmo', 'Sales at risk / mo']]],
+  ['oos', 'Out of stock, no PO table', [['cpc', 'CPC'], ['vendor', 'Vendor'], ['soldmo', 'Sold / mo'], ['sold3mo', 'Sold (3 mo)'], ['leadtime', 'Lead time']]],
+  ['late', 'Late POs table', [['vendorcode', 'Vendor code'], ['vendor', 'Vendor'], ['lines', 'Lines'], ['units', 'Units'], ['eta', 'ETA'], ['lateby', 'Late by']]],
+  ['over', 'Overstock / slow table', [['stock', 'Stock'], ['cover', 'Cover'], ['age', 'Age'], ['tiedupaed', 'Tied up (AED)'], ['price', 'Price'], ['margin', 'Margin']]],
+  ['movers', 'Rising and Falling tables (and their Excel)', [['desc', 'Desc'], ['vendor', 'Vendor (Excel only)'], ['soh', 'SOH'], ['po', 'PO'], ['lastgrn', 'Last GRN'], ['crntst3m', 'Crnt S/T 3M'], ['prvgrn', 'Prv GRN'], ['prvst3m', 'Prv S/T 3M'], ['mrghis', 'Mrg HIS']]],
+  ['landing', 'Landing soon table (and its Excel)', [['vendor', 'Vendor'], ['units', 'Units'], ['status', 'Status'], ['eta', 'ETA']]],
+  ['expired', 'POs Expired table (and its Excel)', [['vendor', 'Vendor'], ['status', 'Status'], ['etd', 'ETD'], ['days', 'Days'], ['units', 'Units']]],
+];
+const accSlug = t => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+function accDropCols(root){
+  root.querySelectorAll('table[data-cols]').forEach(t => {
+    const base = t.dataset.cols, hr = t.tHead && t.tHead.rows[t.tHead.rows.length - 1];
+    if(!hr) return;
+    const kill = [...hr.cells].map((th, i) => [i, th.dataset.k || accSlug(th.firstChild && th.firstChild.textContent)]).filter(([, k]) => k && !canSeeAcc(base + '.c.' + k)).map(([i]) => i).reverse();
+    if(kill.length) [...t.rows].forEach(r => kill.forEach(i => { if(r.cells[i]) r.cells[i].remove(); }));
+  });
+}
+// an export's columns, less the switched-off ones; alias: export heading -> column key ('' = always kept)
+function dashFilterExport(base, o, alias){
+  const keep = o.header.map(h => { const k = alias && h in alias ? alias[h] : accSlug(h); return !k || canSeeAcc(base + '.c.' + k); });
+  const f = a => a && a.filter((_, i) => keep[i]);
+  return Object.assign({}, o, { header: f(o.header), types: f(o.types), widths: f(o.widths), rows: o.rows.map(f) });
+}
+
 /* ---------- scope (per employee, remembered in this browser) ---------- */
 // Same seven fields the All Products filter panel offers (FILTER_FIELD_MAP
 // in app.js), so the dashboard can be scoped by anything All Products can
@@ -507,7 +535,7 @@ const dashItemCell = it => it._salesOnly ? '<td class="l" title="Not in the stoc
 function dashActions(R){
   const showVendor = canSeeVendorName();
   const vname = c => showVendor ? (R.vendorName[c] || c) : c;
-  const poTable = rows => '<table class="dash-table"><thead><tr><th class="l vcode">Vendor code</th><th class="l po">PO</th><th class="l vend">Vendor</th><th>Lines</th><th>Units</th><th>ETA</th><th>Late by</th></tr></thead><tbody>' +
+  const poTable = rows => '<table class="dash-table" data-cols="dashboard.late"><thead><tr><th class="l vcode">Vendor code</th><th class="l po">PO</th><th class="l vend">Vendor</th><th>Lines</th><th>Units</th><th>ETA</th><th>Late by</th></tr></thead><tbody>' +
     rows.map(p =>
       '<tr><td class="l vcode mono">' + dashEsc(p.vendor) + '</td><td class="l po"><a ' + dashPOLink(p.po) + ' title="Open this PO"><b class="mono">' + dashEsc(p.po) + '</b></a></td><td class="l muted" title="' + dashEsc(vname(p.vendor)) + '">' + dashEsc(vname(p.vendor)) + '</td>' +
       '<td>' + p.lines + '</td><td>' + dashInt(p.units) + '</td><td>' + dashEsc(dashDate(p.eta)) + '</td><td class="bad">' + p.late + ' d</td></tr>').join('') + '</tbody></table>';
@@ -518,12 +546,12 @@ function dashActions(R){
       note: dashReorderMode === 'recovery'
         ? 'Selling items (Plan Codes A, K, C and P only) with Recovery % (0% if SOH ≥ Lrcv Qty, else sold since the last receipt ÷ Lrcv Qty) over ' + dashReorderRecoveryPct + '% (adjustable below; 30 is the default). Ranked by Recovery%, highest first. Buyers order per vendor; click a vendor to open its items in All Products.'
         : 'Selling items (Plan Codes A, K, C and P only) with ' + (DASH_REORDER_LIM_NAMES.filter(([k]) => dashReorderLim[k] != null).map(([k, n]) => n + ' under ' + dashReorderLim[k]).join(' and ').replace(/$/, ' months') .replace(/^ months$/, 'any cover')) + '. SIM = stock cover, PIM = on-order cover, TIM = SIM + PIM, all in months at the item’s own best-average sales pace. Leave a box empty for no limit (default: SIM under 5). Ranked by TIM, least first. Buyers order per vendor; click a vendor to open its items in All Products.',
-      table: '<table class="dash-table"><thead><tr><th class="l item">Item</th><th>CPC</th><th class="l vend">Vendor</th><th>' + (dashReorderMode === 'recovery' ? 'Recovery%' : 'Cover') + '</th><th>Sales at risk / mo</th></tr></thead><tbody>' +
+      table: '<table class="dash-table" data-cols="dashboard.reorder"><thead><tr><th class="l item">Item</th><th>CPC</th><th class="l vend">Vendor</th><th data-k="cover">' + (dashReorderMode === 'recovery' ? 'Recovery%' : 'Cover') + '</th><th>Sales at risk / mo</th></tr></thead><tbody>' +
           R.reorder.map(x => '<tr>' + dashItemCell(x.it) + dashPlanCell(x.it) + '<td class="l muted">' + dashEsc(vname(x.it['Vendor Code'])) + '</td><td>' + (dashReorderMode === 'recovery' ? (x.recovery == null ? '—' : Math.round(x.recovery) + '%') : (x.sm + x.pm).toFixed(1) + ' mo') + '</td><td><b>AED ' + dashCompact(x.atRisk) + '</b></td></tr>').join('') + '</tbody></table>',
       codes: R.reorder.map(x => x.it['Item Code']), vendors: dashVendorsOf(R.reorder), sort: null },
     { id: 'oos', title: 'Out of stock, no PO', n: R.oos.length, sub: 'selling, none on hand, nothing on order', tone: 'bad',
       note: 'Sold in the last 3 months, no stock, and no open PO: the items losing sales right now. Plan Codes A, K, C and P only.',
-      table: '<table class="dash-table"><thead><tr><th class="l item">Item</th><th>CPC</th><th class="l vend">Vendor</th><th>Sold / mo</th><th>Sold (3 mo)</th><th>Lead time</th></tr></thead><tbody>' +
+      table: '<table class="dash-table" data-cols="dashboard.oos"><thead><tr><th class="l item">Item</th><th>CPC</th><th class="l vend">Vendor</th><th>Sold / mo</th><th>Sold (3 mo)</th><th>Lead time</th></tr></thead><tbody>' +
         R.oos.map(x => '<tr>' + dashItemCell(x.it) + dashPlanCell(x.it) + '<td class="l muted">' + dashEsc(vname(x.it['Vendor Code'])) + '</td><td>' + x.rate.toFixed(1) + '</td><td>' + dashInt(x.s3) + '</td><td>' + dashInt(dashLeadDays(x.it['Vendor Code'])) + ' d</td></tr>').join('') + '</tbody></table>',
       codes: R.oos.map(x => x.it['Item Code']), sort: null },
     { id: 'late', title: 'Late POs', n: R.latePOs.length, sub: dashInt(R.lateUnits) + ' units past ETA', tone: 'bad',
@@ -531,7 +559,7 @@ function dashActions(R){
       table: poTable(R.latePOs), codes: [...lateCodes], sort: null },
     { id: 'over', title: 'Overstock / slow', n: R.over.length, sub: 'AED ' + dashCompact(R.overValue) + ' tied up', tone: '',
       note: 'Plan Codes A, K, C and P only: stock 6+ months old with over 12 months of cover at the recent pace, or no sales at all. Largest first. Margin = (price − landed cost) ÷ price at today’s price, so it is also roughly how deep a markdown can go before selling at cost.',
-      table: '<table class="dash-table"><thead><tr><th class="l item">Item</th><th>Stock</th><th>Cover</th><th>Age</th><th>Tied up (AED)</th><th>Price</th><th>Margin</th></tr></thead><tbody>' +
+      table: '<table class="dash-table" data-cols="dashboard.over"><thead><tr><th class="l item">Item</th><th>Stock</th><th>Cover</th><th>Age</th><th>Tied up (AED)</th><th>Price</th><th>Margin</th></tr></thead><tbody>' +
         R.over.slice(0, 10).map(x => '<tr>' + dashItemCell(x.it) + '<td>' + dashInt(x.soh) + '</td><td>' + (x.cover == null ? 'no sales' : x.cover.toFixed(0) + ' mo') + '</td><td>' + dashEsc(x.age) + '</td><td><b>' + dashInt(x.tied) + '</b></td><td>' + (x.price ? dashInt(x.price) : '—') + '</td><td class="' + (x.margin != null && x.margin < 0.15 ? 'bad' : '') + '">' + (x.margin == null ? '—' : Math.round(x.margin * 100) + '%') + '</td></tr>').join('') + '</tbody></table>',
       codes: R.over.map(x => x.it['Item Code']), vendors: dashVendorsOf(R.over), sort: [{ field: 'SOH', dir: 'desc' }] },
   ];
@@ -570,7 +598,7 @@ function dashMoverTable(rows, up, total){
   // previous GRN: the last GRN day of its month (gday from the import), else just the month
   const prevWhen = p => (p.day ? String(p.day).padStart(2, '0') + '-' : '') + MONTH_ABBR[p.mon.m] + '-' + String(p.mon.year).slice(2);
   const th = (t, tip, cls) => '<th' + (cls ? ' class="' + cls + '"' : '') + ' title="' + dashEsc(tip) + '">' + t + '</th>';
-  return '<div class="dash-table-scroll"><table class="dash-table dash-movers"><thead><tr>' +
+  return '<div class="dash-table-scroll"><table class="dash-table dash-movers" data-cols="dashboard.movers"><thead><tr>' +
     th('SKU', 'Item code', 'l') + th('Desc', 'Description', 'l') + th('SOH', 'Stock on hand') + th('PO', 'On order: open PO qty') +
     th('Last GRN<br><small>date · qty</small>', 'The latest GRN: date and qty received') + th('Crnt S/T 3M', 'Sold in the 3 months from the latest GRN ÷ its qty') +
     th('Prv GRN<br><small>date · qty</small>', 'The GRN before it: its date and the qty received that month') + th('Prv S/T 3M', 'Sold in the 3 months from the previous GRN ÷ its qty') +
@@ -583,7 +611,7 @@ function dashMoverTable(rows, up, total){
       '<td style="white-space:nowrap">' + [x.mrg, x.mrgPrev].map(m => m == null ? '—' : m.toFixed(2)).join(', ') + '</td></tr>'; }).join('') + '</tbody></table></div>' +
     // every item is in the table (it scrolls); the button only opens them in All Products
     '<div class="dash-card-btns"><button type="button" class="dash-btn ghost dash-more" data-movers="' + (up ? 'up' : 'down') + '">Open these ' + dashInt(total) + ' in All Products &rarr;</button>' +
-    '<button type="button" class="dash-btn ghost dash-xl" data-xl="' + (up ? 'up' : 'down') + '">Export to Excel</button></div>';
+    '<button type="button" class="dash-btn ghost dash-xl" data-acc="dashboard.export" data-xl="' + (up ? 'up' : 'down') + '">Export to Excel</button></div>';
 }
 /* Export to Excel for the Rising, Falling, Landing soon and POs Expired cards:
    exactly the rows the card lists (its filters and, for Landing soon, its Status
@@ -596,7 +624,7 @@ function dashExportList(kind, R, landing, scopeLine, vcodeName){
     const up = kind === 'up', list = up ? R.risersAll : R.fallersAll;
     const prevWhen = p => (p.day ? String(p.day).padStart(2, '0') + '-' : '') + MONTH_ABBR[p.mon.m] + '-' + String(p.mon.year).slice(2);
     const r2 = m => m == null ? null : Math.round(m * 100) / 100;
-    return downloadXlsx((up ? 'Rising' : 'Falling') + '.xlsx', up ? 'Rising' : 'Falling', {
+    return downloadXlsx((up ? 'Rising' : 'Falling') + '.xlsx', up ? 'Rising' : 'Falling', dashFilterExport('dashboard.movers', {
       title: up ? 'Rising' : 'Falling',
       subtitle: sub(dashInt(list.length) + ' items   ·   Recovery ' + (up ? 'over ' + dashMoverCut.up : 'under ' + dashMoverCut.down) + '%'),
       header: ['SKU', 'Description', 'Vendor', 'SOH', 'PO Qty', 'Last GRN', 'Last GRN Qty', 'Crnt S/T 3M', 'Prv GRN', 'Prv GRN Qty', 'Prv S/T 3M', 'Margin This Yr', 'Margin Last Yr'],
@@ -604,21 +632,21 @@ function dashExportList(kind, R, landing, scopeLine, vcodeName){
       widths: [10, 42, 26, 9, 9, 12, 11, 11, 12, 11, 11, 13, 13],
       rows: list.map(x => { const it = x.it; return [it['Item Code'], it['Description'] || '', vcodeName(it['Vendor Code']), Math.max(0, Number(it['SOH']) || 0), Number(it['PO-Qty']) || 0,
         fmtLrcvDate(x.cur.date), x.cur.qty, x.cur.st == null ? null : Math.round(x.cur.st), prevWhen(x.prev), x.prev.qty, x.prev.st == null ? null : Math.round(x.prev.st), r2(x.mrg), r2(x.mrgPrev)]; })
-    });
+    }, { SKU: '', Description: 'desc', 'PO Qty': 'po', 'Last GRN Qty': 'lastgrn', 'Prv GRN Qty': 'prvgrn', 'Margin This Yr': 'mrghis', 'Margin Last Yr': 'mrghis' }));
   }
   if(kind === 'soon'){
-    return downloadXlsx('Landing soon.xlsx', 'Landing soon', { title: 'Landing soon',
+    return downloadXlsx('Landing soon.xlsx', 'Landing soon', dashFilterExport('dashboard.landing', { title: 'Landing soon',
       subtitle: sub(dashInt(landing.length) + ' POs, ' + dashInt(landing.reduce((a, p) => a + p.units, 0)) + ' units   ·   Status: ' + (dashLandSt.join(', ') || 'All') + '   ·   Vendor: ' + (dashLandVend.join(', ') || 'All')),
       header: ['PO', 'Vendor', 'Units', 'Status', 'ETA', 'Days to ETA (- = past)', 'Items'],
       types: ['center', 'text', 'int', 'text', 'center', 'int', 'int'], widths: [12, 34, 10, 14, 12, 12, 8],
-      rows: landing.map(p => [p.po, vcodeName(p.vendor), p.units, p.status || '', day(p.eta), p.in, new Set(p.codes).size]) });
+      rows: landing.map(p => [p.po, vcodeName(p.vendor), p.units, p.status || '', day(p.eta), p.in, new Set(p.codes).size]) }, { PO: '', 'Days to ETA (- = past)': 'eta', Items: '' }));
   }
   const ex = R.expiredShown || R.expired;
-  return downloadXlsx('POs Expired.xlsx', 'POs Expired', { title: 'POs Expired',
+  return downloadXlsx('POs Expired.xlsx', 'POs Expired', dashFilterExport('dashboard.expired', { title: 'POs Expired',
     subtitle: sub(dashInt(ex.length) + ' POs still Pending with an ETD before ' + dashDate(R.expiredCutoff) + '   ·   Status: ' + (dashExpSt.join(', ') || 'All') + '   ·   Vendor: ' + (dashExpVend.join(', ') || 'All')),
     header: ['PO', 'Vendor', 'Status', 'ETD', 'Days since ETD', 'Units', 'Items'],
     types: ['center', 'text', 'text', 'center', 'int', 'int', 'int'], widths: [12, 34, 20, 12, 14, 10, 8],
-    rows: ex.map(p => [p.po, vcodeName(p.vendor), p.log, day(p.etd), p.age, p.units, new Set(p.codes).size]) });
+    rows: ex.map(p => [p.po, vcodeName(p.vendor), p.log, day(p.etd), p.age, p.units, new Set(p.codes).size]) }, { PO: '', 'Days since ETD': 'days', Items: '' }));
 }
 
 /* PO money: Total = PO qty x the item's Latest FOB Cost, in that FOB's own
@@ -2750,22 +2778,23 @@ function renderDashboard(){
       '<section class="dash-card tone-stock" data-acc="dashboard.landing"><h3>Landing soon <span>' + dashInt(landing.reduce((a, p) => a + p.units, 0)) + ' units on ' + dashInt(landing.length) + (landing.length === 1 ? ' PO' : ' POs') + '</span></h3>' +
         '<div class="dash-ticks">' + dashTickPick('st', 'Status', landStOpts, dashLandSt, 'All statuses') +
           dashTickPick('vend', 'Vendor', Object.keys(landVCount).sort().map(v => [v, vcodeName(v), landVCount[v]]), dashLandVend, 'All vendors') + '</div>' +
-        (landing.length ? '<div class="dash-table-scroll"><table class="dash-table"><thead><tr><th class="l po">PO</th><th class="l vend">Vendor</th><th>Units</th><th class="l dash-landing-st">Status</th><th>ETA</th></tr></thead><tbody>' +
+        (landing.length ? '<div class="dash-table-scroll"><table class="dash-table" data-cols="dashboard.landing"><thead><tr><th class="l po">PO</th><th class="l vend">Vendor</th><th>Units</th><th class="l dash-landing-st">Status</th><th>ETA</th></tr></thead><tbody>' +
           landing.map(p => '<tr class="dash-pick dash-po" data-po="' + dashEsc(p.po) + '" title="Show the items on this PO"><td class="l po"><b class="mono">' + dashEsc(p.po) + '</b></td><td class="l muted">' + dashEsc(vname(p.vendor)) + '</td><td>' + dashInt(p.units) + '</td><td class="l dash-landing-st">' + dashEsc(p.status) + '</td><td>' + dashEsc(dashDate(p.eta)) + ' <small>(' + (p.in < 0 ? -p.in + ' d ago' : p.in + ' d') + ')</small></td></tr>').join('') + '</tbody></table></div>' +
             '<div class="dash-card-btns"><button type="button" class="dash-btn ghost dash-more" data-list="soon">See all ' + dashInt(landing.length) + ' POs (' + dashInt(dashPOCodes(landing).size) + ' items) &rarr;</button>' +
-            '<button type="button" class="dash-btn ghost dash-xl" data-xl="soon">Export to Excel</button></div>'
+            '<button type="button" class="dash-btn ghost dash-xl" data-acc="dashboard.export" data-xl="soon">Export to Excel</button></div>'
           : '<p class="dash-empty">No POs for these filters.</p>') + '</section>' +
       '<section class="dash-card tone-warn" data-acc="dashboard.expired"><h3>POs Expired <span>still Pending, ETD before ' + dashEsc(dashDate(R.expiredCutoff)) + '</span></h3>' +
         (R.expired.length ? '<div class="dash-ticks">' + dashTickPick('est', 'Status', Object.keys(expSC).sort().map(k => [k, k, expSC[k]]), dashExpSt, 'All statuses') +
           dashTickPick('evend', 'Vendor', Object.keys(expVC).sort().map(v => [v, vcodeName(v), expVC[v]]), dashExpVend, 'All vendors') + '</div>' : '') +
-        (expired.length ? '<div class="dash-table-scroll"><table class="dash-table"><thead><tr><th class="l po">PO</th><th class="l vend">Vendor</th><th class="l dash-landing-st">Status</th><th title="Logistics’ New ETD, else the Revised Ship Date, else the Ship Date">ETD</th><th title="Days since the ETD">Days</th><th>Units</th></tr></thead><tbody>' +
+        (expired.length ? '<div class="dash-table-scroll"><table class="dash-table" data-cols="dashboard.expired"><thead><tr><th class="l po">PO</th><th class="l vend">Vendor</th><th class="l dash-landing-st">Status</th><th title="Logistics’ New ETD, else the Revised Ship Date, else the Ship Date">ETD</th><th title="Days since the ETD">Days</th><th>Units</th></tr></thead><tbody>' +
           expired.map(p => '<tr class="dash-pick dash-po" data-po="' + dashEsc(p.po) + '" title="Show the items on this PO"><td class="l po"><b class="mono">' + dashEsc(p.po) + '</b></td><td class="l">' + dashEsc(vcodeName(p.vendor)) + '</td><td class="l dash-landing-st">' + dashEsc(p.log) + '</td><td>' + dashEsc(dashDate(p.etd)) + '</td><td class="bad">' + (p.age > 0 ? p.age + ' d ago' : 'in ' + -p.age + ' d') + '</td><td>' + dashInt(p.units) + '</td></tr>').join('') + '</tbody></table></div>' +
             '<div class="dash-card-btns"><button type="button" class="dash-btn ghost dash-more" data-list="expired">See all ' + dashInt(expired.length) + ' POs (' + dashInt(dashPOCodes(expired).size) + ' items) &rarr;</button>' +
-            '<button type="button" class="dash-btn ghost dash-xl" data-xl="expired">Export to Excel</button></div>'
+            '<button type="button" class="dash-btn ghost dash-xl" data-acc="dashboard.export" data-xl="expired">Export to Excel</button></div>'
           : '<p class="dash-empty">' + (R.expired.length ? 'No POs for these filters.' : 'No Pending POs with an ETD more than 15 days ago.') + '</p>') + '</section>' +
       bandT.html +
     '</div>';
 
+  accDropCols(root);   // Page Access columns
   // wiring
   const $ = id => document.getElementById(id);
   root.querySelectorAll('.dash-tile').forEach(b => b.addEventListener('click', () => { dashTab = b.dataset.tab; renderDashboard(); }));

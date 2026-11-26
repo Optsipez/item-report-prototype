@@ -300,9 +300,7 @@ button{font-family:inherit;}
 .rail:has(#railAll.active) .filters-head .count{color:var(--ink-soft);}
 /* Hidden when the person may not see vendor names / export -- auth.js puts .no-vendor /
    .no-export on <body> (User Access switches; buyers default to no vendor names). */
-body.no-vendor .vendor-name-only{display:none !important;}
-body.no-fob .fob-only,body.no-lcost .lcost-only{display:none !important;}
-body.no-export .dash-xl, body.no-export #picsExport{display:none !important;}
+
 /* Admin's area: pages signed off and taken off admin's menus (user, 2026-11-16).
    Links from other pages still open them. */
 body.role-admin #navAll, body.role-admin #navLookup{display:none !important;}

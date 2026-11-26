@@ -142,12 +142,22 @@ let CURRENT_EMPLOYEE_NAME = '';
 // export, FOB and L-Cost for everyone. The admin always has all. A gate, not real security.
 const PERM_KEYS = ['vendor', 'export', 'fob', 'lcost', 'cogs'];
 let CURRENT_PERMS = { vendor: null, export: null, fob: null, lcost: null, cogs: null, off: [] };
-function canSeeVendorName(){ return CURRENT_ROLE === 'admin' || (CURRENT_PERMS.vendor != null ? CURRENT_PERMS.vendor : CURRENT_ROLE !== 'buyer'); }
-function canExport(){ return CURRENT_ROLE === 'admin' || CURRENT_PERMS.export !== false; }
+// Since Page Access (26-Nov-2026) these read the sheet on screen's own switch; the old
+// per-person Vendor names / Export / COGS switches are gone from the Users page.
+function accSheet(){
+  const h = decodeURIComponent(location.hash.replace(/^#/, ''));
+  if(h === '' || h === 'dashboard') return 'dashboard';
+  if(h.indexOf('item=') === 0 || h === 'lookup') return 'lookup';
+  if(h.indexOf('po=') === 0 || h.indexOf('podata') === 0) return 'podata';
+  return { pictures: 'gallery', simpim: 'simpim', options: 'options', sales: 'sales', compare: 'compare', trip: 'trip' }[h] || 'all';
+}
+const ACC_VENDOR_KEY = { all: 'all.c.vendorname', podata: 'podata.c.vendorname', lookup: 'lookup.f.vendorname' };
+function canSeeVendorName(){ const s = accSheet(); return CURRENT_ROLE === 'admin' || canSeeAcc(ACC_VENDOR_KEY[s] || s + '.vendorname'); }
+function canExport(){ return CURRENT_ROLE === 'admin' || canSeeAcc(accSheet() + '.export'); }
 function canSeeFob(){ return CURRENT_ROLE === 'admin' || CURRENT_PERMS.fob !== false; }
 function canSeeLCost(){ return CURRENT_ROLE === 'admin' || CURRENT_PERMS.lcost !== false; }
 // COGS & Margin AED (Sales Dashboard, Compare; Margin % stays): not set = everyone but buyers
-function canSeeCogs(){ return CURRENT_ROLE === 'admin' || (CURRENT_PERMS.cogs != null ? CURRENT_PERMS.cogs : CURRENT_ROLE !== 'buyer'); }
+function canSeeCogs(){ return CURRENT_ROLE === 'admin' || canSeeAcc('sales.cogs'); }
 const permsFrom = j => Object.assign(Object.fromEntries(PERM_KEYS.map(k => [k, j && typeof j[k] === 'boolean' ? j[k] : null])), { off: j && Array.isArray(j.off) ? j.off.filter(k => typeof k === 'string') : [] });
 
 /* Page Access (admin console, user's call 26-Nov-2026): per person, Yes/No for each
@@ -158,11 +168,13 @@ const permsFrom = j => Object.assign(Object.fromEntries(PERM_KEYS.map(k => [k, j
    tabs and tiles are left out where they're built. A gate, not real security. */
 const ACC_TREE = [
   { k: 'dashboard', label: 'Stock Dashboard', items: [['reorder', 'Needs attention: Reorder now'], ['oos', 'Needs attention: Out of stock, no PO'], ['late', 'Needs attention: Late POs'], ['over', 'Needs attention: Overstock / slow'],
-      ['trading', 'How it’s trading'], ['rising', 'Rising'], ['falling', 'Falling'], ['landing', 'Landing soon'], ['expired', 'POs Expired'], ['bands', 'Discount banding tables']] },
-  { k: 'simpim', label: 'SIM PIM', items: [['chart', 'Stock cover and balance chart'], ['main', 'Table by category / department'], ['attr', 'Table by Event / Lifestyle / Price Point']] },
-  { k: 'options', label: 'Option Count', items: [] },
+      ['trading', 'How it’s trading'], ['rising', 'Rising'], ['falling', 'Falling'], ['landing', 'Landing soon'], ['expired', 'POs Expired'], ['bands', 'Discount banding tables'], ['export', 'Export to Excel buttons']],
+    cols: () => typeof DASH_ACC_COLS === 'undefined' ? [] : DASH_ACC_COLS.map(([t, title, cols]) => ({ title, cols: cols.map(([k, l]) => ['dashboard.' + t + '.c.' + k, l]) }))
+      .concat([{ title: 'Vendor names', cols: [['dashboard.vendorname', 'Vendor names (tables, filters, exports)']] }]) },
+  { k: 'simpim', label: 'SIM PIM', items: [['chart', 'Stock cover and balance chart'], ['main', 'Table by category / department'], ['attr', 'Table by Event / Lifestyle / Price Point'], ['vendorname', 'Vendor names (filters and headings)']] },
+  { k: 'options', label: 'Option Count', items: [['vendorname', 'Vendor names (filters and headings)']] },
   { k: 'sales', label: 'Sales Dashboard', items: [['summary', 'Summary tab'], ['margin', 'Summary: Net Sales, COGS and margin by month'], ['dept', 'Summary: Sales by department'], ['month', 'Summary: Sales by month'],
-      ['stock', 'Sales & Stock tab'], ['stores', 'Stores Month on Month tab']] },
+      ['stock', 'Sales & Stock tab'], ['stores', 'Stores Month on Month tab'], ['cogs', 'COGS and Margin AED (No = the buyers’ “Sales Dashboard”; Margin % stays)'], ['vendorname', 'Vendor names (filters)']] },
   { k: 'compare', label: 'Compare', items: [['picks', 'Top list / your picks'], ['chart', 'Chart over time'], ['drivers', 'What moved Net Sales'], ['movers', 'Biggest movers'], ['table', 'The numbers table'], ['export', 'Export to Excel button']],
     cols: () => typeof CMP_DIMS === 'undefined' ? [] : [{ title: 'Compare by (the Compare list)', cols: CMP_DIMS.map(d => ['compare.d.' + d[0], d[1]]) },
       { title: 'Measures (COGS and Margin AED replace the old COGS & Margin AED switch here)', cols: CMP_MEASURES.map(m => ['compare.m.' + m[0], m[1]]) },
@@ -250,8 +262,7 @@ const PRIMARY_VIEWS = [
   { label: 'SIM PIM Summary',  desc: 'Stock and orders in months of sales',          hash: 'simpim',    roles: ['buyer', 'manager', 'ceo'] },
   { label: 'Option Count',     desc: 'Options in stock and on order, by PUDA',       hash: 'options',   roles: ['buyer', 'manager', 'ceo'] },
   // One page, two versions by role (salesNoCogs() in dashboard.js): buyers get it without COGS or margin
-  { label: 'Sales Dashboard (Management)', desc: 'Sales, COGS and margin by department', hash: 'sales', roles: ['manager', 'ceo'] },
-  { label: 'Sales Dashboard',  desc: 'Sales and stock by department',               hash: 'sales',     roles: ['buyer'] },
+  { label: 'Sales Dashboard',  desc: 'Sales, margin and stock by department',       hash: 'sales',     roles: ['buyer', 'manager', 'ceo'] },
   { label: 'Compare',          desc: 'PUDA vs PUDA, vendor vs vendor, store vs store', hash: 'compare',   roles: ['buyer', 'manager', 'ceo'] },
   { label: 'All Products',    desc: 'Every item with its stock, sales and pricing', hash: 'products',  roles: ['buyer', 'manager', 'ceo'] },
   { label: 'Pictures',         desc: 'Item pictures with stock and orders, by filter', hash: 'pictures', roles: ['buyer', 'manager', 'ceo'] },
@@ -288,7 +299,7 @@ function renderPrimaryOverlay(){
   const accOf = { products: 'all', pictures: 'gallery' };
   grid.innerHTML = PRIMARY_VIEWS.filter(v => v.roles.includes(CURRENT_ROLE) && canSeeAcc(accOf[v.hash] || v.hash)).map(v =>
     '<button type="button" class="primary-row" data-hash="' + v.hash + '">' +
-      '<span class="primary-row-name">' + v.label + '</span>' +
+      '<span class="primary-row-name">' + (v.hash === 'sales' && canSeeCogs() ? 'Sales Dashboard (Management)' : v.label) + '</span>' +
       '<span class="primary-row-desc">' + v.desc + '</span>' +
       '<span class="primary-row-stat" data-stat="' + v.hash + '"></span>' +
     '</button>'
@@ -385,8 +396,7 @@ function openAccessScreen(){
       const vOn = typeof P.vendor === 'boolean' ? P.vendor : e.role !== 'buyer', xOn = P.export !== false;
       return '<div class="access-row"><span><b>' + nameE + '</b><small>' + idE + ' · ' + (e.title ? accessEsc(e.title) + ' (' + roleLabel(e.role) + ' access)' : roleLabel(e.role)) + (e.added ? ' · added here' : ch ? ' · password changed' : '') + '</small>' + seen + '</span>' +
         '<span class="access-btns"><button type="button" class="access-pw-btn" data-id="' + idE + '">Password</button>' +
-        sw(idE, '', on, 'Sign in') + sw(idE, 'vendor', vOn, 'Vendor names') + sw(idE, 'export', xOn, 'Export') +
-        sw(idE, 'fob', P.fob !== false, 'FOB') + sw(idE, 'lcost', P.lcost !== false, 'L-Cost') + sw(idE, 'cogs', typeof P.cogs === 'boolean' ? P.cogs : e.role !== 'buyer', 'COGS & Margin AED') +
+        sw(idE, '', on, 'Sign in') + 
         '<button type="button" class="access-remove" data-id="' + idE + '" aria-label="Remove ' + nameE + '" title="Remove ' + nameE + '">&times;</button></span></div>' +
         (pwOpen === e.id ? '<form class="access-pw-form" data-id="' + idE + '"><input type="text" class="access-pw-input" placeholder="New password for ' + nameE + '" autocomplete="off">' +
           '<button type="submit">Save</button>' + (ch && !e.added ? '<button type="button" class="access-pw-reset">Use original</button>' : '') + '</form>' : '');
@@ -479,8 +489,8 @@ function hideLoginOverlay(){
 function applyRoleClass(){
   const ns = document.getElementById('navSales');
   // the top bar has no room for the full "(Management)" on a laptop screen; the page title and Menu tile carry it
-  if(ns){ ns.textContent = CURRENT_ROLE === 'buyer' ? 'Sales Dashboard' : 'Sales (Mgmt)'; ns.title = CURRENT_ROLE === 'buyer' ? '' : 'Sales Dashboard (Management)'; }
-  document.body.classList.toggle('no-vendor', !canSeeVendorName()); document.body.classList.toggle('no-export', !canExport()); document.body.classList.toggle('no-fob', !canSeeFob()); document.body.classList.toggle('no-lcost', !canSeeLCost()); document.body.classList.toggle('role-admin', CURRENT_ROLE === 'admin'); accApplyStyle(); }
+  if(ns){ const m = CURRENT_ROLE && canSeeCogs(); ns.textContent = m ? 'Sales (Mgmt)' : 'Sales Dashboard'; ns.title = m ? 'Sales Dashboard (Management)' : ''; }
+  document.body.classList.toggle('role-admin', CURRENT_ROLE === 'admin'); accApplyStyle(); }
 function updateTopbarUser(){
   const label = document.getElementById('topbarUserLabel');
   if(!label || !CURRENT_ROLE) return;
