@@ -31,12 +31,14 @@
 //        returns them as "off", GET returns everyone's as "view"
 //   POST {"token", "action": "refreshNow"} -> asks the data refresh to run now, admin only
 //        (writes 2xlpurchase-data/refresh-request.json; tools/auto_refresh.py picks it up)
+//   GET ?activity=N&token=T -> the newest N admin activity entries (admin pass needed)
 //   GET ?refresh=1 -> {"request": time of a request not picked up yet, or null}
 //   POST {"token", "id", "newPassword"} -> sets one person's password, admin only;
 //        "" puts them back on the password in js/auth.js
 // Places come from DB-IP's free IP to City Lite (tools/geo_build.py), kept in
 // /home/a2xlmec/2xlpurchase-geo/. IPv4 only; anything else records as unknown.
 header('Content-Type: application/json');
+require __DIR__ . '/activity.php';
 header('Cache-Control: no-store');
 $ADMIN_HASH = dirname(dirname(__DIR__)) . '/2xlpurchase-data/admin-pw.hash';
 $ADMIN_PASS_HOURS = 12;
@@ -82,7 +84,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   $id = norm(isset($in['id']) ? $in['id'] : '');
   $action = isset($in['action']) ? $in['action'] : '';
   if ($action === 'login' && $id === 'ADMIN') {
-    if (!admin_ok($ADMIN_HASH, isset($in['password']) ? $in['password'] : '')) { sleep(1); done(200, array('allowed' => true, 'changed' => true, 'ok' => false, 'removed' => false)); }
+    if (!admin_ok($ADMIN_HASH, isset($in['password']) ? $in['password'] : '')) { activity_add('Admin sign-in failed (wrong password)', '', null, null, 'Someone'); sleep(1); done(200, array('allowed' => true, 'changed' => true, 'ok' => false, 'removed' => false)); }
+    activity_add('Admin signed in', '', null, null, 'Admin');
     $token = bin2hex(openssl_random_pseudo_bytes(32));
     foreach ($data['adminPasses'] as $h => $until) if ($until < time()) unset($data['adminPasses'][$h]);
     $data['adminPasses'][hash('sha256', $token)] = time() + $ADMIN_PASS_HOURS * 3600;
@@ -96,6 +99,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (file_put_contents($ADMIN_HASH, password_hash($new, PASSWORD_DEFAULT), LOCK_EX) === false) done(500, array('error' => 'Could not save on the server'));
     $data['adminPasses'] = array();
     save($file, $data);
+    activity_add('Admin password changed', '', null, null, 'Admin');
     done(200, array('ok' => true));
   }
   if ($action === 'login') {
@@ -124,6 +128,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   if ($action === 'refreshNow') {
     $at = gmdate('c');
     if (file_put_contents($REFRESH_REQ, json_encode(array('at' => $at)), LOCK_EX) === false) done(500, array('error' => 'Could not save on the server'));
+    activity_add('Refresh now requested', '', null, null, 'Admin');
     done(200, array('ok' => true, 'request' => $at));
   }
   if ($id === '' || $id === 'ADMIN') done(400, array('error' => 'The admin account cannot be changed here'));
@@ -145,7 +150,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($title !== '') $data['users'][$id]['title'] = $title;
     $data['passwords'][$id] = password_hash($pw, PASSWORD_DEFAULT);
     $data['removed'] = array_values(array_diff($data['removed'], array($id)));   // an ID removed earlier can come back
+    $log = array('User added', $id, null, array('name' => $name, 'role' => $role, 'title' => $title));
   } elseif ($action === 'removeUser') {
+    $log = array('User removed', $id, isset($data['users'][$id]) ? $data['users'][$id] : array('id' => $id), null);
     unset($data['users'][$id]);
     if (!in_array($id, $data['removed'], true)) $data['removed'][] = $id;   // also ends a session already open
     unset($data['passwords'][$id]); unset($data['perms'][$id]); unset($data['view'][$id]);
@@ -155,10 +162,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($off === null || count($off) > 1000) done(400, array('error' => 'Bad request'));
     $keep = array();
     foreach ($off as $k) if (is_string($k) && preg_match('/^[a-z0-9.]{1,60}$/', $k)) $keep[$k] = $k;
+    $was = isset($data['view'][$id]) ? $data['view'][$id] : array();
     if ($keep) $data['view'][$id] = array_values($keep); else unset($data['view'][$id]);
+    // what changed: switches turned off, and switches turned back on
+    $log = array('Page Access changed', $id, array('off' => count($was)), array('off' => count($keep), 'switched off' => array_values(array_diff(array_values($keep), $was)), 'switched on' => array_values(array_diff($was, array_values($keep)))));
   } elseif ($action === 'perm') {
     $key = isset($in['key']) ? $in['key'] : '';
     if (!in_array($key, array('vendor', 'export', 'fob', 'lcost', 'cogs'), true)) done(400, array('error' => 'Bad request'));
+    $log = array('Switch ' . $key . ' changed', $id, isset($data['perms'][$id][$key]) ? $data['perms'][$id][$key] : null, !empty($in['value']));
     $data['perms'][$id][$key] = !empty($in['value']);
   } elseif (array_key_exists('newPassword', $in)) {
     $pw = (string)$in['newPassword'];
@@ -166,14 +177,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($pw === '') unset($data['passwords'][$id]);
     elseif (strlen($pw) < 4) done(400, array('error' => 'Use at least 4 characters'));
     else $data['passwords'][$id] = password_hash($pw, PASSWORD_DEFAULT);
+    $log = array($pw === '' ? 'Password back to the original' : 'Password set', $id, null, null);
   } else {
+    $wasOn = !in_array($id, $data['blocked'], true);
     $data['blocked'] = array_values(array_diff($data['blocked'], array($id)));
     if (empty($in['allowed'])) $data['blocked'][] = $id;
+    $log = array(empty($in['allowed']) ? 'Sign in switched off' : 'Sign in switched on', $id, $wasOn ? 'Yes' : 'No', empty($in['allowed']) ? 'No' : 'Yes');
   }
   save($file, $data);
+  if (isset($log)) activity_add($log[0], $log[1], $log[2], $log[3], 'Admin');
   done(200, summary($data));
 }
 if (isset($_GET['id'])) { $id = norm($_GET['id']); done(200, array_merge(array('allowed' => !in_array($id, $data['blocked'], true) && !in_array($id, $data['removed'], true)), perms($data, $id))); }
+if (isset($_GET['activity'])) {   // admin only: the newest entries of the activity log
+  $pass = isset($_GET['token']) ? hash('sha256', (string)$_GET['token']) : '';
+  if ($pass === '' || !isset($data['adminPasses'][$pass]) || $data['adminPasses'][$pass] < time()) done(401, array('error' => 'Your admin sign-in has expired. Log out and sign in again.'));
+  done(200, array('activity' => activity_read(max(1, min(2000, (int)$_GET['activity'])))));
+}
 if (isset($_GET['refresh'])) {   // + when the refresh PC last checked in (tools/auto_refresh.py, every 15 min)
   $r = is_file($REFRESH_REQ) ? json_decode(file_get_contents($REFRESH_REQ), true) : null;
   $pcf = $HOME . '/2xlpurchase-data/refresh-pc.json'; $pc = is_file($pcf) ? json_decode(file_get_contents($pcf), true) : null;

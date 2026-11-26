@@ -9,6 +9,7 @@
 //   POST {"password", "action": "apply", "name", "rows"} -> puts them live
 //   POST {"password", "action": "undo"} -> back to the previous upload
 header('Content-Type: application/json');
+require __DIR__ . '/activity.php';
 header('Cache-Control: no-store');
 $DIR = dirname(dirname(__DIR__)) . '/2xlpurchase-data';
 $FILE = $DIR . '/option-bench.json'; $HASH = $DIR . '/upload-pw.hash';
@@ -36,6 +37,7 @@ if ($action === 'undo') {
   if (!is_file($FILE . '.prev')) done(400, array('error' => 'There is no earlier upload to go back to'));
   if (trim(file_get_contents($FILE . '.prev')) === '') unlink($FILE); else put($FILE, file_get_contents($FILE . '.prev'));
   unlink($FILE . '.prev');
+  activity_add('Option CDGSP upload undone', '', null, is_file($FILE) ? array('PUDAs' => count(json_decode(file_get_contents($FILE), true)['rows'])) : 'none', 'Upload password');
   done(200, array('ok' => true));
 }
 if ($action !== 'apply') done(400, array('error' => 'Bad request'));
@@ -50,4 +52,5 @@ if (!$out) done(400, array('error' => 'No PUDA benchmarks found in the file'));
 if (!is_dir($DIR) && !mkdir($DIR, 0700)) done(500, array('error' => 'Could not save on the server'));
 put($FILE . '.prev', is_file($FILE) ? file_get_contents($FILE) : '');   // empty: there was no upload before this
 put($FILE, json_encode(array('name' => s200(isset($in['name']) ? $in['name'] : ''), 'at' => gmdate('c'), 'rows' => $out)));
+activity_add('Option CDGSP put live', s200(isset($in['name']) ? $in['name'] : ''), $cur ? array('file' => $cur['name'], 'PUDAs' => count($cur['rows'])) : null, array('PUDAs' => count($out)), 'Upload password');
 done(200, array('ok' => true, 'rows' => count($out)));

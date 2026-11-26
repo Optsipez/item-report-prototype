@@ -14,6 +14,7 @@
 // never overwrites an upload; po-data.php serves whichever data is newer.
 // The password is only here, hashed, not in the app's code like the logins.
 header('Content-Type: application/json');
+require __DIR__ . '/activity.php';
 header('Cache-Control: no-store');
 $HOME = dirname(dirname(__DIR__));
 $DIR = $HOME . '/2xlpurchase-data';
@@ -152,6 +153,7 @@ if ($action === 'password') {
   $new = isset($in['newPassword']) ? (string)$in['newPassword'] : '';
   if (strlen($new) < 8) done(400, array('error' => 'Use at least 8 characters'));
   put($HASH, password_hash($new, PASSWORD_DEFAULT));
+  activity_add('Upload password changed', '', null, null, 'Upload password');
   done(200, array('ok' => true));
 }
 if ($action === 'undo') {
@@ -159,6 +161,7 @@ if ($action === 'undo') {
   if (trim(file_get_contents($LIVE . '.prev')) === '') unlink($LIVE); else put($LIVE, file_get_contents($LIVE . '.prev'));
   if (is_file($RAW . '.prev')) put($RAW, file_get_contents($RAW . '.prev'));
   unlink($LIVE . '.prev'); if (is_file($RAW . '.prev')) unlink($RAW . '.prev');
+  activity_add('PO upload undone', '', null, figures_of_file(live_file($LIVE, $REPO)), 'Upload password');
   done(200, array('ok' => true, 'asOf' => asof(live_file($LIVE, $REPO))));
 }
 if ($action !== 'preview' && $action !== 'apply') done(400, array('error' => 'Bad request'));
@@ -187,5 +190,7 @@ if ($action === 'apply') {
   put($RAW, json_encode($raw));
   put($LIVE, js_text($b, 'PO file: ' . $raw['po']['name'] . ' | Logistics file: ' . $raw['log']['name'] . ' | ' . $now));
   $out['applied'] = true;
+  $fig = function ($f) { return $f ? array_intersect_key($f, array('lines' => 1, 'pos' => 1, 'qty' => 1, 'cost' => 1)) : null; };
+  activity_add('PO upload put live', trim(($hasPo ? 'PO: ' . $raw['po']['name'] : '') . ($hasLog ? ' Logistics: ' . $raw['log']['name'] : '')), $fig($out['before']), $fig($after), 'Upload password');
 }
 done(200, $out);

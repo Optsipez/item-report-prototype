@@ -2924,3 +2924,14 @@ details[open] > .adm-acc-head .adm-acc-caret{transform:rotate(90deg);}
 .po-up-prev .po-up-table td{white-space:nowrap;}
 #poUpError:not(:empty){padding:9px 12px;border-radius:var(--r-sm);background:var(--neg-bg);font-weight:600;font-size:13px;}
 #poUpError.ok:not(:empty){background:var(--pos-bg);}
+
+/* Activity Log (admin) */
+.adm-act-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:12px;}
+.adm-act-tools .adm-search{flex:1;min-width:220px;}
+.adm-select{padding:7px 9px;font:inherit;font-size:13px;border:1px solid var(--line-strong);border-radius:var(--r-sm);background:var(--panel);color:var(--ink);}
+.adm-act-count{margin-left:auto;font-size:12.5px;color:var(--ink-soft);}
+.adm-act td{vertical-align:top;white-space:normal;color:var(--ink);}
+.adm-act td small{display:block;font-size:11.5px;color:var(--ink-soft);}
+.adm-act-kv{display:block;font-size:12.5px;line-height:1.45;}
+.adm-act-kv em{font-style:normal;color:var(--ink-soft);}
+.adm-pager{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:12px;font-size:13px;color:var(--ink-soft);}

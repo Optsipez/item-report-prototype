@@ -16,6 +16,7 @@ const ADMIN_ICON = {
   logout: '<path d="M15 4h3.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H15"/><path d="M10 16.5 14.5 12 10 7.5M14.5 12H4"/>',
   refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4.5V11h-6.5"/>',
   changes: '<path d="M4 6.5h9M4 12h9M4 17.5h6"/><path d="M18 4v6M15 7h6M15 17.5h6"/>',
+  activity: '<path d="M4 5h16M4 10h16M4 15h10M4 20h7"/><circle cx="18.5" cy="18.5" r="3"/><path d="M18.5 17v1.6l1 .9"/>',
   pageacc: '<rect x="4" y="10.5" width="16" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15.5" r="1.4"/>',
 };
 const admIcon = k => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ADMIN_ICON[k] + '</svg>';
@@ -24,6 +25,7 @@ const ADMIN_SECTIONS = [
   { k: 'overview', label: 'Overview', group: '', title: 'Overview', sub: 'People, sign-ins and data, at a glance' },
   { k: 'users', label: 'Users', group: 'People', title: 'Users', sub: 'Who can sign in, what each person sees, passwords', panel: 'accessOverlay', open: 'openAccessScreen' },
   { k: 'pageacc', label: 'Page Access', group: 'People', title: 'Page Access', sub: 'Per person: which sheets, and which tables and dashboards in them, they can see' },
+  { k: 'activity', label: 'Activity Log', group: 'People', title: 'Activity Log', sub: 'Who changed what and when: users, Page Access, uploads and admin sign-ins, with the old and new values' },
   { k: 'signins', label: 'Sign-ins', group: 'People', title: 'Sign-ins', sub: 'When and from where everyone last signed in' },
   { k: 'po', label: 'PO Data', group: 'Data', title: 'Upload PO Data', sub: 'PO Data from IT and Logistics Status from logistics, each when it comes', panel: 'poUpOverlay', open: 'openPoUpload', needsData: true },
   { k: 'cdgsp', label: 'Option CDGSP', group: 'Data', title: 'Upload Option CDGSP', sub: 'Benchmark options per PUDA, for the Option Count page', panel: 'poUpOverlay', open: 'openOptUpload', needsData: true },
@@ -73,7 +75,7 @@ function buildAdminConsole(){
   document.body.appendChild(el);
   el.querySelectorAll('.adm-nav-btn').forEach(b => b.addEventListener('click', () => adminGo(b.dataset.k)));
   el.querySelector('#admLogout').onclick = () => { const b = document.getElementById('logoutBtn'); if(b) b.click(); else location.reload(); };
-  el.querySelector('#admRefresh').onclick = () => { adminState = null; adminGo(adminSection); };
+  el.querySelector('#admRefresh').onclick = () => { adminState = null; admActData = null; adminGo(adminSection); };
   // links inside the pages: data-go="section"
   el.querySelector('#admPage').addEventListener('click', e => { const g = e.target.closest('[data-go]'); if(g) adminGo(g.dataset.go); });
 }
@@ -120,6 +122,7 @@ function adminGo(k){
   delete host.dataset.k;
   page.innerHTML = '<div class="adm-card adm-wait">Loading…</div>';
   if(S.k === 'refresh'){ adminRefreshPage(); return; }
+  if(S.k === 'activity'){ adminActivityPage(); return; }
   if(S.k === 'pageacc'){ adminLoad().then(st => { if(adminSection === 'pageacc') adminPageAccess(st); }); return; }
   if(S.k === 'changes'){
     fetch('refresh-log.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.json() : []).catch(() => null)
@@ -299,6 +302,59 @@ function adminPageAccess(st){
   const qi = page.querySelector('#admAccQ');
   let qt = null;
   qi.oninput = () => { clearTimeout(qt); qt = setTimeout(() => { admAccQ = qi.value; adminPageAccess(st); const n = document.getElementById('admAccQ'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 200); };
+}
+
+/* ---------- Activity Log ----------
+   access.php ?activity=N (admin pass): every admin action, newest first (activity.php on
+   the server). Search, a type filter and 50 per page; Page Access keys read as names. */
+let admActF = { q: '', type: '', page: 0 }, admActData = null;
+const ADM_ACT_TYPES = [['', 'Everything'], ['user', 'Users'], ['access', 'Page Access'], ['upload', 'Uploads'], ['admin', 'Admin sign-in, password, refresh']];
+const admActType = a => /^Page Access|^Switch /.test(a) ? 'access' : /upload|CDGSP|PO /.test(a) ? 'upload' : /^User |^Sign in|^Password/.test(a) ? 'user' : 'admin';
+// 'all.c.vendorname' -> 'All Products › Vendor Name'
+function admAccLabel(k){
+  const P = ACC_TREE.find(p => k === p.k || k.indexOf(p.k + '.') === 0);
+  if(!P) return k;
+  if(k === P.k) return P.label + ' (whole sheet)';
+  const hit = admAccGroups(P).flatMap(g => g.keys).find(x => x[0] === k);
+  return P.label + ' › ' + (hit ? hit[1] : k.slice(P.k.length + 1));
+}
+function admActValue(v){
+  if(v == null || v === '') return '';
+  if(typeof v !== 'object') return admEsc(String(v));
+  return Object.entries(v).filter(([, x]) => x != null && x !== '' && !(Array.isArray(x) && !x.length)).map(([k, x]) =>
+    '<span class="adm-act-kv"><em>' + admEsc(({ lines: 'PO lines', pos: 'POs', qty: 'Units', cost: 'PO cost AED', off: 'Switched off in all', name: 'Name', role: 'Role', title: 'Role name', file: 'File' })[k] || k) + '</em> ' + (Array.isArray(x) ? x.map(y => /^[a-z0-9.]+$/.test(y) && y.indexOf('.') > 0 || ACC_TREE.some(P => P.k === y) ? admEsc(admAccLabel(y)) : admEsc(y)).join(', ') : typeof x === 'number' ? admN(x) : admEsc(String(x))) + '</span>').join('');
+}
+function adminActivityPage(){
+  const page = document.getElementById('admPage');
+  const load = admActData ? Promise.resolve(admActData) : fetch(ACCESS_URL + '?activity=2000&token=' + encodeURIComponent(getAdminPass()), { cache: 'no-store' }).then(r => r.json()).catch(() => null);
+  load.then(j => {
+    if(adminSection !== 'activity') return;
+    if(!j || j.error){ page.innerHTML = '<p class="adm-alert">' + admEsc(j && j.error ? j.error : 'Can’t reach the server. The Activity Log only works on the live site.') + '</p>'; return; }
+    admActData = j;
+    const people = {}; adminState && adminState.access ? accessPeople(adminState.access).forEach(e => { people[e.id.toUpperCase()] = e.name || e.id; }) : EMPLOYEES.forEach(e => { people[e.id.toUpperCase()] = e.name || e.id; });
+    const who = t => t ? (people[String(t).toUpperCase()] ? people[String(t).toUpperCase()] + ' (' + t + ')' : t) : '—';
+    const q = admActF.q.trim().toLowerCase();
+    const rows = j.activity.filter(e => (!admActF.type || admActType(e.action) === admActF.type) &&
+      (!q || [e.action, e.target, who(e.target), e.by, JSON.stringify(e.before), JSON.stringify(e.after)].some(v => String(v || '').toLowerCase().includes(q))));
+    const per = 50, pages = Math.max(1, Math.ceil(rows.length / per)); admActF.page = Math.min(admActF.page, pages - 1);
+    const shown = rows.slice(admActF.page * per, admActF.page * per + per);
+    const tone = a => /failed|removed|switched off/i.test(a) ? 'bad' : /undone/i.test(a) ? 'warn' : 'good';
+    page.innerHTML = '<div class="adm-card"><div class="adm-act-tools"><input type="search" id="admActQ" class="adm-search" placeholder="Search action, person, file or value…" value="' + admEsc(admActF.q) + '" autocomplete="off">' +
+        '<select id="admActType" class="adm-select">' + ADM_ACT_TYPES.map(([v, l]) => '<option value="' + v + '"' + (v === admActF.type ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>' +
+        '<span class="adm-act-count">' + admN(rows.length) + ' of ' + admN(j.activity.length) + ' entries</span></div>' +
+      (shown.length ? '<div class="adm-table-wrap"><table class="adm-table adm-act"><thead><tr><th class="l">When</th><th class="l">By</th><th class="l">What</th><th class="l">Person or file</th><th class="l">Before</th><th class="l">After</th></tr></thead><tbody>' +
+        shown.map(e => '<tr><td class="l"><b>' + admWhen(e.at) + '</b><small>' + admAgo(e.at) + '</small></td><td class="l">' + admEsc(e.by || '') + (e.ip ? '<small>' + admEsc(e.ip) + '</small>' : '') + '</td>' +
+          '<td class="l"><span class="adm-pill ' + tone(e.action) + '">' + admEsc(e.action) + '</span></td><td class="l">' + admEsc(who(e.target)) + '</td><td class="l">' + admActValue(e.before) + '</td><td class="l">' + admActValue(e.after) + '</td></tr>').join('') +
+        '</tbody></table></div>' : '<p class="adm-empty">' + (j.activity.length ? 'Nothing matches.' : 'Nothing recorded yet. Every change from now on appears here.') + '</p>') +
+      (pages > 1 ? '<div class="adm-pager"><button type="button" class="adm-btn ghost sm" id="admActPrev"' + (admActF.page ? '' : ' disabled') + '>‹ Newer</button><span>Page ' + (admActF.page + 1) + ' of ' + pages + '</span><button type="button" class="adm-btn ghost sm" id="admActNext"' + (admActF.page < pages - 1 ? '' : ' disabled') + '>Older ›</button></div>' : '') +
+      '</div><p class="adm-note">Kept on the server outside the web folder. Passwords are never recorded, only that one was set. Uploads are made with the shared upload password, so they show “Upload password” rather than a name.</p>';
+    const qi = document.getElementById('admActQ'); let t = null;
+    qi.oninput = () => { clearTimeout(t); t = setTimeout(() => { admActF.q = qi.value; admActF.page = 0; adminActivityPage(); const n = document.getElementById('admActQ'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 200); };
+    document.getElementById('admActType').onchange = e => { admActF.type = e.target.value; admActF.page = 0; adminActivityPage(); };
+    const pv = document.getElementById('admActPrev'), nx = document.getElementById('admActNext');
+    if(pv) pv.onclick = () => { admActF.page--; adminActivityPage(); };
+    if(nx) nx.onclick = () => { admActF.page++; adminActivityPage(); };
+  });
 }
 
 /* ---------- Refresh Data ----------
