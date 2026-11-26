@@ -98,8 +98,22 @@ def actions(r, R, cpc):
     else: a3 = 'Keep-1'
     return a1, a2, a3, ('Keep-Fnl' if a3.startswith('Keep') else 'Out-Rst')
 
+def code_check(r):
+    """Second stage after the CPC correction (user, 2026-11-26), on the Item Code:
+    =IFERROR(IF(LEFT(K3,1)="P","Keep",IF(K3*1>0,"Keep","Out")),"Out")
+    P-codes and positive numeric codes stay; service codes (EXPDEL, CNREFUND,
+    STORAGE, MM-002, VAR23-2 ...) go."""
+    v = r.get('Item Code')
+    s = '' if v is None else str(v)
+    if s[:1] == 'P': return 'Keep'
+    if isinstance(v, (int, float)) and not isinstance(v, bool): return 'Keep' if v > 0 else 'Out'
+    try: return 'Keep' if float(s.strip()) > 0 else 'Out'   # text*1: numeric text counts, anything else is an error -> Out
+    except ValueError: return 'Out'
+
 def evaluate(r):
     R = rollups(r)
     cpc = cpc_correction(r, R)
+    if code_check(r) == 'Out':
+        return dict(R, cpc=cpc, lrcv=u_lrcv(r, R), action1='Out-Code', action2='Out-Code', action3='Out-Code', final='Out-Rst')
     a1, a2, a3, fin = actions(r, R, cpc)
     return dict(R, cpc=cpc, lrcv=u_lrcv(r, R), action1=a1, action2=a2, action3=a3, final=fin)
