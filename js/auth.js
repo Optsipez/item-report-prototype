@@ -166,9 +166,17 @@ const ACC_TREE = [
   { k: 'compare', label: 'Compare', items: [['picks', 'Top list / your picks'], ['chart', 'Chart over time'], ['drivers', 'What moved Net Sales'], ['movers', 'Biggest movers'], ['table', 'The numbers table']] },
   { k: 'all', label: 'All Products', items: [['export', 'Export to Excel button']], cols: () => typeof accColumnsAll === 'function' ? accColumnsAll() : [] },
   { k: 'gallery', label: 'Pictures', items: [] },
-  { k: 'lookup', label: 'Item Lookup', items: [['pricing', 'Pricing'], ['stock', 'Stock & Orders'], ['fob', 'FOB Cost'], ['class', 'Classification'], ['branch', 'Branch Wise tab'], ['overview', 'Overview tab']] },
+  { k: 'lookup', label: 'Item Lookup', items: [['pricing', 'Pricing'], ['stock', 'Stock & Orders'], ['fob', 'FOB Cost'], ['class', 'Classification'], ['branch', 'Branch Wise tab'], ['overview', 'Overview tab']],
+    cols: () => [
+      { title: 'Pricing', cols: [['lookup.f.lcost', 'L-Cost'], ['lookup.f.was', 'Was'], ['lookup.f.now', 'Now'], ['lookup.f.disct', 'Disct%'], ['lookup.f.mrgpctwas', 'Margin% (Was)'], ['lookup.f.mrgpctnow', 'Margin% (Now)'], ['lookup.f.mrgfctwas', 'Margin Fct (Was)'], ['lookup.f.mrgfctnow', 'Margin Fct (Now)'], ['lookup.f.mrg', 'Hist Mrg Factor']] },
+      { title: 'Stock & Orders', cols: [['lookup.f.soh', 'SOH'], ['lookup.f.poqty', 'PO Qty'], ['lookup.f.lrcvqty', 'Lrcv Qty'], ['lookup.f.lrcvdate', 'Lrcv Date'], ['lookup.f.lastsold', 'Last Sold']] },
+      { title: 'FOB Cost', cols: [['lookup.f.firstfob', 'First FOB'], ['lookup.f.prevfob', 'Previous'], ['lookup.f.latestfob', 'Latest'], ['lookup.f.currency', 'Currency']] },
+      { title: 'Classification', cols: [['lookup.f.category', 'Category'], ['lookup.f.dept', 'Department'], ['lookup.f.group', 'Group'], ['lookup.f.plan', 'CPC']] },
+      { title: 'Item details (Overview tab and the item header)', cols: [['lookup.f.color', 'Color'], ['lookup.f.lifestyle', 'Lifestyle'], ['lookup.f.puda', 'PUDA'], ['lookup.f.vendorcode', 'Vendor Code'], ['lookup.f.vendorname', 'Vendor Name (also the header tag)'], ['lookup.f.origin', 'Country of Origin (also the header tag)']] }] },
   { k: 'trip', label: 'Trip Requirement', items: [['summary', 'Summary'], ['table', 'Requirement table']] },
-  { k: 'podata', label: 'PO Data', items: [['po', 'PO page (opened by clicking a PO)']] },
+  { k: 'podata', label: 'PO Data', items: [['po', 'PO page (opened by clicking a PO)']],
+    cols: () => typeof PO_COLS === 'undefined' ? [] : [{ title: 'Columns (PO Data and the PO page)', cols: PO_COLS.filter(([k]) => k !== 'po' && k !== 'item').map(([k, l]) => ['podata.c.' + k, l]) },
+      { title: 'Vendor names', cols: [['podata.c.vendorname', 'Vendor name on vendor total rows and the PO page']] }] },
 ];
 function canSeeAcc(k){ return CURRENT_ROLE === 'admin' || !(CURRENT_PERMS.off || []).includes(k); }
 // html's first tag gets data-acc="k", so the style sheet below can hide it

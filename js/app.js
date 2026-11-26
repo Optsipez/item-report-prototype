@@ -1509,7 +1509,7 @@ function renderReport(item){
   document.getElementById('hCode').textContent = item['Item Code'];
   document.getElementById('hDesc').textContent = item['Description'];
   document.getElementById('hPlan').textContent = 'Plan ' + item['Current Plan Code'];
-  document.getElementById('hVendor').textContent = canSeeVendorName() ? item['Vendor Name'] : '';
+  document.getElementById('hVendor').textContent = canSeeAcc('lookup.f.vendorname') ? item['Vendor Name'] : '';
   document.getElementById('hOrigin').textContent = 'Made in: ' + item['Country Of Origin'];
   document.getElementById('hColor').textContent = item['Item Color Name'];
   document.getElementById('hSwatchDot').style.background = colorToHex(item['Item Color Name']);
@@ -1550,7 +1550,7 @@ function renderReport(item){
   document.getElementById('oPuda').textContent = item['PUDA Desc'] + ' (' + item['PUDA Code'] + ')';
 
   document.getElementById('oVendorCode').textContent = item['Vendor Code'];
-  document.getElementById('oVendorName').textContent = canSeeVendorName() ? item['Vendor Name'] : '';
+  document.getElementById('oVendorName').textContent = canSeeAcc('lookup.f.vendorname') ? item['Vendor Name'] : '';
   document.getElementById('oOrigin').textContent = item['Country Of Origin'];
 
   buildYearMatrices(document.getElementById('yearMatrices'), item);

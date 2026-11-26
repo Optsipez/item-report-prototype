@@ -646,7 +646,7 @@ function renderPOPage(poNo){
     return;
   }
   const [, , , , eta, vendorCode] = lines[0];
-  const vendorName = canSeeVendorName() ? VENDOR_CODE_TO_NAME[vendorCode] : null;
+  const vendorName = canSeeAcc('podata.c.vendorname') ? VENDOR_CODE_TO_NAME[vendorCode] : null;
   let totalQty = 0;
   const totalMoney = {};
   // The 6 shipment columns are the same for every line on a PO, so -- like
@@ -664,9 +664,9 @@ function renderPOPage(poNo){
     totalQty += qty;
     if(fob) dashAddMoney(totalMoney, cur, value);
     return '<tr>' + (i === 0 ? shipCells : '') + dashItemCell({ 'Item Code': code, Description: desc }) +
-      '<td class="l">' + dashEsc(cat) + '</td><td class="l">' + dashEsc(dept) + '</td><td class="l puda">' + dashEsc(puda || '—') + '</td>' +
-      '<td class="plan-cell dash-cpc">' + dashEsc(plan || '—') + '</td><td>' + dashInt(qty) + '</td>' + (i === 0 ? poContainerCell(poInfo, lines.length) : '') +
-      '<td class="c">' + dashEsc(cur || '—') + '</td><td>' + (fob && cur ? dashFmtMoney(value) : '—') + '</td></tr>';
+      poCell('cat', '<td class="l">' + dashEsc(cat) + '</td>') + poCell('dept', '<td class="l">' + dashEsc(dept) + '</td>') + poCell('puda', '<td class="l puda">' + dashEsc(puda || '—') + '</td>') +
+      poCell('cpc', '<td class="plan-cell dash-cpc">' + dashEsc(plan || '—') + '</td>') + poCell('qty', '<td>' + dashInt(qty) + '</td>') + (i === 0 ? poContainerCell(poInfo, lines.length) : '') +
+      poCell('currency', '<td class="c">' + dashEsc(cur || '—') + '</td>') + poCell('total', '<td>' + (fob && cur ? dashFmtMoney(value) : '—') + '</td>') + '</tr>';
   }).join('');
   root.innerHTML =
     '<div class="item-header">' +
@@ -677,12 +677,13 @@ function renderPOPage(poNo){
     '<div class="dash-detail-head"><h3>Items on this PO <span>' + dashInt(lines.length) + ' lines</span></h3>' +
       '<button type="button" class="dash-btn" id="poOpenAll">Open in All Products &rarr;</button></div>' +
     '<div class="po-table-wrap"><table class="dash-table po-sheet"><thead>' +
-      '<tr class="po-grp"><th colspan="5" class="po-ship-end">Shipment</th><th colspan="5">Product</th><th colspan="4">Order</th></tr><tr>' +
-      '<th class="c">Fnl ETD</th><th class="c">Fnl ETA</th><th class="c">Status</th><th class="c">Port Of Origin</th><th class="c po-ship-end">Discharge Port</th>' +
-      '<th class="l item">Item</th><th class="l">Category</th><th class="l">Department</th><th class="l">PUDA</th><th>CPC</th><th>Order Qty</th><th>Container Size</th><th class="c">Currency</th><th title="Order Qty × Latest FOB Cost">Total</th>' +
+      '<tr class="po-grp">' + poGrp(PO_SHIP_KEYS, 'Shipment', 'po-ship-end') + poGrp(['item', 'cat', 'dept', 'puda', 'cpc'], 'Product') + poGrp(['qty', 'container', 'currency', 'total'], 'Order') + '</tr><tr>' +
+      poCell('etd', '<th class="c">Fnl ETD</th>') + poCell('eta', '<th class="c">Fnl ETA</th>') + poCell('status', '<th class="c">Status</th>') + poCell('origin', '<th class="c">Port Of Origin</th>') + poCell('discharge', '<th class="c po-ship-end">Discharge Port</th>') +
+      '<th class="l item">Item</th>' + poCell('cat', '<th class="l">Category</th>') + poCell('dept', '<th class="l">Department</th>') + poCell('puda', '<th class="l">PUDA</th>') + poCell('cpc', '<th>CPC</th>') +
+      poCell('qty', '<th>Order Qty</th>') + poCell('container', '<th>Container Size</th>') + poCell('currency', '<th class="c">Currency</th>') + poCell('total', '<th title="Order Qty × Latest FOB Cost">Total</th>') +
     '</tr></thead><tbody>' +
       rowsHtml +
-    '</tbody><tfoot><tr class="po-total-row"><td class="l" colspan="10"><b>' + dashEsc(poNo) + ' Total</b></td><td><b>' + dashInt(totalQty) + '</b></td><td></td>' + dashMoneyCells(totalMoney) + '</tr></tfoot></table></div>';
+    '</tbody><tfoot><tr class="po-total-row"><td class="l" colspan="' + poSpan(PO_SHIP_KEYS.concat(['item', 'cat', 'dept', 'puda', 'cpc'])) + '"><b>' + dashEsc(poNo) + ' Total</b></td>' + poCell('qty', '<td><b>' + dashInt(totalQty) + '</b></td>') + poCell('container', '<td></td>') + poMoneyCells(totalMoney) + '</tr></tfoot></table></div>';
   const openAll = document.getElementById('poOpenAll');
   if(openAll) openAll.addEventListener('click', () => openGridFocus(poNo, lines.map(l => l[1]), null));
 }
@@ -837,13 +838,31 @@ function poShipInfo(po){
   const s = PO_SHIP[po] || [];
   return { ship: s[0] || null, revShip: s[1] || null, status: s[2] || null, territory: s[3] || null, container: s[4] || null, origin: s[5] || null, discharge: s[6] || null };
 }
-// The 6 merged shipment cells, shared by the PO detail and PO Data pages.
+// Page Access, PO Data columns (stage 2, 26-Nov-2026): 'podata.c.<key>' per column, the
+// PO page included; PO No and Item always show. 'podata.c.vendorname' = vendor names on
+// the vendor total rows and the PO page (replaced the old Vendor names switch there).
+const PO_COLS = [['terr', 'Territory'], ['vendor', 'Vendor'], ['created', 'PO Create Date'], ['po', 'PO No'], ['etd', 'Fnl ETD'], ['eta', 'Fnl ETA'], ['status', 'Status'], ['origin', 'Port Of Origin'], ['discharge', 'Discharge Port'],
+  ['photo', 'Photo'], ['item', 'Item'], ['cat', 'Category'], ['dept', 'Department'], ['puda', 'PUDA'], ['range', 'Range Name'], ['cpc', 'CPC'], ['qty', 'Order Qty'], ['container', 'Container Size'], ['currency', 'Currency'], ['total', 'Total']];
+const poV = k => k === 'po' || k === 'item' || canSeeAcc('podata.c.' + k);
+const poCell = (k, html) => poV(k) ? html : '';
+const poSpan = keys => keys.filter(poV).length;   // how many of these columns show
+// Currency + Total cells of a totals row, each only if its column shows
+function poMoneyCells(acc){
+  const curs = Object.keys(acc).sort();
+  const c = !curs.length ? '<td>—</td>' : '<td class="c"><b>' + (curs.length === 1 ? dashEsc(curs[0]) : 'Mixed') + '</b></td>';
+  const t = !curs.length ? '<td>—</td>' : '<td><b>' + (curs.length === 1 ? dashFmtMoney(acc[curs[0]]) : curs.map(k => dashEsc(k) + ' ' + dashFmtMoney(acc[k])).join(' · ')) + '</b></td>';
+  return poCell('currency', c) + poCell('total', t);
+}
+// The merged shipment cells, shared by the PO detail and PO Data pages.
 function poShipCells(g, rowspan){
   const d = v => v ? dashDate(v) : '—', t = v => v ? dashEsc(v) : '—';
-  return [d(g.ship), d(g.eta), t(g.status), t(g.origin), t(g.discharge)]
-    .map((v, i, arr) => '<td class="po-ship' + (i === arr.length - 1 ? ' po-ship-end' : '') + '" rowspan="' + rowspan + '">' + v + '</td>').join('');
+  return [['etd', d(g.ship)], ['eta', d(g.eta)], ['status', t(g.status)], ['origin', t(g.origin)], ['discharge', t(g.discharge)]].filter(([k]) => poV(k))
+    .map(([, v], i, arr) => '<td class="po-ship' + (i === arr.length - 1 ? ' po-ship-end' : '') + '" rowspan="' + rowspan + '">' + v + '</td>').join('');
 }
-const poContainerCell = (g, rowspan) => '<td class="po-ship c" rowspan="' + rowspan + '">' + (g.container ? dashEsc(g.container) : '—') + '</td>';
+const poContainerCell = (g, rowspan) => poCell('container', '<td class="po-ship c" rowspan="' + rowspan + '">' + (g.container ? dashEsc(g.container) : '—') + '</td>');
+// header group cell, left out when none of its columns show
+const poGrp = (keys, label, cls) => poSpan(keys) ? '<th colspan="' + poSpan(keys) + '"' + (cls ? ' class="' + cls + '"' : '') + '>' + label + '</th>' : '';
+const PO_SHIP_KEYS = ['etd', 'eta', 'status', 'origin', 'discharge'];
 const poEtd = g => g.ship || null;   // PO_SHIP[0] is already the Fnl ETD
 function poSortValue(g, key){
   if(key === 'eta') return g.eta || null;
@@ -862,8 +881,6 @@ function poCompare(a, b, dir){
 function renderPOData(){
   const root = document.getElementById('poDataRoot');
   if(!root) return;
-  const showVendor = canSeeVendorName();
-  const vname = c => showVendor ? (VENDOR_CODE_TO_NAME[c] || c) : c;
   if(!poDataScope) poDataLoadScope();
   const baseLines = poDataItem ? PO_LINES.filter(l => l[1] === poDataItem) : PO_LINES.filter(l => dashLineInScope(l, poDataScope) && poDatesMatch(l[0], l[4]) && poSearchMatch(l));
   // PO count per status before the status pick, for the dropdown.
@@ -899,6 +916,8 @@ function renderPOData(){
   const terrs = new Set(); vendorCodes.forEach(v => Object.values(byVendor[v]).forEach(g => terrs.add(g.territory || '—')));
   const territoryLabel = terrs.size === 1 ? [...terrs][0] : 'Mixed';
 
+  const PROD_KEYS = ['photo', 'item', 'cat', 'dept', 'puda', 'range', 'cpc'];
+  const poTotSpan = poSpan(['created', 'po'].concat(PO_SHIP_KEYS, PROD_KEYS)), vendTotSpan = poSpan(['vendor']) + poTotSpan;
   let grandQty = 0, bodyHtml = '';
   const grandMoney = {};
   vendorCodes.forEach(vendor => {
@@ -928,38 +947,38 @@ function renderPOData(){
         if(fob) [poMoney, vendorMoney, grandMoney].forEach(acc => dashAddMoney(acc, cur, value));
         let row = '<tr>';
         if(!territoryCellDone){
-          row += '<td class="terr" rowspan="' + territoryRowSpan + '">' + dashEsc(territoryLabel) + '</td>';
+          row += poCell('terr', '<td class="terr" rowspan="' + territoryRowSpan + '">' + dashEsc(territoryLabel) + '</td>');
           territoryCellDone = true;
         }
         if(!vendorCellDone){
-          row += '<td class="l mono po-ship" rowspan="' + vendorRowSpan + '">' + dashEsc(vendor) + '</td>';
+          row += poCell('vendor', '<td class="l mono po-ship" rowspan="' + vendorRowSpan + '">' + dashEsc(vendor) + '</td>');
           vendorCellDone = true;
         }
         if(i === 0){
-          row += '<td class="po-ship" rowspan="' + poRowSpan + '">' + (group.created ? dashDate(group.created) : '—') + '</td>' +
+          row += poCell('created', '<td class="po-ship" rowspan="' + poRowSpan + '">' + (group.created ? dashDate(group.created) : '—') + '</td>') +
             '<td class="l po po-ship" rowspan="' + poRowSpan + '"><a ' + dashPOLink(po) + ' title="Open this PO"><b class="mono">' + dashEsc(po) + '</b></a></td>' +
             poShipCells(group, poRowSpan);
         }
-        row += '<td class="c po-photo">' + itemThumb(code) + '</td>' + dashItemCell({ 'Item Code': code, Description: desc }) +
-          '<td class="l">' + dashEsc(cat) + '</td><td class="l">' + dashEsc(dept) + '</td><td class="l">' + dashEsc(puda || '—') + '</td><td class="l">' + dashEsc(range || '—') + '</td>' +
-          '<td class="plan-cell dash-cpc">' + dashEsc(plan || '—') + '</td><td>' + dashInt(qty) + '</td>' + (i === 0 ? poContainerCell(group, poRowSpan) : '') +
-          '<td class="c">' + dashEsc(cur || '—') + '</td><td>' + (fob && cur ? dashFmtMoney(value) : '—') + '</td></tr>';
+        row += poCell('photo', '<td class="c po-photo">' + itemThumb(code) + '</td>') + dashItemCell({ 'Item Code': code, Description: desc }) +
+          poCell('cat', '<td class="l">' + dashEsc(cat) + '</td>') + poCell('dept', '<td class="l">' + dashEsc(dept) + '</td>') + poCell('puda', '<td class="l">' + dashEsc(puda || '—') + '</td>') + poCell('range', '<td class="l">' + dashEsc(range || '—') + '</td>') +
+          poCell('cpc', '<td class="plan-cell dash-cpc">' + dashEsc(plan || '—') + '</td>') + poCell('qty', '<td>' + dashInt(qty) + '</td>') + (i === 0 ? poContainerCell(group, poRowSpan) : '') +
+          poCell('currency', '<td class="c">' + dashEsc(cur || '—') + '</td>') + poCell('total', '<td>' + (fob && cur ? dashFmtMoney(value) : '—') + '</td>') + '</tr>';
         bodyHtml += row;
       });
       vendorQty += poQty;
       // Territory and Vendor are both covered by active rowspans from
       // above -- this row's own cells start at PO Create Date.
-      bodyHtml += '<tr class="po-total-row"><td class="l" colspan="14"><b>' + dashEsc(po) + ' Total</b></td><td><b>' + dashInt(poQty) + '</b></td><td></td>' + dashMoneyCells(poMoney) + '</tr>';
+      bodyHtml += '<tr class="po-total-row"><td class="l" colspan="' + poTotSpan + '"><b>' + dashEsc(po) + ' Total</b></td>' + poCell('qty', '<td><b>' + dashInt(poQty) + '</b></td>') + poCell('container', '<td></td>') + poMoneyCells(poMoney) + '</tr>';
     });
     grandQty += vendorQty;
-    const vendorLabel = dashEsc(vendor) + (showVendor ? ' — ' + dashEsc(vname(vendor)) : '');
+    const vendorLabel = dashEsc(vendor) + (canSeeAcc('podata.c.vendorname') && VENDOR_CODE_TO_NAME[vendor] ? ' — ' + dashEsc(VENDOR_CODE_TO_NAME[vendor]) : '');
     // Vendor's own rowspan has ended by here, but Territory's table-wide
     // one hasn't -- this row's own cells still start at Vendor.
-    bodyHtml += '<tr class="vendor-total-row"><td class="l" colspan="15"><b>' + vendorLabel + ' · Total</b></td><td><b>' + dashInt(vendorQty) + '</b></td><td></td>' + dashMoneyCells(vendorMoney) + '</tr>';
+    bodyHtml += '<tr class="vendor-total-row"><td class="l" colspan="' + vendTotSpan + '"><b>' + vendorLabel + ' · Total</b></td>' + poCell('qty', '<td><b>' + dashInt(vendorQty) + '</b></td>') + poCell('container', '<td></td>') + poMoneyCells(vendorMoney) + '</tr>';
   });
   // Territory's rowspan reaches all the way down to here too, so this
   // row's own span starts one column later than it would otherwise.
-  const grandTotalRow = '<tr class="grand-total-row"><td class="l" colspan="15"><b>Grand Total</b></td><td><b>' + dashInt(grandQty) + '</b></td><td></td>' + dashMoneyCells(grandMoney) + '</tr>';
+  const grandTotalRow = '<tr class="grand-total-row"><td class="l" colspan="' + vendTotSpan + '"><b>Grand Total</b></td>' + poCell('qty', '<td><b>' + dashInt(grandQty) + '</b></td>') + poCell('container', '<td></td>') + poMoneyCells(grandMoney) + '</tr>';
 
   const sortTh = (key, label, tip) => {
     const on = s && s.key === key;
@@ -982,11 +1001,12 @@ function renderPOData(){
     '</div>' +
     (lines.length ? '' : '<p class="dash-empty">' + (poDataItem ? 'No open PO lines for this item.' : 'No open PO lines match these filters and dates.') + '</p>') +
     (!lines.length ? '' : '<div class="dash-table-scroll podata-scroll"><table class="dash-table po-sheet"><thead>' +
-      '<tr class="po-grp"><th colspan="4">Purchase Order</th><th colspan="5" class="po-ship-end">Shipment</th><th colspan="7">Product</th><th colspan="4">Order</th></tr><tr>' +
-      '<th class="c terr">Territory</th><th class="l">Vendor</th>' + sortTh('created', 'PO Create Date', 'PO creation date') + '<th class="l">PO No</th>' +
-      sortTh('etd', 'Fnl ETD', 'Logistics New ETD, else Revised Ship Date, else Ship Date') + sortTh('eta', 'Fnl ETA', 'Logistics New ETA, else Arrival Date') +
-      sortTh('status', 'Status', 'In order: ' + PO_STATUS_ORDER.join(', ')) + '<th class="c">Port Of Origin</th><th class="c po-ship-end">Discharge Port</th>' +
-      '<th class="c">Photo</th><th class="l item">Item</th><th class="l">Category</th><th class="l">Department</th><th class="l">PUDA</th><th class="l">Range Name</th><th>CPC</th><th>Order Qty</th><th>Container Size</th><th class="c">Currency</th><th title="Order Qty × Latest FOB Cost">Total</th>' +
+      '<tr class="po-grp">' + poGrp(['terr', 'vendor', 'created', 'po'], 'Purchase Order') + poGrp(PO_SHIP_KEYS, 'Shipment', 'po-ship-end') + poGrp(PROD_KEYS, 'Product') + poGrp(['qty', 'container', 'currency', 'total'], 'Order') + '</tr><tr>' +
+      poCell('terr', '<th class="c terr">Territory</th>') + poCell('vendor', '<th class="l">Vendor</th>') + poCell('created', sortTh('created', 'PO Create Date', 'PO creation date')) + '<th class="l">PO No</th>' +
+      poCell('etd', sortTh('etd', 'Fnl ETD', 'Logistics New ETD, else Revised Ship Date, else Ship Date')) + poCell('eta', sortTh('eta', 'Fnl ETA', 'Logistics New ETA, else Arrival Date')) +
+      poCell('status', sortTh('status', 'Status', 'In order: ' + PO_STATUS_ORDER.join(', '))) + poCell('origin', '<th class="c">Port Of Origin</th>') + poCell('discharge', '<th class="c po-ship-end">Discharge Port</th>') +
+      poCell('photo', '<th class="c">Photo</th>') + '<th class="l item">Item</th>' + poCell('cat', '<th class="l">Category</th>') + poCell('dept', '<th class="l">Department</th>') + poCell('puda', '<th class="l">PUDA</th>') + poCell('range', '<th class="l">Range Name</th>') + poCell('cpc', '<th>CPC</th>') +
+      poCell('qty', '<th>Order Qty</th>') + poCell('container', '<th>Container Size</th>') + poCell('currency', '<th class="c">Currency</th>') + poCell('total', '<th title="Order Qty × Latest FOB Cost">Total</th>') +
     '</tr></thead><tbody>' + bodyHtml + grandTotalRow + '</tbody></table></div>');
   if(poDataItem) root.querySelector('#poDataAll').addEventListener('click', () => navigate('podata'));
   else if(!poDataHeaderCollapsed){ poWireDateBar(root); dashWireScopeBar(root, renderPOData, PODATA_SLOT); }

@@ -114,10 +114,10 @@
           <span class="code mono" id="hCode"></span>
           <span class="desc" id="hDesc"></span>
           <span class="tag plan" id="hPlan"></span>
-          <span class="tag vendor-name-only" id="hVendor"></span>
-          <span class="tag" id="hOrigin"></span>
+          <span class="tag" data-acc="lookup.f.vendorname" id="hVendor"></span>
+          <span class="tag" data-acc="lookup.f.origin" id="hOrigin"></span>
           <span class="spacer"></span>
-          <span class="swatch"><span class="swatch-dot" id="hSwatchDot"></span><span id="hColor"></span></span>
+          <span class="swatch" data-acc="lookup.f.color"><span class="swatch-dot" id="hSwatchDot"></span><span id="hColor"></span></span>
         </div>
 
         <div class="metrics-band">
@@ -125,41 +125,41 @@
             <h4>Pricing (AED)</h4>
             <div class="pricing-cols">
               <div class="pricing-col">
-                <div class="metric-row lcost-only"><span class="k">L-Cost</span><span class="v" id="mLCost"></span></div>
-                <div class="metric-row"><span class="k">Was</span><span class="v" id="mWas"></span></div>
-                <div class="metric-row"><span class="k">Now</span><span class="v" id="mNow"></span></div>
-                <div class="metric-row"><span class="k">Disct%</span><span class="v" id="mDisct"></span></div>
+                <div class="metric-row" data-acc="lookup.f.lcost"><span class="k">L-Cost</span><span class="v" id="mLCost"></span></div>
+                <div class="metric-row" data-acc="lookup.f.was"><span class="k">Was</span><span class="v" id="mWas"></span></div>
+                <div class="metric-row" data-acc="lookup.f.now"><span class="k">Now</span><span class="v" id="mNow"></span></div>
+                <div class="metric-row" data-acc="lookup.f.disct"><span class="k">Disct%</span><span class="v" id="mDisct"></span></div>
               </div>
               <div class="pricing-col pricing-col-sep">
-                <div class="metric-row lcost-only"><span class="k">Margin% (Was)</span><span class="v" id="mMrgPctWas"></span></div>
-                <div class="metric-row lcost-only"><span class="k">Margin% (Now)</span><span class="v" id="mMrgPctNow"></span></div>
-                <div class="metric-row lcost-only"><span class="k">Margin Fct (Was)</span><span class="v" id="mMrgFctWas"></span></div>
-                <div class="metric-row lcost-only"><span class="k">Margin Fct (Now)</span><span class="v" id="mMrgFctNow"></span></div>
-                <div class="metric-row"><span class="k">Hist Mrg Factor</span><span class="v highlight" id="mMrg"></span></div>
+                <div class="metric-row" data-acc="lookup.f.mrgpctwas"><span class="k">Margin% (Was)</span><span class="v" id="mMrgPctWas"></span></div>
+                <div class="metric-row" data-acc="lookup.f.mrgpctnow"><span class="k">Margin% (Now)</span><span class="v" id="mMrgPctNow"></span></div>
+                <div class="metric-row" data-acc="lookup.f.mrgfctwas"><span class="k">Margin Fct (Was)</span><span class="v" id="mMrgFctWas"></span></div>
+                <div class="metric-row" data-acc="lookup.f.mrgfctnow"><span class="k">Margin Fct (Now)</span><span class="v" id="mMrgFctNow"></span></div>
+                <div class="metric-row" data-acc="lookup.f.mrg"><span class="k">Hist Mrg Factor</span><span class="v highlight" id="mMrg"></span></div>
               </div>
             </div>
           </div>
           <div class="metric-group" data-acc="lookup.stock">
             <h4>Stock &amp; Orders</h4>
-            <div class="metric-row"><span class="k">SOH</span><span class="v stock" id="mSoh"></span></div>
-            <div class="metric-row"><span class="k">PO Qty</span><span class="v" id="mPoQty"></span></div>
-            <div class="metric-row"><span class="k">Lrcv Qty</span><span class="v" id="mLrcvQty"></span></div>
-            <div class="metric-row"><span class="k">Lrcv Date</span><span class="v" id="mLrcvDate"></span></div>
-            <div class="metric-row"><span class="k">Last Sold</span><span class="v" id="mLastSold"></span></div>
+            <div class="metric-row" data-acc="lookup.f.soh"><span class="k">SOH</span><span class="v stock" id="mSoh"></span></div>
+            <div class="metric-row" data-acc="lookup.f.poqty"><span class="k">PO Qty</span><span class="v" id="mPoQty"></span></div>
+            <div class="metric-row" data-acc="lookup.f.lrcvqty"><span class="k">Lrcv Qty</span><span class="v" id="mLrcvQty"></span></div>
+            <div class="metric-row" data-acc="lookup.f.lrcvdate"><span class="k">Lrcv Date</span><span class="v" id="mLrcvDate"></span></div>
+            <div class="metric-row" data-acc="lookup.f.lastsold"><span class="k">Last Sold</span><span class="v" id="mLastSold"></span></div>
           </div>
-          <div class="metric-group fob-only" data-acc="lookup.fob">
+          <div class="metric-group" data-acc="lookup.fob">
             <h4>FOB Cost</h4>
-            <div class="metric-row"><span class="k">First FOB</span><span class="v" id="mFirstFob"></span></div>
-            <div class="metric-row"><span class="k">Previous</span><span class="v" id="mPrevFob"></span></div>
-            <div class="metric-row"><span class="k">Latest</span><span class="v" id="mLatestFob"></span></div>
-            <div class="metric-row"><span class="k">Currency</span><span class="v" id="mCurrency"></span></div>
+            <div class="metric-row" data-acc="lookup.f.firstfob"><span class="k">First FOB</span><span class="v" id="mFirstFob"></span></div>
+            <div class="metric-row" data-acc="lookup.f.prevfob"><span class="k">Previous</span><span class="v" id="mPrevFob"></span></div>
+            <div class="metric-row" data-acc="lookup.f.latestfob"><span class="k">Latest</span><span class="v" id="mLatestFob"></span></div>
+            <div class="metric-row" data-acc="lookup.f.currency"><span class="k">Currency</span><span class="v" id="mCurrency"></span></div>
           </div>
           <div class="metric-group" data-acc="lookup.class">
             <h4>Classification</h4>
-            <div class="metric-row"><span class="k">Category</span><span class="v" id="mCategory"></span></div>
-            <div class="metric-row"><span class="k">Department</span><span class="v" id="mDept"></span></div>
-            <div class="metric-row"><span class="k">Group</span><span class="v" id="mGroup"></span></div>
-            <div class="metric-row"><span class="k">CPC</span><span class="v" id="mPlan"></span></div>
+            <div class="metric-row" data-acc="lookup.f.category"><span class="k">Category</span><span class="v" id="mCategory"></span></div>
+            <div class="metric-row" data-acc="lookup.f.dept"><span class="k">Department</span><span class="v" id="mDept"></span></div>
+            <div class="metric-row" data-acc="lookup.f.group"><span class="k">Group</span><span class="v" id="mGroup"></span></div>
+            <div class="metric-row" data-acc="lookup.f.plan"><span class="k">CPC</span><span class="v" id="mPlan"></span></div>
           </div>
         </div>
         </div>
@@ -174,17 +174,17 @@
             <div class="info-card">
               <h5>Product</h5>
               <dl>
-                <dt>Color</dt><dd id="oColor"></dd>
-                <dt>Lifestyle</dt><dd id="oLifestyle"></dd>
-                <dt>PUDA</dt><dd id="oPuda"></dd>
+                <dt data-acc="lookup.f.color">Color</dt><dd data-acc="lookup.f.color" id="oColor"></dd>
+                <dt data-acc="lookup.f.lifestyle">Lifestyle</dt><dd data-acc="lookup.f.lifestyle" id="oLifestyle"></dd>
+                <dt data-acc="lookup.f.puda">PUDA</dt><dd data-acc="lookup.f.puda" id="oPuda"></dd>
               </dl>
             </div>
             <div class="info-card">
               <h5>Vendor &amp; Sourcing</h5>
               <dl>
-                <dt>Vendor Code</dt><dd class="mono" id="oVendorCode"></dd>
-                <dt class="vendor-name-only">Vendor Name</dt><dd class="vendor-name-only" id="oVendorName"></dd>
-                <dt>Country of Origin</dt><dd id="oOrigin"></dd>
+                <dt data-acc="lookup.f.vendorcode">Vendor Code</dt><dd class="mono" data-acc="lookup.f.vendorcode" id="oVendorCode"></dd>
+                <dt data-acc="lookup.f.vendorname">Vendor Name</dt><dd data-acc="lookup.f.vendorname" id="oVendorName"></dd>
+                <dt data-acc="lookup.f.origin">Country of Origin</dt><dd data-acc="lookup.f.origin" id="oOrigin"></dd>
               </dl>
             </div>
           </div>
@@ -398,7 +398,7 @@
 <div id="accessOverlay" class="login-overlay export-pw-overlay" hidden>
   <div class="login-card access-card">
     <h2>User Access</h2>
-    <p class="login-sub">Sign in: No signs them out the next time they open or refresh the app. Vendor names, Export, FOB, L-Cost and COGS &amp; Margin AED: No hides vendor names / the export buttons / FOB costs / L-Cost (and the cost margins) / COGS and Margin AED on the Sales Dashboard and Compare, Margin % stays (buyers start with no vendor names and no COGS &amp; Margin AED). All Products no longer follows these: set it on Page Access. Changes reach them on their next page change or refresh. Password sets a new one for them.</p>
+    <p class="login-sub">Sign in: No signs them out the next time they open or refresh the app. Vendor names, Export, FOB, L-Cost and COGS &amp; Margin AED: No hides vendor names / the export buttons / FOB costs / L-Cost (and the cost margins) / COGS and Margin AED on the Sales Dashboard and Compare, Margin % stays (buyers start with no vendor names and no COGS &amp; Margin AED). All Products, PO Data and Item Lookup no longer follow these: set them on Page Access. Changes reach them on their next page change or refresh. Password sets a new one for them.</p>
     <div class="access-tools"><button type="button" id="accessAddBtn" class="access-add-btn">+ Add user</button><button type="button" id="accessAdminBtn" class="access-add-btn">Change admin password</button></div>
     <form id="accessAdminForm" class="access-add" hidden autocomplete="off">
       <label>Current password<input name="current" type="password" required autocomplete="off"></label>
