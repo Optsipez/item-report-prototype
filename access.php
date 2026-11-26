@@ -174,7 +174,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   done(200, summary($data));
 }
 if (isset($_GET['id'])) { $id = norm($_GET['id']); done(200, array_merge(array('allowed' => !in_array($id, $data['blocked'], true) && !in_array($id, $data['removed'], true)), perms($data, $id))); }
-if (isset($_GET['refresh'])) { $r = is_file($REFRESH_REQ) ? json_decode(file_get_contents($REFRESH_REQ), true) : null; done(200, array('request' => $r && isset($r['at']) ? $r['at'] : null)); }
+if (isset($_GET['refresh'])) {   // + when the refresh PC last checked in (tools/auto_refresh.py, every 15 min)
+  $r = is_file($REFRESH_REQ) ? json_decode(file_get_contents($REFRESH_REQ), true) : null;
+  $pcf = $HOME . '/2xlpurchase-data/refresh-pc.json'; $pc = is_file($pcf) ? json_decode(file_get_contents($pcf), true) : null;
+  done(200, array('request' => $r && isset($r['at']) ? $r['at'] : null, 'pc' => $pc && isset($pc['at']) ? $pc['at'] : null));
+}
 if (isset($_GET['alerts'])) {
   $since = (int)$_GET['alerts'];
   done(200, array('alerts' => array_values(array_filter($data['alerts'], function ($a) use ($since) { return $a['n'] > $since; }))));

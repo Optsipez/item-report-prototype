@@ -48,10 +48,22 @@ def run(*cmd, **kw):
 
 def git(*a): return run('git', *a)
 
-def set_status(state, done=None):
+# The admin's Refresh Data page reads this too (26-Nov-2026): stage = how far a running
+# refresh is (STAGES), and history = the last 30 runs, each { at, ok, how, msg, took }.
+STAGES = ['Checking SharePoint', 'Importing the data (download, read, build, checks)', 'Pictures', 'Publishing (GitHub and cPanel)', 'Live on the site']
+RUN = {'start': None, 'how': 'scheduled'}
+def utcnow(): return datetime.datetime.now(datetime.timezone.utc).isoformat()
+def set_status(state, done=None, stage=None, result=None):
     s = json.load(open(STATUS)) if os.path.exists(STATUS) else {}
-    s.update(state=state, since=datetime.datetime.now(datetime.timezone.utc).isoformat())
+    s.update(state=state, since=utcnow())
     if done: s['done'] = done
+    s['stage'] = stage   # index into STAGES while running, else None
+    s['stages'] = STAGES
+    s['pc'] = utcnow()   # the PC was here just now
+    if result is not None:
+        took = round((time.time() - RUN['start']) / 60, 1) if RUN['start'] else None
+        s['history'] = [dict(at=utcnow(), how=RUN['how'], took=took, **result)] + s.get('history', [])[:29]
+        s['last'] = s['history'][0]
     if run('ssh', SERVER, 'cat > %s/refresh-status.json' % WEBDIR, input=json.dumps(s)).returncode: return log('STATUS NOT SENT', state)
     json.dump(s, open(STATUS, 'w'))
 
@@ -75,7 +87,8 @@ def in_window():
 
 def admin_request():
     """The time the admin asked for a refresh, or None. Taken off the server as it's read."""
-    r = run('ssh', SERVER, 'cat %s 2>/dev/null && rm -f %s' % (REQUEST, REQUEST))
+    beat = json.dumps({'at': utcnow()}).replace('"', '\\"')
+    r = run('ssh', SERVER, 'echo "%s" > 2xlpurchase-data/refresh-pc.json; cat %s 2>/dev/null && rm -f %s' % (beat, REQUEST, REQUEST))
     try: return json.loads(r.stdout).get('at') if r.returncode == 0 and r.stdout.strip() else None
     except ValueError: return None
 
@@ -84,20 +97,24 @@ def main(force=False):
     if git('status', '--porcelain', 'js/', 'index.html', 'refresh-log.json').stdout.strip(): return log('SKIP: js/, index.html or refresh-log.json has uncommitted changes')
 
     op, files = O.folder_files()
-    meta = json.load(open(os.path.join(O.CACHE, 'meta.json')))
+    meta = json.load(open(os.path.join(O.CACHE, 'meta.json')))   # stage 0, checking SharePoint, is this
     new = [n for n in (O.BOOK, O.LOGI) if n in files and files[n]['TimeLastModified'] != meta.get(n)]
     if force and not new: new = ['(admin asked for a refresh)']
     what = []
     if new:
         log('new on SharePoint:', new, '-> importing')
-        set_status('running')
-        if run(PY, os.path.join(O.TOOLS, 'onedrive_import.py')).returncode: log('IMPORT FAILED, nothing published (see onedrive-cache/check-report.txt)')
+        RUN['start'] = time.time()
+        set_status('running', stage=1)
+        if run(PY, os.path.join(O.TOOLS, 'onedrive_import.py')).returncode:
+            log('IMPORT FAILED, nothing published (see onedrive-cache/check-report.txt)')
+            set_status('running', stage=2, result={'ok': False, 'msg': 'Import stopped: ' + import_problem() + ' Nothing was published; the site keeps the previous data.'})
         else: what.append('Data refresh ' + (datetime.datetime.strptime(files[O.BOOK]['TimeLastModified'], '%Y-%m-%dT%H:%M:%SZ') + O.DUBAI).strftime('%d-%b %H:%M'))
+    if new: set_status('running', stage=2)
     if run(PY, os.path.join(O.TOOLS, 'images_import.py'), '--upload').returncode: log('PICTURES FAILED')
     elif git('status', '--porcelain', 'js/img-index.js').stdout.strip(): what.append('new pictures')
 
     if not git('status', '--porcelain', 'js/').stdout.strip():
-        if new: set_status('idle')
+        if new: set_status('idle', result=None if failed_import(new) else {'ok': True, 'msg': 'Imported; nothing in the data changed, so nothing to publish.'})
         return log('no change')
     if not what: what.append('Data refresh')
     stamp_index(datetime.datetime.now().strftime('%Y%m%d%H%M'))
@@ -106,16 +123,29 @@ def main(force=False):
     rd = lambda p: open(os.path.join(O.REPO, p), encoding='utf8').read()
     L.add(L.entry(L.at_commit('HEAD', 'js/data.js'), L.at_commit('HEAD', 'js/img-index.js'), rd('js/data.js'), rd('js/img-index.js'),
                   datetime.datetime.now().strftime('%Y-%m-%dT%H:%M'), 'IT workbook %s · PO Logistic Status %s' % (ft(O.BOOK), ft(O.LOGI))))
+    if new or what: RUN['start'] = RUN['start'] or time.time(); set_status('running', stage=3)
     if git('add', 'js/', 'index.html', 'refresh-log.json').returncode or git('commit', '-q', '-m', ', '.join(what), '--', 'js/', 'index.html', 'refresh-log.json').returncode:
-        set_status('idle'); return log('COMMIT FAILED')
+        set_status('idle', result={'ok': False, 'msg': 'Could not save the new data on the PC (git commit failed). Nothing was published.'}); return log('COMMIT FAILED')
     head = git('rev-parse', 'HEAD').stdout.strip()
     if git('push', '-q', 'origin', 'main').returncode: log('GITHUB PUSH FAILED')
-    if git('push', '-q', 'cpanel', 'main:master').returncode: set_status('idle'); return log('CPANEL PUSH FAILED')
+    if git('push', '-q', 'cpanel', 'main:master').returncode: set_status('idle', result={'ok': False, 'msg': 'Could not send the new data to the website (cPanel push failed). The site keeps the previous data.'}); return log('CPANEL PUSH FAILED')
     live = git('ls-remote', 'cpanel', 'refs/heads/master').stdout.split('\t')[0]
-    if live != head: set_status('idle'); return log('CPANEL REF MISMATCH %s vs %s' % (live[:7], head[:7]))
-    if not deployed(head): set_status('idle'); return log('CPANEL DEPLOY NOT SEEN within 10 min for %s' % head[:7])
-    set_status('idle', done=head[:7])
+    if live != head: set_status('idle', result={'ok': False, 'msg': 'The website did not take the new data (version mismatch). The site keeps the previous data.'}); return log('CPANEL REF MISMATCH %s vs %s' % (live[:7], head[:7]))
+    set_status('running', stage=4)
+    if not deployed(head): set_status('idle', result={'ok': False, 'msg': 'cPanel did not copy the files within 10 minutes; the new data may appear late.'}); return log('CPANEL DEPLOY NOT SEEN within 10 min for %s' % head[:7])
+    set_status('idle', done=head[:7], result={'ok': True, 'msg': 'Live: ' + ', '.join(what) + '.'})
     log('LIVE %s: %s' % (head[:7], ', '.join(what)))
+
+# why an import stopped, in a line: the first problem in check-report.txt
+def import_problem():
+    try:
+        lines = [l.strip() for l in open(os.path.join(O.CACHE, 'check-report.txt'), encoding='utf8') if l.strip()]
+        bad = [l for l in lines if not l.startswith('CHECK')] or lines
+        return (bad[0][:240] + '.') if bad else 'a check did not pass.'
+    except OSError: return 'it failed before the checks (see the log on the PC).'
+def failed_import(new):   # this round's import already reported its failure
+    s = json.load(open(STATUS)) if os.path.exists(STATUS) else {}
+    return bool(new) and s.get('last') and not s['last'].get('ok') and s['last'].get('at', '') >= datetime.datetime.fromtimestamp(RUN['start'] or 0, datetime.timezone.utc).isoformat()
 
 def newer_on_sharepoint():
     """True if the workbook or logistics file was saved again since the last import."""
@@ -133,6 +163,7 @@ if __name__ == '__main__':
     if not in_window() and not asked: sys.exit()
     if asked: log('admin asked for a refresh at', asked)
     FORCE = bool(asked)
+    RUN['how'] = 'admin request' if asked else 'scheduled'
     open(LOCK, 'w').close()
     try:
         # An import takes ~15 min and checks falling inside it are skipped, so a file IT
@@ -145,6 +176,6 @@ if __name__ == '__main__':
             log('saved again on SharePoint during this run -> another round')
     except Exception:
         log('ERROR\n' + traceback.format_exc())
-        try: set_status('idle')
+        try: set_status('idle', result={'ok': False, 'msg': 'The refresh stopped with an error on the PC: ' + traceback.format_exc().strip().splitlines()[-1][:200]})
         except Exception: pass
     finally: os.remove(LOCK)
