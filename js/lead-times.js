@@ -1,5 +1,5 @@
 /* ============================================================
-   SUPPLIER LEAD TIMES -- from the GRN Data sheet of "OneDrive OC_2XL_Purchase_Sales_Stock_Analysis.xlsx (26-Nov-26 09:31)": for
+   SUPPLIER LEAD TIMES -- from the GRN Data sheet of "OneDrive OC_2XL_Purchase_Sales_Stock_Analysis.xlsx (26-Nov-26 12:48)": for
    every receipt 7-400 days after its order date, days from order to GRN,
    median per vendor (vendor = each SKU's Vendor Code in the raw stock, all
    items, kept or not). vendors: { VendorCode: [median days, receipts measured] }.

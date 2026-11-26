@@ -1,8 +1,8 @@
 /* ============================================================
-   ITEMS -- stock from "OneDrive OC_2XL_Purchase_Sales_Stock_Analysis.xlsx (26-Nov-26 09:31)" (raw IT stock run through the
+   ITEMS -- stock from "OneDrive OC_2XL_Purchase_Sales_Stock_Analysis.xlsx (26-Nov-26 12:48)" (raw IT stock run through the
    Stock SetUp logic in tools/stocklogic.py: only Keep-Fnl items, plan code =
    2XL CPC correction, Lrcv Date = U-Lrcv); sales and GRN history from
-   "OneDrive OC_2XL_Purchase_Sales_Stock_Analysis.xlsx (26-Nov-26 09:31)". Built by tools/stock_import.py.
+   "OneDrive OC_2XL_Purchase_Sales_Stock_Analysis.xlsx (26-Nov-26 12:48)". Built by tools/stock_import.py.
    Globals: ITEMS, BRANCH_BY_ITEM, BRANCH_SOLD_BY_ITEM, NAV_STK_BY_ITEM,
    SR_QTY_OMAN_BY_ITEM, STOCK_AS_OF.
    ============================================================ */

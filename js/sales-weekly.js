@@ -1,5 +1,5 @@
 /* ============================================================
-   REAL WEEKLY SOLD -- from each sales line's Date in "OneDrive OC_2XL_Purchase_Sales_Stock_Analysis.xlsx (26-Nov-26 09:31)".
+   REAL WEEKLY SOLD -- from each sales line's Date in "OneDrive OC_2XL_Purchase_Sales_Stock_Analysis.xlsx (26-Nov-26 12:48)".
    Weeks run Mon-Sun, numbered from Mon 1 Jan 2024 = 0. Per item a flat
    [week, qty, week, qty, ...] list, whole units, zero weeks left out.
    WEEKLY_SOLD_BY_ITEM: all stores. BRANCH_WEEKLY_SOLD_BY_ITEM: per store.
