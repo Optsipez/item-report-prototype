@@ -825,6 +825,15 @@ function routeFromHash(){
 }
 
 function applyRoute(route){
+  // Page Access: a sheet (or the PO page) switched off for this person goes to the first one they may see
+  if(typeof canSeeAcc === 'function' && CURRENT_ROLE && CURRENT_ROLE !== 'admin'){
+    const k = route.view === 'po' ? 'podata' : route.view;
+    if(!canSeeAcc(k) || (route.view === 'po' && !canSeeAcc('podata.po'))){
+      const to = route.view === 'po' && canSeeAcc('podata') ? 'podata' : accFirstPage();
+      if(to){ navigate(to === 'all' ? 'products' : to === 'gallery' ? 'pictures' : to); return; }
+      showLoginOverlay('No sheet in the app is switched on for you. Please ask the admin.'); return;
+    }
+  }
   if(route.view === 'dashboard'){
     setView('dashboard');
     if(typeof renderDashboard === 'function') renderDashboard();
@@ -3707,7 +3716,7 @@ function renderTrip(){
   const hiddenCount = rows ? rows.filter(r => tripHidden.has(r.it['Item Code'])).length : 0;
   const body = !picked ? tripEmptyState()
     : !rows.length ? '<p class="dr-empty">No items match these filters.</p>'
-    : renderTripSummary(rows) + renderTripTable(displayRows);
+    : accTag('trip.summary', renderTripSummary(rows)) + accTag('trip.table', renderTripTable(displayRows));
   root.innerHTML =
     '<div class="dash-hero"><div class="dash-hero-line">' +
       '<div class="dash-date">Trip Requirement</div>' +

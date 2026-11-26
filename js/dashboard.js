@@ -530,6 +530,8 @@ function dashActions(R){
         R.over.slice(0, 10).map(x => '<tr>' + dashItemCell(x.it) + '<td>' + dashInt(x.soh) + '</td><td>' + (x.cover == null ? 'no sales' : x.cover.toFixed(0) + ' mo') + '</td><td>' + dashEsc(x.age) + '</td><td><b>' + dashInt(x.tied) + '</b></td><td>' + (x.price ? dashInt(x.price) : '—') + '</td><td class="' + (x.margin != null && x.margin < 0.15 ? 'bad' : '') + '">' + (x.margin == null ? '—' : Math.round(x.margin * 100) + '%') + '</td></tr>').join('') + '</tbody></table>',
       codes: R.over.map(x => x.it['Item Code']), vendors: dashVendorsOf(R.over), sort: [{ field: 'SOH', dir: 'desc' }] },
   ];
+  for(let i = tabs.length - 1; i >= 0; i--) if(!canSeeAcc('dashboard.' + tabs[i].id)) tabs.splice(i, 1);   // Page Access
+  if(!tabs.length) return { tilesHtml: '', detailHtml: '' };
   if(!tabs.some(t => t.id === dashTab)) dashTab = (tabs.find(t => t.n > 0) || tabs[0]).id;
   const cur = tabs.find(t => t.id === dashTab);
   dashCurrentTab = cur;
@@ -1250,7 +1252,7 @@ function dashBandTables(){
     '<tr><th class="l">Stock age / discount band</th><th>Items</th><th>Units</th><th>At cost</th><th>% of stock</th><th class="band-split">Units</th><th>Net sale</th><th>% of sales</th></tr></thead><tbody>' + ageBody +
     '<tr class="band-total"><td class="l"><b>Total</b></td><td>' + dashInt(T.items) + '</td><td>' + dashInt(T.units) + '</td><td>' + dashAed(T.cost) + '</td><td class="band-pct">100%</td><td class="band-split">' + dashInt(T.sUnits) + '</td><td>' + dashAed(T.net) + '</td><td class="band-pct">100%</td></tr>' +
     '</tbody></table></div></section>';
-  return { html: main + aging, B };
+  return { html: accTag('dashboard.bands', main) + accTag('dashboard.bands', aging), B };
 }
 /* ---------- SIM PIM Summary (its own page, #simpim) ----------
    Vendor sits in its own box at the front of the Show me bar: pick one and
@@ -1488,7 +1490,7 @@ function renderSimPim(){
     (simHeaderCollapsed ? '' : dashScopeBar({ ...simScope, event: '', life: '', pp: '' }, simVendorAmbiguous, { headless: true, listPrefix: 'sim', vendorBox: true, multi: true, noAttr: true, subGroup: true,
       grpExtra: simScope.grp === 'KAF' ? '<label class="sim-consmat" title="Ticked: consignment items and Mattress count. Unticked: both are left out of stock, orders and sales."><input type="checkbox" id="simConsMat"' + (simInclConsMat ? ' checked' : '') + '> Consignment + Mattress</label>' : '' })) +
     '</div>' +
-    '<div class="sim-stack">' + simChartHtml(C, C2) + card + card2 + '</div>';
+    '<div class="sim-stack">' + accTag('simpim.chart', simChartHtml(C, C2)) + accTag('simpim.main', card) + accTag('simpim.attr', card2) + '</div>';
   if(!root.dataset.tips){ root.dataset.tips = '1'; salesWireTips(root); }
   dashWireScopeBar(root, renderSimPim, SIM_SLOT);   // the top bar, and the Event table's own
   root.querySelector('#simHeaderToggle').addEventListener('click', () => { simHeaderCollapsed = !simHeaderCollapsed; renderSimPim(); });
@@ -2064,7 +2066,8 @@ function salesSummaryHtml(){
     { id: 'dept', title: 'Sales by department', value: dashInt(deptCount), note: 'departments, ' + per + ' ' + C.cy + ' against ' + (C.cy - 1), html: () => '<section class="dash-card wide tone-pos dash-bands"><h3>Sales by department <span>' + dashEsc(per) + ' ' + C.cy + ' and ' + (C.cy - 1) + ', then full year ' + (C.cy - 1) + '</span></h3>' + summaryTable('Department', summary, true) + '</section>' },
     { id: 'month', title: 'Sales by month', value: dashInt(C.cats.length), note: (C.cats.length === 1 ? 'category' : 'categories') + ' month by month, against ' + (C.cy - 1), html: () => '<section class="dash-card wide tone-pos dash-bands"><h3>Sales by month <span>' + dashEsc(per) + ' ' + C.cy + ' and ' + (C.cy - 1) + ', then full year ' + (C.cy - 1) + '</span></h3>' + summaryTable('Month', byMonth) + '</section>' },
   ].filter(Boolean);
-  if(!views.some(v => v.id === salesSummaryView)) salesSummaryView = views[0].id;
+  for(let i = views.length - 1; i >= 0; i--) if(!views[i] || !canSeeAcc('sales.' + views[i].id)) views.splice(i, 1);   // Page Access
+  if(views.length && !views.some(v => v.id === salesSummaryView)) salesSummaryView = views[0].id;
   return salesReportHead(SC.label + ' Sales Summary', SC.sub + ' · ' + salesPerLabel(C) + ' against last year') +
     '<div class="dash-kpis">' + salesKpiJoin(salesKpi(SC.label + ' Net Sales', dashCompact(T.cur.net), salesPerLabel(C), '', 'AED ' + dashInt(T.cur.net)), salesGrowthKpi('L-4-L Growth', T.cur.net, T.prev.net, 'on the same months last year'),
       salesGrowthKpi('YTD Growth', T.cur.net, T.fy.net, 'against all of ' + (C.cy - 1) + ', ' + dashCompact(T.fy.net) + ' Net'),
@@ -2073,7 +2076,7 @@ function salesSummaryHtml(){
     '<div class="sales-sum-split"><div class="sales-sum-main">' +
     '<h2 class="dash-h">Tables <span class="dash-note">Click the boxes below to switch between the ' + views.length + ' tables.</span></h2>' +
     '<div class="dash-tiles sales-view-tiles">' + views.map(v => '<button type="button" class="dash-tile sales-view' + (v.id === salesSummaryView ? ' on' : '') + '" data-view="' + v.id + '"><span class="dash-tile-k">' + dashEsc(v.title) + '</span><span class="dash-tile-v">' + dashEsc(v.value) + '</span><span class="dash-tile-n">' + dashEsc(v.note) + '</span></button>').join('') + '</div>' +
-    views.find(v => v.id === salesSummaryView).html() + '</div>' +
+    (views.length ? views.find(v => v.id === salesSummaryView).html() : '<p class="dash-empty">No tables here are switched on for you.</p>') + '</div>' +
     '<div class="dash-grid sales-charts">' +
       salesChartCard('Net Sales by month', SC.label + ', this year vs last', salesLineChart(MONTHS, [{ name: String(C.cy), color: '--chart-a', vals: MONTHS.map((_, m) => C.cats.reduce((a, c) => a + c.months[m].cur.net, 0)) }, { name: String(C.cy - 1), color: '--chart-b', vals: MONTHS.map((_, m) => C.cats.reduce((a, c) => a + c.months[m].fy.net, 0)) }])) +
       salesChartCard('L-4-L Growth by department', per + ' ' + C.cy + ' vs ' + (C.cy - 1) + ', best first', salesGrowthBars(salesGrowthRows(C.cats.flatMap(c => c.list)))) +
@@ -2431,7 +2434,7 @@ function cmpHtml(){
     '<p class="band-period-note sales-foot">Sales are held by month, so there is no true day-by-day: Per day is the period’s figure ÷ its days.' + (partial ? ' * ' + MONTHS[cmpPartial() % 12] + ' runs to ' + dashEsc(dashDate(SALES_AS_OF)) + (cmpLy() >= 0 ? '; like for like puts it against ' + MONTHS[cmpPartial() % 12] + ' last year to ' + dashEsc(dashDate(SALES_LY_TO)) + '.' : ', so compare it on Per day.') : '') + ' Margin leaves consignment sales out, values keep them in.' + (hasStock ? ' SIM: months of stock at the last 3 complete months’ COGS, as on SIM PIM.' : '') + (isStore ? ' Store sales are held by department, so only KAF/WOS, Category and Department filters apply here.' : '') + '</p></section>';
   cmpExportData = { dimName, mName, perText, showName, labels, rows, all, showVs, wins, margin };
   // The picks down the left, the charts on the right
-  return hero + controls + filters + verdict + '<div class="cmp-layout">' + cards + main + drivers + '</div>' + movers + table;
+  return hero + controls + filters + verdict + '<div class="cmp-layout">' + accTag('compare.picks', cards) + accTag('compare.chart', main) + accTag('compare.drivers', drivers) + '</div>' + accTag('compare.movers', movers) + accTag('compare.table', table);
 }
 // Period choices, from the latest complete month back; All = 13 months rolling (12 + 1)
 function cmpQuick(P){
@@ -2560,7 +2563,9 @@ function renderSales(){
   const root = document.getElementById('salesRoot');
   if(!root) return;
   const P = salesPeriod();
-  const tabs = [['summary', SALES_SCOPES[salesScope].label + ' Summary'], ['stock', 'Sales & Stock'], ['stores', 'Stores Month on Month']];
+  const tabs = [['summary', SALES_SCOPES[salesScope].label + ' Summary'], ['stock', 'Sales & Stock'], ['stores', 'Stores Month on Month']].filter(t => canSeeAcc('sales.' + t[0]));   // Page Access
+  if(!tabs.length){ root.innerHTML = '<p class="dash-empty">Nothing on this page is switched on for you. Please ask the admin.</p>'; return; }
+  if(!tabs.some(t => t[0] === salesTab)) salesTab = tabs[0][0];
   const avgPer = dashMonthLabel(P.done - salesAvgMonths + 1) + ' – ' + dashMonthLabel(P.done);
   const extra = salesTab === 'stock'
     ? '<div class="sales-ctl"><span>Average</span><div class="dash-seg" id="salesAvgSeg">' + [3, 6, 9, 12].map(m => '<button type="button" data-m="' + m + '" class="' + (m === salesAvgMonths ? 'on' : '') + '">' + m + 'M</button>').join('') + '</div></div><span class="band-period-note">Average over ' + dashEsc(avgPer) + ', complete months only</span>'
@@ -2689,21 +2694,21 @@ function renderDashboard(){
     '<div class="dash-attn">' +
     (dashHeaderCollapsed ? '' : '<h2 class="dash-h">Needs attention <span>' + dashEsc(scopeLine) + '</span> <span class="dash-note">Click the boxes below to switch between the 4 tables.</span></h2>' + actions.tilesHtml) +
     actions.detailHtml + '</div>' +
-    '<h2 class="dash-h">How it’s trading <span>last 3 complete months (' + dashEsc(winLabel) + ') vs the 3 before</span></h2>' +
-    '<div class="dash-kpis">' +
+    '<h2 class="dash-h" data-acc="dashboard.trading">How it’s trading <span>last 3 complete months (' + dashEsc(winLabel) + ') vs the 3 before</span></h2>' +
+    '<div class="dash-kpis" data-acc="dashboard.trading">' +
       kpi('Units sold', dashCompact(R.sold3), delta == null ? 'no prior period' : (delta >= 0 ? '&#9650; ' : '&#9660; ') + Math.abs(delta).toFixed(0) + '% vs the 3 before', delta == null ? '' : (delta >= 0 ? 'up' : 'down')) +
       kpi('Stock cover', cover == null ? '—' : cover.toFixed(1) + ' mo', 'vs ' + typicalLead.toFixed(1) + ' mo typical vendor lead time', cover != null && cover < typicalLead ? 'down' : '') +
       kpi('On order', dashCompact(R.onOrderUnits), dashInt(R.soonUnits) + ' due within 30 days', '') +
       kpi('Late on order', dashCompact(R.lateUnits), dashInt(R.latePOs.length) + ' POs past ETA', R.lateUnits ? 'warn' : '') +
     '</div>' +
     '<div class="dash-grid">' +
-      '<section class="dash-card wide tone-pos"><h3>Rising <span>' + moverCut('up', 'Rising needs Recovery over this. Default is 70.') + '</span></h3>' +
+      '<section class="dash-card wide tone-pos" data-acc="dashboard.rising"><h3>Rising <span>' + moverCut('up', 'Rising needs Recovery over this. Default is 70.') + '</span></h3>' +
         '<p class="dash-note">Recovery over ' + dashMoverCut.up + '%, the latest GRN selling through faster in its first 3 months than the GRN before it, and this year’s margin 1.95 or more (not checked when there’s no margin this year). Only items with two GRNs at least 3 months apart and 3 complete months since the latest.</p>' +
         dashMoverTable(R.risersAll, true, R.risersAll.length) + '</section>' +
-      '<section class="dash-card wide tone-neg"><h3>Falling <span>' + moverCut('down', 'Falling needs Recovery under this. Default is 50.') + '</span></h3>' +
+      '<section class="dash-card wide tone-neg" data-acc="dashboard.falling"><h3>Falling <span>' + moverCut('down', 'Falling needs Recovery under this. Default is 50.') + '</span></h3>' +
         '<p class="dash-note">Recovery under ' + dashMoverCut.down + '% and the latest GRN selling through slower in its first 3 months than the GRN before it.</p>' +
         dashMoverTable(R.fallersAll, false, R.fallersAll.length) + '</section>' +
-      '<section class="dash-card tone-stock"><h3>Landing soon <span>' + dashInt(landing.reduce((a, p) => a + p.units, 0)) + ' units on ' + dashInt(landing.length) + (landing.length === 1 ? ' PO' : ' POs') + '</span></h3>' +
+      '<section class="dash-card tone-stock" data-acc="dashboard.landing"><h3>Landing soon <span>' + dashInt(landing.reduce((a, p) => a + p.units, 0)) + ' units on ' + dashInt(landing.length) + (landing.length === 1 ? ' PO' : ' POs') + '</span></h3>' +
         '<div class="dash-ticks">' + dashTickPick('st', 'Status', landStOpts, dashLandSt, 'All statuses') +
           dashTickPick('vend', 'Vendor', Object.keys(landVCount).sort().map(v => [v, vcodeName(v), landVCount[v]]), dashLandVend, 'All vendors') + '</div>' +
         (landing.length ? '<div class="dash-table-scroll"><table class="dash-table"><thead><tr><th class="l po">PO</th><th class="l vend">Vendor</th><th>Units</th><th class="l dash-landing-st">Status</th><th>ETA</th></tr></thead><tbody>' +
@@ -2711,7 +2716,7 @@ function renderDashboard(){
             '<div class="dash-card-btns"><button type="button" class="dash-btn ghost dash-more" data-list="soon">See all ' + dashInt(landing.length) + ' POs (' + dashInt(dashPOCodes(landing).size) + ' items) &rarr;</button>' +
             '<button type="button" class="dash-btn ghost dash-xl" data-xl="soon">Export to Excel</button></div>'
           : '<p class="dash-empty">No POs for these filters.</p>') + '</section>' +
-      '<section class="dash-card tone-warn"><h3>POs Expired <span>still Pending, ETD before ' + dashEsc(dashDate(R.expiredCutoff)) + '</span></h3>' +
+      '<section class="dash-card tone-warn" data-acc="dashboard.expired"><h3>POs Expired <span>still Pending, ETD before ' + dashEsc(dashDate(R.expiredCutoff)) + '</span></h3>' +
         (R.expired.length ? '<label class="dash-landing-pick" title="Logistics’ own status; the app counts all of these as Pending">Status<select id="dashExpiredView"><option value="">All (' + dashInt(R.expired.length) + ')</option>' +
           Object.keys(expCount).sort().map(s => '<option value="' + dashEsc(s) + '"' + (s === dashExpiredView ? ' selected' : '') + '>' + dashEsc(s) + ' (' + dashInt(expCount[s]) + ')</option>').join('') + '</select></label>' : '') +
         (expired.length ? '<div class="dash-table-scroll"><table class="dash-table"><thead><tr><th class="l po">PO</th><th class="l vend">Vendor</th><th class="l dash-landing-st">Status</th><th title="Logistics’ New ETD, else the Revised Ship Date, else the Ship Date">ETD</th><th title="Days since the ETD">Days</th><th>Units</th></tr></thead><tbody>' +

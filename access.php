@@ -26,6 +26,9 @@
 //   POST {"token", "id", "allowed"}     -> switches one person, admin only
 //   POST {"token", "action": "perm", "id", "key": "vendor"|"export"|"fob"|"lcost"|"cogs", "value"} -> sees vendor
 //        names / may export / sees FOB / sees L-Cost, admin only
+//   POST {"token", "action": "view", "id", "off": [keys]} -> Page Access: the sheets / tables
+//        switched off for one person (keys from ACC_TREE in js/auth.js), admin only; GET ?id=X
+//        returns them as "off", GET returns everyone's as "view"
 //   POST {"token", "action": "refreshNow"} -> asks the data refresh to run now, admin only
 //        (writes 2xlpurchase-data/refresh-request.json; tools/auto_refresh.py picks it up)
 //   GET ?refresh=1 -> {"request": time of a request not picked up yet, or null}
@@ -43,13 +46,14 @@ $REFRESH_REQ = $HOME . '/2xlpurchase-data/refresh-request.json';
 $data = is_file($file) ? json_decode(file_get_contents($file), true) : array();
 if (!is_array($data)) $data = array();
 if (!isset($data['blocked'])) $data = array('blocked' => array_values($data));   // the old file was just the blocked list
-foreach (array('passwords', 'last', 'alerts', 'users', 'removed', 'adminPasses', 'perms') as $k) if (!isset($data[$k]) || !is_array($data[$k])) $data[$k] = array();
+foreach (array('passwords', 'last', 'alerts', 'users', 'removed', 'adminPasses', 'perms', 'view') as $k) if (!isset($data[$k]) || !is_array($data[$k])) $data[$k] = array();
 
 function done($code, $body) { http_response_code($code); echo json_encode($body); exit; }
 function norm($v) { return strtoupper(trim((string)$v)); }
-function summary($data) { return array('blocked' => $data['blocked'], 'changed' => array_map('strval', array_keys($data['passwords'])), 'last' => (object)$data['last'], 'users' => array_values($data['users']), 'removed' => $data['removed'], 'perms' => (object)$data['perms']); }
+function summary($data) { return array('blocked' => $data['blocked'], 'changed' => array_map('strval', array_keys($data['passwords'])), 'last' => (object)$data['last'], 'users' => array_values($data['users']), 'removed' => $data['removed'], 'perms' => (object)$data['perms'], 'view' => (object)$data['view']); }
 // Vendor names / export as the admin set them; null where not set (the app uses the role's default)
-function perms($data, $id) { $p = isset($data['perms'][$id]) ? $data['perms'][$id] : array(); $out = array(); foreach (array('vendor', 'export', 'fob', 'lcost', 'cogs') as $k) $out[$k] = isset($p[$k]) ? $p[$k] : null; return $out; }
+function perms($data, $id) { $p = isset($data['perms'][$id]) ? $data['perms'][$id] : array(); $out = array(); foreach (array('vendor', 'export', 'fob', 'lcost', 'cogs') as $k) $out[$k] = isset($p[$k]) ? $p[$k] : null;
+  $out['off'] = isset($data['view'][$id]) ? array_values($data['view'][$id]) : array(); return $out; }
 function admin_ok($file, $pw) { return is_file($file) && password_verify((string)$pw, trim(file_get_contents($file))); }
 function save($file, $data) { if (file_put_contents($file, json_encode($data), LOCK_EX) === false) done(500, array('error' => 'Could not save on the server')); }
 // [country code, emirate/state] for an IPv4 address: binary search over 6-byte
@@ -140,8 +144,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   } elseif ($action === 'removeUser') {
     unset($data['users'][$id]);
     if (!in_array($id, $data['removed'], true)) $data['removed'][] = $id;   // also ends a session already open
-    unset($data['passwords'][$id]); unset($data['perms'][$id]);
+    unset($data['passwords'][$id]); unset($data['perms'][$id]); unset($data['view'][$id]);
     $data['blocked'] = array_values(array_diff($data['blocked'], array($id)));
+  } elseif ($action === 'view') {
+    $off = isset($in['off']) && is_array($in['off']) ? $in['off'] : null;
+    if ($off === null || count($off) > 1000) done(400, array('error' => 'Bad request'));
+    $keep = array();
+    foreach ($off as $k) if (is_string($k) && preg_match('/^[a-z0-9.]{1,60}$/', $k)) $keep[$k] = $k;
+    if ($keep) $data['view'][$id] = array_values($keep); else unset($data['view'][$id]);
   } elseif ($action === 'perm') {
     $key = isset($in['key']) ? $in['key'] : '';
     if (!in_array($key, array('vendor', 'export', 'fob', 'lcost', 'cogs'), true)) done(400, array('error' => 'Bad request'));

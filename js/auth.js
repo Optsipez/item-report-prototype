@@ -141,18 +141,49 @@ let CURRENT_EMPLOYEE_NAME = '';
 // may export. null = not set, so the default: vendor names for everyone but buyers,
 // export, FOB and L-Cost for everyone. The admin always has all. A gate, not real security.
 const PERM_KEYS = ['vendor', 'export', 'fob', 'lcost', 'cogs'];
-let CURRENT_PERMS = { vendor: null, export: null, fob: null, lcost: null, cogs: null };
+let CURRENT_PERMS = { vendor: null, export: null, fob: null, lcost: null, cogs: null, off: [] };
 function canSeeVendorName(){ return CURRENT_ROLE === 'admin' || (CURRENT_PERMS.vendor != null ? CURRENT_PERMS.vendor : CURRENT_ROLE !== 'buyer'); }
 function canExport(){ return CURRENT_ROLE === 'admin' || CURRENT_PERMS.export !== false; }
 function canSeeFob(){ return CURRENT_ROLE === 'admin' || CURRENT_PERMS.fob !== false; }
 function canSeeLCost(){ return CURRENT_ROLE === 'admin' || CURRENT_PERMS.lcost !== false; }
 // COGS & Margin AED (Sales Dashboard, Compare; Margin % stays): not set = everyone but buyers
 function canSeeCogs(){ return CURRENT_ROLE === 'admin' || (CURRENT_PERMS.cogs != null ? CURRENT_PERMS.cogs : CURRENT_ROLE !== 'buyer'); }
-const permsFrom = j => Object.fromEntries(PERM_KEYS.map(k => [k, j && typeof j[k] === 'boolean' ? j[k] : null]));
+const permsFrom = j => Object.assign(Object.fromEntries(PERM_KEYS.map(k => [k, j && typeof j[k] === 'boolean' ? j[k] : null])), { off: j && Array.isArray(j.off) ? j.off.filter(k => typeof k === 'string') : [] });
+
+/* Page Access (admin console, user's call 26-Nov-2026): per person, Yes/No for each
+   sheet and each table / dashboard in it (columns come in later stages). Only the
+   No's are stored (access.php "view"), so anything new starts as Yes. A sheet's key
+   is its route ('dashboard', 'sales' ...); a table's is 'sheet.table'. Hiding: the
+   tagged elements get display:none from one generated style sheet (accApplyStyle);
+   tabs and tiles are left out where they're built. A gate, not real security. */
+const ACC_TREE = [
+  { k: 'dashboard', label: 'Stock Dashboard', items: [['reorder', 'Needs attention: Reorder now'], ['oos', 'Needs attention: Out of stock, no PO'], ['late', 'Needs attention: Late POs'], ['over', 'Needs attention: Overstock / slow'],
+      ['trading', 'How it’s trading'], ['rising', 'Rising'], ['falling', 'Falling'], ['landing', 'Landing soon'], ['expired', 'POs Expired'], ['bands', 'Discount banding tables']] },
+  { k: 'simpim', label: 'SIM PIM', items: [['chart', 'Stock cover and balance chart'], ['main', 'Table by category / department'], ['attr', 'Table by Event / Lifestyle / Price Point']] },
+  { k: 'options', label: 'Option Count', items: [] },
+  { k: 'sales', label: 'Sales Dashboard', items: [['summary', 'Summary tab'], ['margin', 'Summary: Net Sales, COGS and margin by month'], ['dept', 'Summary: Sales by department'], ['month', 'Summary: Sales by month'],
+      ['stock', 'Sales & Stock tab'], ['stores', 'Stores Month on Month tab']] },
+  { k: 'compare', label: 'Compare', items: [['picks', 'Top list / your picks'], ['chart', 'Chart over time'], ['drivers', 'What moved Net Sales'], ['movers', 'Biggest movers'], ['table', 'The numbers table']] },
+  { k: 'all', label: 'All Products', items: [] },
+  { k: 'gallery', label: 'Pictures', items: [] },
+  { k: 'lookup', label: 'Item Lookup', items: [['pricing', 'Pricing'], ['stock', 'Stock & Orders'], ['fob', 'FOB Cost'], ['class', 'Classification'], ['branch', 'Branch Wise tab'], ['overview', 'Overview tab']] },
+  { k: 'trip', label: 'Trip Requirement', items: [['summary', 'Summary'], ['table', 'Requirement table']] },
+  { k: 'podata', label: 'PO Data', items: [['po', 'PO page (opened by clicking a PO)']] },
+];
+function canSeeAcc(k){ return CURRENT_ROLE === 'admin' || !(CURRENT_PERMS.off || []).includes(k); }
+// html's first tag gets data-acc="k", so the style sheet below can hide it
+const accTag = (k, html) => String(html || '').replace(/^(\s*<[a-zA-Z0-9]+)/, '$1 data-acc="' + k + '"');
+function accApplyStyle(){
+  let el = document.getElementById('accStyle');
+  if(!el){ el = document.createElement('style'); el.id = 'accStyle'; document.head.appendChild(el); }
+  el.textContent = CURRENT_ROLE === 'admin' ? '' : (CURRENT_PERMS.off || []).filter(k => /^[a-z0-9.]+$/.test(k)).map(k => '[data-acc="' + k + '"]').join(',') + ((CURRENT_PERMS.off || []).length ? '{display:none !important}' : '');
+}
+// the first sheet this person may open ('' = none)
+const accFirstPage = () => (ACC_TREE.find(p => canSeeAcc(p.k)) || {}).k || '';
 // A change made by the admin reaches an open tab on its next page change or refresh
 function setPerms(j){
   const p = permsFrom(j);
-  if(PERM_KEYS.every(k => p[k] === CURRENT_PERMS[k])) return;
+  if(PERM_KEYS.every(k => p[k] === CURRENT_PERMS[k]) && p.off.join() === (CURRENT_PERMS.off || []).join()) return;
   CURRENT_PERMS = p;
   saveSession({ id: CURRENT_EMPLOYEE_ID, name: CURRENT_EMPLOYEE_NAME, role: CURRENT_ROLE });
   applyRoleClass();
@@ -239,7 +270,8 @@ function pickGreeting(){
 function renderPrimaryOverlay(){
   const grid = document.getElementById('primaryGrid');
   if(!grid) return;
-  grid.innerHTML = PRIMARY_VIEWS.filter(v => v.roles.includes(CURRENT_ROLE)).map(v =>
+  const accOf = { products: 'all', pictures: 'gallery' };
+  grid.innerHTML = PRIMARY_VIEWS.filter(v => v.roles.includes(CURRENT_ROLE) && canSeeAcc(accOf[v.hash] || v.hash)).map(v =>
     '<button type="button" class="primary-row" data-hash="' + v.hash + '">' +
       '<span class="primary-row-name">' + v.label + '</span>' +
       '<span class="primary-row-desc">' + v.desc + '</span>' +
@@ -433,7 +465,7 @@ function applyRoleClass(){
   const ns = document.getElementById('navSales');
   // the top bar has no room for the full "(Management)" on a laptop screen; the page title and Menu tile carry it
   if(ns){ ns.textContent = CURRENT_ROLE === 'buyer' ? 'Sales Dashboard' : 'Sales (Mgmt)'; ns.title = CURRENT_ROLE === 'buyer' ? '' : 'Sales Dashboard (Management)'; }
-  document.body.classList.toggle('no-vendor', !canSeeVendorName()); document.body.classList.toggle('no-export', !canExport()); document.body.classList.toggle('no-fob', !canSeeFob()); document.body.classList.toggle('no-lcost', !canSeeLCost()); document.body.classList.toggle('role-admin', CURRENT_ROLE === 'admin'); }
+  document.body.classList.toggle('no-vendor', !canSeeVendorName()); document.body.classList.toggle('no-export', !canExport()); document.body.classList.toggle('no-fob', !canSeeFob()); document.body.classList.toggle('no-lcost', !canSeeLCost()); document.body.classList.toggle('role-admin', CURRENT_ROLE === 'admin'); accApplyStyle(); }
 function updateTopbarUser(){
   const label = document.getElementById('topbarUserLabel');
   if(!label || !CURRENT_ROLE) return;

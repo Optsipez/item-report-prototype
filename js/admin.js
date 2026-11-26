@@ -16,12 +16,14 @@ const ADMIN_ICON = {
   logout: '<path d="M15 4h3.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H15"/><path d="M10 16.5 14.5 12 10 7.5M14.5 12H4"/>',
   refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4.5V11h-6.5"/>',
   changes: '<path d="M4 6.5h9M4 12h9M4 17.5h6"/><path d="M18 4v6M15 7h6M15 17.5h6"/>',
+  pageacc: '<rect x="4" y="10.5" width="16" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15.5" r="1.4"/>',
 };
 const admIcon = k => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ADMIN_ICON[k] + '</svg>';
 // k: section; panel/open: an existing panel shown in the main area
 const ADMIN_SECTIONS = [
   { k: 'overview', label: 'Overview', group: '', title: 'Overview', sub: 'People, sign-ins and data, at a glance' },
   { k: 'users', label: 'Users', group: 'People', title: 'Users', sub: 'Who can sign in, what each person sees, passwords', panel: 'accessOverlay', open: 'openAccessScreen' },
+  { k: 'pageacc', label: 'Page Access', group: 'People', title: 'Page Access', sub: 'Per person: which sheets, and which tables and dashboards in them, they can see' },
   { k: 'signins', label: 'Sign-ins', group: 'People', title: 'Sign-ins', sub: 'When and from where everyone last signed in' },
   { k: 'po', label: 'PO Data', group: 'Data', title: 'Upload PO Data', sub: 'PO Data from IT and Logistics Status from logistics, each when it comes', panel: 'poUpOverlay', open: 'openPoUpload', needsData: true },
   { k: 'cdgsp', label: 'Option CDGSP', group: 'Data', title: 'Upload Option CDGSP', sub: 'Benchmark options per PUDA, for the Option Count page', panel: 'poUpOverlay', open: 'openOptUpload', needsData: true },
@@ -118,6 +120,7 @@ function adminGo(k){
   delete host.dataset.k;
   page.innerHTML = '<div class="adm-card adm-wait">Loading…</div>';
   if(S.k === 'refresh'){ adminRefreshPage(); return; }
+  if(S.k === 'pageacc'){ adminLoad().then(st => { if(adminSection === 'pageacc') adminPageAccess(st); }); return; }
   if(S.k === 'changes'){
     fetch('refresh-log.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.json() : []).catch(() => null)
       .then(log => { if(adminSection === 'changes') page.innerHTML = adminChangesHtml(log); });
@@ -208,6 +211,47 @@ function adminOverviewHtml(st){
     (todo.length ? todo.map(([t, a, b, go]) => '<div class="adm-todo"><i class="adm-dot-s ' + t + '"></i><div><b>' + a + '</b><small>' + b + '</small></div>' + (go ? '<button type="button" class="adm-link" data-go="' + go + '">Open →</button>' : '<span></span>') + '</div>').join('') : '<p class="adm-empty">Nothing needs attention.</p>') + '</div>';
   return (offline ? '<p class="adm-alert">Can’t reach the server, so people, sign-ins and uploads can’t be shown. They only work on the live site.</p>' : '') +
     kpis + '<div class="adm-grid"><div class="adm-col">' + attention + '</div><div class="adm-col">' + signins + '</div></div>' + feeds;
+}
+
+/* ---------- Page Access ----------
+   One person at a time: a Yes/No per sheet (ACC_TREE in auth.js) and per table /
+   dashboard in it. Only the No's are saved (access.php action "view"), so anything
+   added to the app later starts as Yes. A sheet set to No hides it whole; its tables
+   keep their own settings for when it's switched back on. */
+let admAccWho = '';
+function adminPageAccess(st){
+  const page = document.getElementById('admPage');
+  const A = st.access || {}, people = accessPeople(A);
+  if(!st.access){ page.innerHTML = '<p class="adm-alert">Can’t reach the server. Page Access only works on the live site.</p>'; return; }
+  if(!people.some(e => e.id === admAccWho)) admAccWho = people.length ? people[0].id : '';
+  const offOf = id => ((A.view || {})[String(id).toUpperCase()] || []).slice();
+  const off = offOf(admAccWho), on = k => !off.includes(k);
+  const sw = (k, yes, dis) => '<button type="button" class="adm-acc-sw' + (yes ? ' on' : '') + '" data-k="' + k + '"' + (dis ? ' disabled' : '') + ' aria-pressed="' + yes + '">' + (yes ? 'Yes' : 'No') + '</button>';
+  const opt = (sel) => people.map(e => '<option value="' + admEsc(e.id) + '"' + (e.id === sel ? ' selected' : '') + '>' + admEsc((e.name || e.id) + ' · ' + e.id + ' · ' + admRole(e)) + '</option>').join('');
+  const nOff = id => offOf(id).length;
+  page.innerHTML = '<div class="adm-card"><div class="adm-acc-top">' +
+      '<label>Person<select id="admAccWho">' + opt(admAccWho) + '</select></label>' +
+      '<label>Copy settings from<select id="admAccFrom"><option value="">Pick a person…</option>' + people.filter(e => e.id !== admAccWho).map(e => '<option value="' + admEsc(e.id) + '">' + admEsc((e.name || e.id) + ' · ' + e.id + (nOff(e.id) ? ' (' + nOff(e.id) + ' off)' : ' (all Yes)')) + '</option>').join('') + '</select></label>' +
+      '<button type="button" class="adm-btn ghost sm" id="admAccCopy">Copy</button>' +
+      '<button type="button" class="adm-btn ghost sm" id="admAccAll"' + (off.length ? '' : ' disabled') + '>Everything Yes</button>' +
+      '<span class="adm-acc-sum">' + (off.length ? admN(off.length) + ' switched off' : 'Sees everything') + '</span></div>' +
+    '<p class="adm-note">Changes reach the person on their next page change or refresh. Vendor names, Export, FOB, L-Cost and COGS &amp; Margin AED stay on the Users page for now; they move in here as the column stage reaches each sheet.</p></div>' +
+    ACC_TREE.map(P => {
+      const pOn = on(P.k);
+      return '<div class="adm-card adm-acc-sheet' + (pOn ? '' : ' off') + '"><div class="adm-acc-row adm-acc-head"><b>' + admEsc(P.label) + '</b>' + sw(P.k, pOn) + '</div>' +
+        (P.items.length ? P.items.map(([k, l]) => '<div class="adm-acc-row"><span>' + admEsc(l) + '</span>' + sw(P.k + '.' + k, on(P.k + '.' + k), !pOn) + '</div>').join('')
+          : '<p class="adm-acc-one">One table: the sheet switch covers it.</p>') + '</div>';
+    }).join('');
+  const save = list => {
+    page.querySelectorAll('.adm-acc-sw, #admAccCopy, #admAccAll').forEach(b => { b.disabled = true; });
+    fetch(ACCESS_URL, { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: getAdminPass(), action: 'view', id: admAccWho, off: list }) })
+      .then(r => r.json()).then(j => { if(j.error) throw new Error(j.error); st.access = j; adminPageAccess(st); })
+      .catch(e => { alert(e.message || 'Could not save'); adminPageAccess(st); });
+  };
+  page.querySelector('#admAccWho').onchange = e => { admAccWho = e.target.value; adminPageAccess(st); };
+  page.querySelector('#admAccCopy').onclick = () => { const f = page.querySelector('#admAccFrom').value; if(f) save(offOf(f)); };
+  page.querySelector('#admAccAll').onclick = () => save([]);
+  page.querySelectorAll('.adm-acc-sw').forEach(b => b.onclick = () => { const k = b.dataset.k; save(on(k) ? off.concat(k) : off.filter(x => x !== k)); });
 }
 
 /* ---------- Refresh Data ----------

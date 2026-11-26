@@ -15,16 +15,16 @@
   <div class="topbar-nav">
     <div class="brand"><span class="dot"></span>Inventory Intelligence</div>
     <div class="viewswitch">
-      <button id="navDash" class="active">Stock Dashboard</button>
-      <button id="navSim">SIM PIM</button>
-      <button id="navOpt">Option Count</button>
-      <button id="navSales">Sales Dashboard</button>
-      <button id="navCompare">Compare</button>
-      <button id="navAll">All Products</button>
-      <button id="navGallery">Pictures</button>
-      <button id="navLookup">Item Lookup</button>
-      <button id="navTrip">Trip Requirement</button>
-      <button id="navPOData">PO Data</button>
+      <button id="navDash" data-acc="dashboard" class="active">Stock Dashboard</button>
+      <button id="navSim" data-acc="simpim">SIM PIM</button>
+      <button id="navOpt" data-acc="options">Option Count</button>
+      <button id="navSales" data-acc="sales">Sales Dashboard</button>
+      <button id="navCompare" data-acc="compare">Compare</button>
+      <button id="navAll" data-acc="all">All Products</button>
+      <button id="navGallery" data-acc="gallery">Pictures</button>
+      <button id="navLookup" data-acc="lookup">Item Lookup</button>
+      <button id="navTrip" data-acc="trip">Trip Requirement</button>
+      <button id="navPOData" data-acc="podata">PO Data</button>
     </div>
   </div>
   <div class="spacer"></div>
@@ -121,7 +121,7 @@
         </div>
 
         <div class="metrics-band">
-          <div class="metric-group pricing-group">
+          <div class="metric-group pricing-group" data-acc="lookup.pricing">
             <h4>Pricing (AED)</h4>
             <div class="pricing-cols">
               <div class="pricing-col">
@@ -139,7 +139,7 @@
               </div>
             </div>
           </div>
-          <div class="metric-group">
+          <div class="metric-group" data-acc="lookup.stock">
             <h4>Stock &amp; Orders</h4>
             <div class="metric-row"><span class="k">SOH</span><span class="v stock" id="mSoh"></span></div>
             <div class="metric-row"><span class="k">PO Qty</span><span class="v" id="mPoQty"></span></div>
@@ -147,14 +147,14 @@
             <div class="metric-row"><span class="k">Lrcv Date</span><span class="v" id="mLrcvDate"></span></div>
             <div class="metric-row"><span class="k">Last Sold</span><span class="v" id="mLastSold"></span></div>
           </div>
-          <div class="metric-group fob-only">
+          <div class="metric-group fob-only" data-acc="lookup.fob">
             <h4>FOB Cost</h4>
             <div class="metric-row"><span class="k">First FOB</span><span class="v" id="mFirstFob"></span></div>
             <div class="metric-row"><span class="k">Previous</span><span class="v" id="mPrevFob"></span></div>
             <div class="metric-row"><span class="k">Latest</span><span class="v" id="mLatestFob"></span></div>
             <div class="metric-row"><span class="k">Currency</span><span class="v" id="mCurrency"></span></div>
           </div>
-          <div class="metric-group">
+          <div class="metric-group" data-acc="lookup.class">
             <h4>Classification</h4>
             <div class="metric-row"><span class="k">Category</span><span class="v" id="mCategory"></span></div>
             <div class="metric-row"><span class="k">Department</span><span class="v" id="mDept"></span></div>
@@ -165,11 +165,11 @@
         </div>
 
         <div class="tabs">
-          <button class="tab-btn active" data-tab="branch">Branch Wise</button>
-          <button class="tab-btn" data-tab="overview">Overview</button>
+          <button class="tab-btn active" data-tab="branch" data-acc="lookup.branch">Branch Wise</button>
+          <button class="tab-btn" data-tab="overview" data-acc="lookup.overview">Overview</button>
         </div>
 
-        <div class="tab-panel" id="panel-overview">
+        <div class="tab-panel" id="panel-overview" data-acc="lookup.overview">
           <div class="overview-grid">
             <div class="info-card">
               <h5>Product</h5>
@@ -192,7 +192,7 @@
           <div id="yearMatrices"></div>
         </div>
 
-        <div class="tab-panel active" id="panel-branch">
+        <div class="tab-panel active" id="panel-branch" data-acc="lookup.branch">
           <p class="matrix-title">Stock on hand by branch/warehouse</p>
           <div id="branchMatrixWrap" class="matrix-wrap"></div>
         </div>
