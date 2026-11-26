@@ -40,7 +40,7 @@ function poUpReadSheets(wb){
         o.cpc = plan[o.item] || poUpText(r[ix.plan]);
         return o;
       });
-      out.poSheet = name;
+      out.poSheet = name; out.poHead = poAt + 1;
       return;
     }
     // Logistics Status: PO No, Sataus, New ETD, New ETA side by side, wherever PO No is
@@ -51,7 +51,7 @@ function poUpReadSheets(wb){
     if(logAt >= 0 && !out.log){
       const h = hdr(rows[logAt]), c = logCol(h), corr = h[c + 7] === 'Correction' ? c + 7 : -1;
       out.log = rows.slice(logAt + 1).filter(r => r && poUpText(r[c])).map(r => [poUpText(r[c]), poUpText(r[c + 1]), poUpDate(r[c + 2], bad), poUpDate(r[c + 3], bad), corr < 0 ? null : poUpNum(r[corr])]);
-      out.logSheet = name;
+      out.logSheet = name; out.logHead = logAt + 1; out.logCol = XLSX.utils.encode_col(c);
     }
   });
   out.badDates = bad.n;
@@ -115,8 +115,17 @@ function openPoUpload(){
     if(read.log) p.log = { name: fileName, rows: read.log };
     return p;
   };
-  const statusLine = () => !status ? '' : '<div class="po-up-now"><div><span>PO Data (IT)</span><b>' + (status.po ? dashEsc(status.po.name) : 'Not uploaded yet') + '</b><small>' + (status.po ? when(status.po.at) + ' · file date ' + dashEsc(status.po.asOf) : '') + '</small></div>' +
-    '<div><span>Logistics Status</span><b>' + (status.log ? dashEsc(status.log.name) : 'Not uploaded yet') + '</b><small>' + (status.log ? when(status.log.at) : '') + '</small></div></div>';
+  // What is live now: the last upload of each file, and whether the automatic import is newer
+  const statusLine = () => {
+    if(!status) return '';
+    const autoPo = typeof DATA_AS_OF !== 'undefined' && (!status.po || DATA_AS_OF > status.po.asOf) ? DATA_AS_OF : null;
+    const autoLog = typeof LOGISTICS_AS_OF !== 'undefined' && LOGISTICS_AS_OF && (!status.log || new Date(LOGISTICS_AS_OF) > new Date(status.log.at)) ? LOGISTICS_AS_OF : null;
+    const box = (title, up, auto, autoText, extra) => '<div><span>' + title + '</span>' +
+      (auto ? '<b>Automatic import</b><small>' + autoText + '</small><small class="po-up-live">● Live on the site</small>' + (up ? '<small class="po-up-old">Last upload here: ' + dashEsc(up.name) + ', ' + when(up.at) + ' (older)</small>' : '')
+        : up ? '<b>' + dashEsc(up.name) + '</b><small>Uploaded ' + when(up.at) + extra(up) + ' · ' + Number(up.rows || 0).toLocaleString('en-US') + ' rows</small><small class="po-up-live">● Live on the site</small>' : '<b>Not uploaded yet</b>') + '</div>';
+    return '<div class="po-up-now">' + box('PO Data (IT)', status.po, autoPo, autoPo ? 'IT’s workbook, file date ' + autoPo + ' · ' + PO_LINES.length.toLocaleString('en-US') + ' PO lines' : '', u => ' · file date ' + dashEsc(u.asOf)) +
+      box('Logistics Status', status.log, autoLog, autoLog ? 'PO Logistic Status on SharePoint, saved ' + when(autoLog) : '', () => '') + '</div>';
+  };
   const form = () => {
     read = null;
     body.innerHTML = statusLine() + '<label class="login-label" for="poUpFile">Spreadsheet</label><input id="poUpFile" type="file" accept=".xlsx,.xlsm,.xlsb,.xls,.csv">' +
@@ -151,8 +160,9 @@ function openPoUpload(){
       if(read.po && !read.po.length) throw new Error('The PO sheet has no lines.');
       if(read.log && !read.log.length) throw new Error('The Logistics Status sheet has no rows.');
       say('');
-      body.innerHTML = '<p class="po-up-title">Found in ' + dashEsc(file.name) + '</p><ul class="po-up-found">' + (read.po ? '<li><b>PO Data</b>: ' + read.po.length.toLocaleString('en-US') + ' lines</li>' : '<li>PO Data: not in this file, the last upload stays</li>') +
-        (read.log ? '<li><b>Logistics Status</b>: ' + read.log.length.toLocaleString('en-US') + ' rows</li>' : '<li>Logistics Status: not in this file, the last upload stays</li>') + '</ul>' +
+      body.innerHTML = '<p class="po-up-title">Found in ' + dashEsc(file.name) + '</p><ul class="po-up-found">' +
+        (read.po ? '<li><b>PO Data</b>: ' + read.po.length.toLocaleString('en-US') + ' lines · worksheet “' + dashEsc(read.poSheet) + '”, header row ' + read.poHead + ', all ' + Object.keys(PO_UP_COLS).length + ' columns found</li>' : '<li>PO Data: not in this file, the last upload stays</li>') +
+        (read.log ? '<li><b>Logistics Status</b>: ' + read.log.length.toLocaleString('en-US') + ' rows · worksheet “' + dashEsc(read.logSheet) + '”, header row ' + read.logHead + ', PO No in column ' + read.logCol + '</li>' : '<li>Logistics Status: not in this file, the last upload stays</li>') + '</ul>' +
         (() => { const w = poUpValidate(read); return w.length ? '<div class="po-up-checks"><b>Worth a look (' + w.length + ')</b>' + w.map(x => '<p class="po-up-warn">' + dashEsc(x) + '</p>').join('') + '</div>' : '<p class="po-up-good">✓ No problems found in the file.</p>'; })() +
         poUpPreview(read) +
         (read.po ? '<label class="login-label" for="poUpAsOf">Date of this PO file</label><input id="poUpAsOf" type="date" value="' + new Date().toISOString().slice(0, 10) + '">' : '') + pwRow;

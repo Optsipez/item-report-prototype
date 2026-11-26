@@ -36,9 +36,23 @@ function optUpReadSheet(wb){
       break;
     }
     if(code < 0) continue;
-    const out = rows.slice(at + 1).map(r => r && [poUpText(r[code]), poUpText(r[desc]), poUpNum(typeof r[bench] === 'string' ? r[bench].replace(/,/g, '') : r[bench])])
-      .filter(r => r && r[0] && r[2] != null);
-    if(out.length) return { sheet: name, rows: out, header: at >= 0 };
+    // every data row, with why a row is skipped (26-Nov-2026: shown before publishing)
+    const col = i => XLSX.utils.encode_col(i), head = at >= 0 ? rows[at] || [] : [];
+    const det = { headerRow: at >= 0 ? at + 1 : null, cols: [['PUDA code', code], ['PUDA description', desc], ['Benchmark', bench]].map(([k, i]) => ({ k, col: col(i), title: poUpText(head[i]) })),
+      read: 0, skipped: [], noDesc: [], badCode: [] };
+    const out = [];
+    rows.slice(at + 1).forEach((r, n) => {
+      if(!r || !r.some(v => poUpText(v) !== '')) return;   // empty line
+      det.read++;
+      const line = at + 2 + n, c = poUpText(r[code]), raw = r[bench], b = poUpNum(typeof raw === 'string' ? raw.replace(/,/g, '') : raw);
+      if(!c && b == null) return det.read--;   // a note or total line with neither: not a record
+      if(!c) return det.skipped.push([line, 'no PUDA code', poUpText(raw)]);
+      if(b == null) return det.skipped.push([line, poUpText(raw) === '' ? 'no benchmark' : 'benchmark is not a number (' + poUpText(raw).slice(0, 20) + ')', c]);
+      if(!poUpText(r[desc])) det.noDesc.push([line, c]);
+      if(!OPT_PUDA_RE.test(c)) det.badCode.push([line, c]);
+      out.push([c, poUpText(r[desc]), b]);
+    });
+    if(out.length) return { sheet: name, rows: out, header: at >= 0, det };
   }
   return { error: 'No PUDA benchmarks found. The sheet needs a PUDA Code column and a number in the benchmark column.' +
     (seen ? ' Headers found in ' + seen + '.' : ' No "PUDA Code" or "Benchmark" header in the first 30 rows of any sheet.') };
@@ -99,9 +113,22 @@ function openOptUpload(){
         const sum = o => Object.values(o).reduce((a, b) => a + (+b || 0), 0);
         const t = (head, rows) => '<div class="po-up-prev"><table class="po-up-table"><thead><tr>' + head.map(h => '<th>' + h + '</th>').join('') + '</tr></thead><tbody>' + rows.map(r => '<tr>' + r.map(v => '<td>' + dashEsc(v == null ? '—' : v) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>';
         say('');
-        body.innerHTML = '<p class="po-up-title">Found in ' + dashEsc(file.name) + ' (' + dashEsc(got.sheet) + ')</p><ul class="po-up-found">' +
+        // what the reader detected, and every row it had trouble with
+        const D = got.det, issues = D.skipped.length + dup.length + neg.length + D.noDesc.length + D.badCode.length;
+        const detBox = '<div class="po-up-det"><p class="po-up-sub">What the reader found</p><table class="po-up-table"><tbody>' +
+          '<tr><td class="l">Worksheet</td><td class="l"><b>' + dashEsc(got.sheet) + '</b></td></tr>' +
+          '<tr><td class="l">Header row</td><td class="l"><b>' + (D.headerRow ? 'Row ' + D.headerRow : 'None found: read by position') + '</b></td></tr>' +
+          D.cols.map(c => '<tr><td class="l">' + c.k + ' column</td><td class="l"><b>' + c.col + '</b>' + (c.title ? ' “' + dashEsc(c.title) + '”' : '') + '</td></tr>').join('') +
+          '<tr><td class="l">Rows read</td><td class="l"><b>' + D.read + '</b></td></tr><tr><td class="l">Records recognised</td><td class="l"><b>' + got.rows.length + '</b></td></tr>' +
+          '<tr><td class="l">Rows skipped</td><td class="l"><b class="' + (D.skipped.length ? 'bad' : '') + '">' + D.skipped.length + '</b></td></tr></tbody></table></div>';
+        const lst = (title, l, cls) => l.length ? '<details class="po-up-issue ' + cls + '"' + (l.length <= 5 ? ' open' : '') + '><summary><b>' + l.length + '</b> ' + title + '</summary><table class="po-up-table"><tbody>' + l.slice(0, 50).map(r => '<tr>' + r.map(v => '<td class="l">' + dashEsc(v) + '</td>').join('') + '</tr>').join('') + '</tbody></table>' + (l.length > 50 ? '<p class="po-up-hint">and ' + (l.length - 50) + ' more</p>' : '') + '</details>' : '';
+        const issueBox = issues ? '<div class="po-up-checks"><b>' + issues + ' thing(s) to check before publishing</b>' +
+          lst('row(s) skipped, not published (row, reason, value)', D.skipped, 'bad') + lst('duplicate PUDA code(s): the first one counts', dup.map(c => [c]), 'warn') +
+          lst('benchmark(s) below zero', neg.map(r => [r[0], r[2]]), 'warn') + lst('PUDA code(s) not in the usual A01005 form (row, code)', D.badCode, 'warn') +
+          lst('record(s) with no PUDA description (row, code)', D.noDesc, 'warn') + '</div>' : '<p class="po-up-good">✓ Every row was read. No duplicates, gaps or bad values.</p>';
+        body.innerHTML = '<p class="po-up-title">Found in ' + dashEsc(file.name) + ' (' + dashEsc(got.sheet) + ')</p>' + detBox + issueBox + '<ul class="po-up-found">' +
           '<li><b>' + got.rows.length + '</b> PUDAs with a benchmark' + (zero.length ? ' (' + zero.length + ' of them 0)' : '') + '</li><li>' + byCode + ' match our PUDA codes, ' + byName + ' more match by PUDA name</li></ul>' +
-          (checks.length ? '<div class="po-up-checks"><b>Worth a look (' + checks.length + ')</b>' + checks.map(c => '<p class="po-up-warn">' + c + '</p>').join('') + '</div>' : '<p class="po-up-good">✓ No problems found in the file.</p>') +
+          (got.rows.length - byCode - byName ? '<p class="po-up-warn">' + (got.rows.length - byCode - byName) + ' PUDA(s) match nothing in the stock data, so their benchmark will not show.</p>' : '') +
           '<p class="po-up-sub">First ' + Math.min(6, got.rows.length) + ' rows</p>' + t(['PUDA Code', 'PUDA', 'Benchmark'], got.rows.slice(0, 6)) +
           '<p class="po-up-title">Before it goes live</p><table class="po-up-table"><thead><tr><th></th><th>Now</th><th>After upload</th></tr></thead><tbody>' +
             '<tr><td class="l">PUDAs</td><td>' + Object.keys(was).length + '</td><td><b>' + Object.keys(now).length + '</b></td></tr>' +
@@ -113,7 +140,7 @@ function openOptUpload(){
         $('poUpBack').onclick = form;
         $('poUpApply').onclick = () => {
           const pw = $('poUpPw').value;
-          uiConfirm('Put these ' + got.rows.length + ' benchmarks live now?', 'They replace the live Option CDGSP for everyone. You can undo it afterwards.', { ok: 'Put it live' }).then(yes => { if(!yes) return;
+          uiConfirm('Put these ' + got.rows.length + ' benchmarks live now?', (issues ? issues + ' thing(s) were flagged above' + (D.skipped.length ? ', including ' + D.skipped.length + ' skipped row(s) that will not be published' : '') + '.\n' : '') + 'They replace the live Option CDGSP for everyone. You can undo it afterwards.', { ok: issues ? 'Publish anyway' : 'Put it live', danger: !!D.skipped.length }).then(yes => { if(!yes) return;
           $('poUpApply').disabled = true; say('Putting it live…', true);
           post({ password: pw, action: 'apply', name: file.name, rows: got.rows }).then(() => finished('Live. Option Count shows the new benchmarks.')).catch(x => { const b = $('poUpApply'); if(b) b.disabled = false; say(x.message); });
           });

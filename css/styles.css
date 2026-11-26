@@ -2991,3 +2991,14 @@ details[open] > .adm-acc-head .adm-acc-caret{transform:rotate(90deg);}
   .adm-grid, .adm-col{min-width:0;grid-template-columns:minmax(0,1fr);}
   .adm-feed{flex-wrap:wrap;}
 }
+
+/* uploads, phase 2: detection report, flagged rows, live-file panel */
+.po-up-det .po-up-table td.l{text-align:left;}
+.po-up-det b.bad{color:var(--neg);}
+.po-up-issue{margin:6px 0;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--panel);}
+.po-up-issue summary{cursor:pointer;padding:6px 10px;font-size:12.5px;}
+.po-up-issue.bad summary{color:var(--neg);background:var(--neg-bg);}
+.po-up-issue.warn summary{color:var(--warn);background:var(--warn-bg);}
+.po-up-issue .po-up-table{margin:6px 10px;width:calc(100% - 20px);font-size:12px;}
+.po-up-now small.po-up-live{color:var(--pos);font-weight:600;}
+.po-up-now small.po-up-old{color:var(--ink-soft);}
