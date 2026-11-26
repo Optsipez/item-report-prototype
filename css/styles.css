@@ -2808,7 +2808,7 @@ body.adm-on{overflow:hidden;}
 .gal-vbody > .gal-sub{flex:1;min-width:0;padding-bottom:0;}
 .gal-vtitle{width:28px;border-radius:8px;background:var(--primary-weak);border:1px solid var(--line);}
 /* pinned near the top while a long vendor group scrolls past */
-.gal-vtitle span{position:sticky;top:72px;inset:auto;display:block;max-height:calc(100vh - 100px);padding:12px 0;line-height:26px;font-size:13px;}
+.gal-vtitle span{position:sticky;inset:auto;top:72px;display:block;max-height:calc(100vh - 100px);padding:12px 0;line-height:26px;font-size:13px;}
 .gal-vendor{display:flex;align-items:baseline;gap:10px;margin:0;padding-bottom:7px;border-bottom:1px solid var(--line-strong);font-size:15px;font-weight:700;color:var(--ink);}
 .gal-vendor:first-child{margin-top:0;}
 .gal-vendor span{font-weight:500;color:var(--ink-soft);}
