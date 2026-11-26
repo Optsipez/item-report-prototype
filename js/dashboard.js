@@ -1804,7 +1804,7 @@ const SALES_SCOPES = {
 };
 let salesScope = 'KAF';
 const salesCatOf = (cat, dept) => dept === 'Mattress' ? 'M' : cat;   // Mattress stands apart from Furniture
-let salesToMonth = null;   // 0-11, null = latest complete month
+let salesToMonth = null;   // 0-11, null = the running month till date (else the latest complete month)
 // runTo: the running month (sales not yet to its end), pickable as "till date" when it's in
 // the same year as the last complete month. lyPart: it's picked, so last year's same month
 // counts only to the same day (SALES_*_LYTD, see salesLyBucket). ponytail: in January the
@@ -1813,7 +1813,8 @@ function salesPeriod(){
   const done = SALES_AS_OF >= dashMonthEnd(SALES_LAST_MONTH) ? SALES_LAST_MONTH : SALES_LAST_MONTH - 1;
   const cy = 2024 + Math.floor(done / 12), lastTo = done % 12;
   const run = cmpPartial(), runTo = run >= 0 && 2024 + Math.floor(run / 12) === cy ? run % 12 : -1;
-  const to = salesToMonth == null ? lastTo : salesToMonth === runTo ? runTo : Math.min(salesToMonth, lastTo);
+  // not picked: the running month till date when there is one (user, 26-Nov-2026: November up to today), else the last complete month
+  const to = salesToMonth == null ? (runTo >= 0 ? runTo : lastTo) : salesToMonth === runTo ? runTo : Math.min(salesToMonth, lastTo);
   return { done, cy, y0: (cy - 2024) * 12, lastTo, to, runTo, lyPart: to === runTo && runTo >= 0 && cmpLy() >= 0 && typeof SALES_DEPT_LYTD !== 'undefined' };
 }
 // last year to the same day goes into prev (salesBucket leaves that month's full figure out)
