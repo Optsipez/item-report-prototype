@@ -164,7 +164,7 @@ const ACC_TREE = [
   { k: 'sales', label: 'Sales Dashboard', items: [['summary', 'Summary tab'], ['margin', 'Summary: Net Sales, COGS and margin by month'], ['dept', 'Summary: Sales by department'], ['month', 'Summary: Sales by month'],
       ['stock', 'Sales & Stock tab'], ['stores', 'Stores Month on Month tab']] },
   { k: 'compare', label: 'Compare', items: [['picks', 'Top list / your picks'], ['chart', 'Chart over time'], ['drivers', 'What moved Net Sales'], ['movers', 'Biggest movers'], ['table', 'The numbers table']] },
-  { k: 'all', label: 'All Products', items: [] },
+  { k: 'all', label: 'All Products', items: [['export', 'Export to Excel button']], cols: () => typeof accColumnsAll === 'function' ? accColumnsAll() : [] },
   { k: 'gallery', label: 'Pictures', items: [] },
   { k: 'lookup', label: 'Item Lookup', items: [['pricing', 'Pricing'], ['stock', 'Stock & Orders'], ['fob', 'FOB Cost'], ['class', 'Classification'], ['branch', 'Branch Wise tab'], ['overview', 'Overview tab']] },
   { k: 'trip', label: 'Trip Requirement', items: [['summary', 'Summary'], ['table', 'Requirement table']] },

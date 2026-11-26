@@ -42,6 +42,8 @@ $ADMIN_HASH = dirname(dirname(__DIR__)) . '/2xlpurchase-data/admin-pw.hash';
 $ADMIN_PASS_HOURS = 12;
 $HOME = dirname(dirname(__DIR__));
 $file = $HOME . '/2xlpurchase-access.json';
+// Page Access keys a new buyer starts switched off: the old "no vendor names for buyers" default
+$BUYER_OFF = array('all.c.vendorname');
 $REFRESH_REQ = $HOME . '/2xlpurchase-data/refresh-request.json';
 $data = is_file($file) ? json_decode(file_get_contents($file), true) : array();
 if (!is_array($data)) $data = array();
@@ -138,6 +140,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (strlen($pw) < 4) done(400, array('error' => 'Use at least 4 characters for the password'));
     if (isset($data['users'][$id])) done(409, array('error' => 'That ID is already in use'));
     $data['users'][$id] = array('id' => $rawId, 'name' => $name, 'role' => $role);
+    if ($role === 'buyer') $data['view'][$id] = $BUYER_OFF; else unset($data['view'][$id]);
     if ($title !== '') $data['users'][$id]['title'] = $title;
     $data['passwords'][$id] = password_hash($pw, PASSWORD_DEFAULT);
     $data['removed'] = array_values(array_diff($data['removed'], array($id)));   // an ID removed earlier can come back

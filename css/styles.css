@@ -302,7 +302,7 @@ button{font-family:inherit;}
    .no-export on <body> (User Access switches; buyers default to no vendor names). */
 body.no-vendor .vendor-name-only{display:none !important;}
 body.no-fob .fob-only,body.no-lcost .lcost-only{display:none !important;}
-body.no-export #gridExportBtn, body.no-export #tripExport, body.no-export #tripPdf, body.no-export #cmpExport, body.no-export .dash-xl, body.no-export #picsExport{display:none !important;}
+body.no-export #tripExport, body.no-export #tripPdf, body.no-export #cmpExport, body.no-export .dash-xl, body.no-export #picsExport{display:none !important;}
 /* Admin's area: pages signed off and taken off admin's menus (user, 2026-11-16).
    Links from other pages still open them. */
 body.role-admin #navAll, body.role-admin #navLookup{display:none !important;}
@@ -2708,6 +2708,11 @@ body.adm-on{overflow:hidden;}
 .adm-acc-sheet.off .adm-acc-row:not(.adm-acc-head){opacity:.45;}
 .adm-acc-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:7px 0 7px 18px;border-top:1px solid var(--line);font-size:13px;}
 .adm-acc-head{padding-left:0;border-top:0;font-size:14px;}
+.adm-acc-cols{margin:6px 0 4px;border-top:1px solid var(--line);}
+.adm-acc-cols summary{cursor:pointer;padding:8px 0 6px 18px;font-size:13px;font-weight:600;color:var(--ink);}
+.adm-acc-cols summary em{font-style:normal;font-weight:500;color:var(--ink-soft);margin-left:6px;}
+.adm-acc-grp{margin:10px 0 2px 36px;font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--ink-faint);}
+.adm-acc-cols .adm-acc-row{padding-left:36px;}
 .adm-acc-one{margin:2px 0 6px 18px;font-size:12px;color:var(--ink-faint);}
 .adm-acc-sw{width:58px;padding:5px 0;border:1px solid var(--line-strong);border-radius:var(--r-sm);background:var(--panel);color:var(--neg);font:inherit;font-size:12px;font-weight:600;cursor:pointer;}
 .adm-acc-sw.on{background:var(--primary);border-color:var(--primary);color:var(--on-primary);}

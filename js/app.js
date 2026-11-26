@@ -1865,13 +1865,27 @@ const ALL_GROUP_KEYS = COLUMN_LAYOUT.filter(e => e.type === 'group').map(e => e.
 // here once rather than in every render function that touches columns.
 // CURRENT_ROLE comes from js/auth.js (loaded before this file).
 // Leaves out what this person may not see (User Access): vendor names, the FOB group, L-Cost
+// Page Access, columns (stage 2): each column is 'all.c.<field, letters and digits>'; the
+// month strips are one switch each, 'all.g.soldby' / 'all.g.stockin'. Item Code always shows.
+// This replaced the old Vendor names / FOB / L-Cost switches for this sheet (26-Nov-2026).
+const accColSlug = f => String(f).toLowerCase().replace(/[^a-z0-9]+/g, '');
+const accMonthGroup = e => /^(soldby|stockin)/.test(e.key) ? e.key.replace(/-old$/, '') : '';
 function activeColumnLayout(){
-  const v = canSeeVendorName(), f = canSeeFob(), l = canSeeLCost();
-  if(v && f && l) return COLUMN_LAYOUT;
-  return COLUMN_LAYOUT.filter(e => f || e.key !== 'fob').map(entry => {
-    if(entry.type !== 'group') return entry;
-    return Object.assign({}, entry, { cols: entry.cols.filter(c => (v || c.field !== 'Vendor Name') && (l || c.field !== 'L-Cost (Aed)')) });
+  const ok = c => c.field === 'Item Code' || canSeeAcc('all.c.' + accColSlug(c.field));
+  return COLUMN_LAYOUT.filter(e => e.type === 'group' ? !accMonthGroup(e) || canSeeAcc('all.g.' + accMonthGroup(e)) : ok(e))
+    .map(e => e.type !== 'group' || accMonthGroup(e) ? e : Object.assign({}, e, { cols: e.cols.filter(ok) }))
+    .filter(e => e.type !== 'group' || e.cols.length);
+}
+// The admin's Page Access list of this sheet's columns: [{ title, cols: [[key, label]] }]
+function accColumnsAll(){
+  const out = [{ title: 'Main columns', cols: [] }], seen = new Set();
+  COLUMN_LAYOUT.forEach(e => {
+    if(e.type !== 'group'){ if(e.field !== 'Item Code') out[0].cols.push(['all.c.' + accColSlug(e.field), e.label]); return; }
+    const g = accMonthGroup(e);
+    if(g){ if(!seen.has(g)){ seen.add(g); out.push({ title: g === 'soldby' ? 'Sold by Month' : 'Stock In by Month', cols: [['all.g.' + g, 'All 13 months (one switch)']] }); } return; }
+    out.push({ title: e.title.replace('&amp;', '&'), cols: e.cols.map(c => ['all.c.' + accColSlug(c.field), c.label]) });
   });
+  return out;
 }
 // Sensible default: keep the essentials visible first. soldby-old/stockin-old
 // (the oldest 4 of the 13 months) start collapsed on every fresh load —
@@ -3446,8 +3460,9 @@ function renderTripTable(rows){
   return '<div class="dr-wrap trip-wrap"><table class="matrix dr-table"><thead><tr>' + cols + '</tr></thead><tbody>' + body + '</tbody></table></div>';
 }
 // Every Excel/PDF export goes through here: run() only after the right password.
-function withExportPassword(run){
-  if(!canExport()) return alert('Exports are switched off for you. Please ask the admin.');
+// accKey: the sheet's own Page Access export switch (All Products: 'all.export'); without one, the old Export switch
+function withExportPassword(run, accKey){
+  if(accKey ? !canSeeAcc(accKey) : !canExport()) return alert('Exports are switched off for you. Please ask the admin.');
   const overlay = document.getElementById('exportPwOverlay'), form = document.getElementById('exportPwForm');
   const input = document.getElementById('exportPwInput'), err = document.getElementById('exportPwError');
   input.value = ''; err.textContent = ''; overlay.hidden = false; input.focus();
@@ -3831,7 +3846,7 @@ document.getElementById('gridExportBtn').addEventListener('click', e => withExpo
   btn.disabled = true; btn.textContent = 'Exporting…';
   // let the label paint first: a full export takes a moment
   setTimeout(() => { try { gridExport(); } finally { btn.disabled = false; btn.textContent = 'Export to Excel'; } }, 30);
-}));
+}, 'all.export'));
 function getFilteredItems(ignoreCatGroup){
   return ITEMS.filter(item => {
     if(gridFocus && !gridFocus.codes.has(item['Item Code'])) return false;

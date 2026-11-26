@@ -218,7 +218,7 @@ function adminOverviewHtml(st){
    dashboard in it. Only the No's are saved (access.php action "view"), so anything
    added to the app later starts as Yes. A sheet set to No hides it whole; its tables
    keep their own settings for when it's switched back on. */
-let admAccWho = '';
+let admAccWho = '', admAccOpen = new Set();
 function adminPageAccess(st){
   const page = document.getElementById('admPage');
   const A = st.access || {}, people = accessPeople(A);
@@ -235,12 +235,15 @@ function adminPageAccess(st){
       '<button type="button" class="adm-btn ghost sm" id="admAccCopy">Copy</button>' +
       '<button type="button" class="adm-btn ghost sm" id="admAccAll"' + (off.length ? '' : ' disabled') + '>Everything Yes</button>' +
       '<span class="adm-acc-sum">' + (off.length ? admN(off.length) + ' switched off' : 'Sees everything') + '</span></div>' +
-    '<p class="adm-note">Changes reach the person on their next page change or refresh. Vendor names, Export, FOB, L-Cost and COGS &amp; Margin AED stay on the Users page for now; they move in here as the column stage reaches each sheet.</p></div>' +
+    '<p class="adm-note">Changes reach the person on their next page change or refresh. All Products is fully set here, columns and Export included. On the other sheets Vendor names, Export, FOB, L-Cost and COGS &amp; Margin AED still come from the Users page until their columns move in here.</p></div>' +
     ACC_TREE.map(P => {
       const pOn = on(P.k);
       return '<div class="adm-card adm-acc-sheet' + (pOn ? '' : ' off') + '"><div class="adm-acc-row adm-acc-head"><b>' + admEsc(P.label) + '</b>' + sw(P.k, pOn) + '</div>' +
         (P.items.length ? P.items.map(([k, l]) => '<div class="adm-acc-row"><span>' + admEsc(l) + '</span>' + sw(P.k + '.' + k, on(P.k + '.' + k), !pOn) + '</div>').join('')
-          : '<p class="adm-acc-one">One table: the sheet switch covers it.</p>') + '</div>';
+          : P.cols ? '' : '<p class="adm-acc-one">One table: the sheet switch covers it.</p>') +
+        (P.cols ? (() => { const G = P.cols(), keys = G.flatMap(g => g.cols.map(c => c[0])), nOffC = keys.filter(k => !on(k)).length;
+          return '<details class="adm-acc-cols"' + (admAccOpen.has(P.k) ? ' open' : '') + ' data-sheet="' + P.k + '"><summary>Columns <em>' + admN(keys.length) + (nOffC ? ' · ' + admN(nOffC) + ' off' : ' · all Yes') + '</em></summary>' +
+            G.map(g => '<p class="adm-acc-grp">' + admEsc(g.title) + '</p>' + g.cols.map(([k, l]) => '<div class="adm-acc-row"><span>' + admEsc(l) + '</span>' + sw(k, on(k), !pOn) + '</div>').join('')).join('') + '</details>'; })() : '') + '</div>';
     }).join('');
   const save = list => {
     page.querySelectorAll('.adm-acc-sw, #admAccCopy, #admAccAll').forEach(b => { b.disabled = true; });
@@ -248,6 +251,7 @@ function adminPageAccess(st){
       .then(r => r.json()).then(j => { if(j.error) throw new Error(j.error); st.access = j; adminPageAccess(st); })
       .catch(e => { alert(e.message || 'Could not save'); adminPageAccess(st); });
   };
+  page.querySelectorAll('.adm-acc-cols').forEach(d => d.addEventListener('toggle', () => { if(d.open) admAccOpen.add(d.dataset.sheet); else admAccOpen.delete(d.dataset.sheet); }));
   page.querySelector('#admAccWho').onchange = e => { admAccWho = e.target.value; adminPageAccess(st); };
   page.querySelector('#admAccCopy').onclick = () => { const f = page.querySelector('#admAccFrom').value; if(f) save(offOf(f)); };
   page.querySelector('#admAccAll').onclick = () => save([]);
