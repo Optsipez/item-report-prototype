@@ -1496,24 +1496,27 @@ function simChartHtml(C, C2){
   };
   // Graph 2
   const share = x => {
-    const d = Math.round((x.s - x.c) * 10) / 10, st = d > 0.5 ? ['high', '▲', 'More Stock Than Sales'] : d < -0.5 ? ['low', '▼', 'Sales Ahead of Stock'] : ['bal', '=', 'Balanced'];
-    const tip = x.name + '\nShare of total stock: ' + x.s.toFixed(1) + '%\nShare of total sales: ' + x.c.toFixed(1) + '%\nDifference: ' + (d > 0 ? '+' : '') + d.toFixed(1) + ' points (stock share − sales share) · ' + st[2];
+    // from the shown (1-decimal) shares, so 42.5% − 31.3% reads +11.2, never +11.1
+    const sr = Math.round(x.s * 10) / 10, cr = Math.round(x.c * 10) / 10, d = Math.round((sr - cr) * 10) / 10;
+    const st = d > 0.5 ? ['high', '▲', 'Stock Share Higher', 'Review excess'] : d < -0.5 ? ['low', '▼', 'Sales Share Higher', 'Review replenishment'] : ['bal', '=', 'Balanced', ''];
+    const tip = x.name + '\nShare of total stock: ' + sr.toFixed(1) + '%\nShare of total sales: ' + cr.toFixed(1) + '%\nDifference: ' + sr.toFixed(1) + ' − ' + cr.toFixed(1) + ' = ' + (d > 0 ? '+' : '') + d.toFixed(1) + ' points · ' + st[2] + (st[3] ? ' (' + st[3].toLowerCase() + ')' : '');
     return '<div class="simv-track simv-pair" data-tip="' + dashEsc(tip) + '">' + marks(sMax, sMax / 5) +
-      '<b class="simv-bar stock" style="width:' + pc(x.s, sMax) + '"><em>' + x.s.toFixed(1) + '%</em></b>' +
-      '<b class="simv-bar sold" style="width:' + pc(x.c, sMax) + '"><em>' + x.c.toFixed(1) + '%</em></b></div>' +
+      '<b class="simv-bar stock" style="width:' + pc(x.s, sMax) + '"><em>' + sr.toFixed(1) + '%</em></b>' +
+      '<b class="simv-bar sold" style="width:' + pc(x.c, sMax) + '"><em>' + cr.toFixed(1) + '%</em></b></div>' +
       '<div class="simv-val simv-diff ' + st[0] + '">' + (d > 0 ? '+' : d < 0 ? '−' : '') + Math.abs(d).toFixed(1) + ' pts</div>' +
-      '<div class="simv-st">' + pill(st[0], st[1], st[2]) + '</div>';
+      '<div class="simv-st">' + pill(st[0], st[1], st[2]) + (st[3] ? '<small class="simv-hint">' + st[3] + '</small>' : '') + '</div>';
   };
   const which = D.list.length > SIM_CHART_ROWS ? 'biggest ' + SIM_CHART_ROWS + ' of ' + D.list.length + ' by stock' : 'by stock';
   const seg = (k, lv) => '<button type="button" data-set="' + k + '"' + (simChartSet === k ? ' class="on"' : '') + '>By ' + dashEsc(lv ? lv[1] : 'Item') + '</button>';
   const key = (cls, t) => '<span><i class="simv-key ' + cls + '"></i>' + dashEsc(t) + '</span>';
+  const band = '<div class="simv-bandlbl"><span style="left:' + pc(2, cMax) + ';width:' + pc(10, cMax) + '">Healthy target: 2–12 months</span></div>';
   const panel = (title, sub, legend, ax, colHead, body) => '<div class="simv-panel"><h4>' + title + '</h4><p class="simv-sub">' + sub + '</p><div class="simv-legend">' + legend + '</div>' +
     '<div class="simv-row simv-headrow"><div></div><div>' + ax + '</div><div class="simv-ch">' + colHead[0] + '</div><div class="simv-ch">' + colHead[1] + '</div></div>' + body + '</div>';
   return '<section class="dash-card wide simv-card"><h3>Stock cover and balance <span>' + dashEsc(which) + ' · the same rows as the table · click a row to mark it in both · hover for the figures</span></h3>' +
     '<div class="simv-tools"><div class="dash-seg">' + seg('main', C.level) + seg('attr', C2.level) + '</div></div>' +
     '<div class="simv-panels">' +
       panel('How Long Will Our Stock Last?', 'Months of cover: stock and open orders at cost ÷ average monthly COGS. Target: 2–12 months.',
-        key('stock', 'Stock in hand') + key('order', 'On order (open POs)') + key('zone', 'Target 2–12 months'), axis(cMax, cStep, ' mo'), ['Stock · On order', 'Status'],
+        key('stock', 'Stock in hand') + key('order', 'On order (open POs)') + key('zone', 'Target 2–12 months'), band + axis(cMax, cStep, ' mo'), ['Stock · On order', 'Status'],
         rows.map(x => row(x, cover(x))).join('')) +
       panel('Are We Holding the Right Amount of Stock?', 'Each row’s share of total stock against its share of total sales. Difference = stock share − sales share.',
         key('stock', 'Share of stock') + key('sold', 'Share of sales'), axis(sMax, sMax / 5, '%'), ['Difference', 'Status'],
