@@ -57,6 +57,32 @@ function poUpReadSheets(wb){
   out.badDates = bad.n;
   return out;
 }
+// Checks on what was read (26-Nov-2026): counts and a few examples of anything odd, for the
+// warnings before upload. None of these stop the upload; they tell you what to look at.
+function poUpValidate(read){
+  const w = [], ex = (list, f) => list.slice(0, 3).map(f).join(', ') + (list.length > 3 ? '…' : '');
+  if(read.po){
+    const noItem = read.po.filter(r => !r.item), noQty = read.po.filter(r => !(r.qty > 0)), noFob = read.po.filter(r => !(r.fob > 0));
+    const seen = {}, dup = []; read.po.forEach(r => { const k = r.po + '|' + r.item; if(seen[k]) dup.push(r); seen[k] = 1; });
+    if(noItem.length) w.push(noItem.length + ' PO line(s) have no item code (' + ex(noItem, r => r.po) + ').');
+    if(noQty.length) w.push(noQty.length + ' PO line(s) have no quantity or zero (' + ex(noQty, r => r.po + ' / ' + r.item) + ').');
+    if(dup.length) w.push(dup.length + ' PO line(s) repeat the same PO and item (' + ex(dup, r => r.po + ' / ' + r.item) + '); all are kept, so the quantities add up.');
+    if(noFob.length) w.push(noFob.length + ' PO line(s) have no FOB cost, so they add nothing to PO Cost (' + ex(noFob, r => r.po + ' / ' + r.item) + ').');
+  }
+  if(read.log){
+    const noSt = read.log.filter(r => !r[1]), seen = {}, dup = []; read.log.forEach(r => { if(seen[r[0]]) dup.push(r); seen[r[0]] = 1; });
+    if(noSt.length) w.push(noSt.length + ' logistics row(s) have no status (' + ex(noSt, r => r[0]) + ').');
+    if(dup.length) w.push(dup.length + ' PO(s) appear more than once in the logistics sheet; the first row counts (' + ex(dup, r => r[0]) + ').');
+  }
+  if(read.badDates) w.push(read.badDates + ' date cell(s) are text, not real dates, and were left blank.');
+  return w;
+}
+// The first few records found, so you can see the file was read the right way round
+function poUpPreview(read){
+  const t = (head, rows) => '<div class="po-up-prev"><table class="po-up-table"><thead><tr>' + head.map(h => '<th>' + h + '</th>').join('') + '</tr></thead><tbody>' + rows.map(r => '<tr>' + r.map(v => '<td>' + dashEsc(v == null || v === '' ? '—' : v) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>';
+  return (read.po ? '<p class="po-up-sub">PO Data, first ' + Math.min(6, read.po.length) + ' of ' + read.po.length.toLocaleString('en-US') + ' lines</p>' + t(['PO', 'Item', 'Description', 'Qty', 'FOB', 'Ship date'], read.po.slice(0, 6).map(r => [r.po, r.item, String(r.desc).slice(0, 34), r.qty, r.fob, r.ship])) : '') +
+    (read.log ? '<p class="po-up-sub">Logistics Status, first ' + Math.min(6, read.log.length) + ' of ' + read.log.length.toLocaleString('en-US') + ' rows</p>' + t(['PO', 'Status', 'New ETD', 'New ETA'], read.log.slice(0, 6).map(r => r.slice(0, 4))) : '');
+}
 /* For whoever does the upload next: the header row and first line of each sheet,
    copied from the real files of 24-Nov-26. */
 const PO_UP_EXAMPLE = (() => {
@@ -127,7 +153,8 @@ function openPoUpload(){
       say('');
       body.innerHTML = '<p class="po-up-title">Found in ' + dashEsc(file.name) + '</p><ul class="po-up-found">' + (read.po ? '<li><b>PO Data</b>: ' + read.po.length.toLocaleString('en-US') + ' lines</li>' : '<li>PO Data: not in this file, the last upload stays</li>') +
         (read.log ? '<li><b>Logistics Status</b>: ' + read.log.length.toLocaleString('en-US') + ' rows</li>' : '<li>Logistics Status: not in this file, the last upload stays</li>') + '</ul>' +
-        (read.badDates ? '<p class="po-up-warn">' + read.badDates + ' date cell(s) are text, not real dates, and were left blank.</p>' : '') +
+        (() => { const w = poUpValidate(read); return w.length ? '<div class="po-up-checks"><b>Worth a look (' + w.length + ')</b>' + w.map(x => '<p class="po-up-warn">' + dashEsc(x) + '</p>').join('') + '</div>' : '<p class="po-up-good">✓ No problems found in the file.</p>'; })() +
+        poUpPreview(read) +
         (read.po ? '<label class="login-label" for="poUpAsOf">Date of this PO file</label><input id="poUpAsOf" type="date" value="' + new Date().toISOString().slice(0, 10) + '">' : '') + pwRow;
       actions('<button type="button" id="poUpCheck">Check the figures</button>');
       $('poUpCheck').onclick = check;
@@ -146,9 +173,16 @@ function openPoUpload(){
       if(j.noLog) warn.push(j.noLog + ' PO(s) have no logistics entry, so they count as Pending.');
       if(newItems) warn.push(newItems + ' item(s) on these POs are not in the stock data yet, so they will not show on All Products until the next full import.');
       const statuses = Object.keys(A.status).sort().map(k => dashEsc(k) + ' ' + A.status[k]).join(' · ');
+      // which POs come and go, against the PO list live in the app now
+      let poDiff = '';
+      if(read.po && typeof PO_LINES !== 'undefined'){
+        const was = new Set(PO_LINES.map(l => l[0])), now = new Set(read.po.map(r => r.po)), add = [...now].filter(x => !was.has(x)), gone = [...was].filter(x => !now.has(x));
+        const ls = l => l.slice(0, 6).map(dashEsc).join(', ') + (l.length > 6 ? ' and ' + (l.length - 6) + ' more' : '');
+        poDiff = '<p class="po-up-hint"><b>POs added:</b> ' + (add.length ? add.length + ' (' + ls(add) + ')' : 'none') + '<br><b>POs no longer listed:</b> ' + (gone.length ? gone.length + ' (' + ls(gone) + ')' : 'none') + '</p>';
+      }
       body.innerHTML = '<p class="po-up-title">Before it goes live</p><table class="po-up-table"><thead><tr><th></th><th>Now</th><th>After upload</th></tr></thead><tbody>' +
         row('PO lines', num(B.lines), num(A.lines)) + row('POs', num(B.pos), num(A.pos)) + row('Units on order', num(B.qty), num(A.qty)) + row('PO Cost AED', num(B.cost), num(A.cost)) + '</tbody></table>' +
-        '<p class="po-up-hint"><b>Status:</b> ' + statuses + '<br><b>File date:</b> ' + dashEsc(j.asOf) + '</p>' + warn.map(w => '<p class="po-up-warn">' + dashEsc(w) + '</p>').join('') +
+        '<p class="po-up-hint"><b>Status:</b> ' + statuses + '<br><b>File date:</b> ' + dashEsc(j.asOf) + '</p>' + poDiff + warn.map(w => '<p class="po-up-warn">' + dashEsc(w) + '</p>').join('') +
         '<input id="poUpPw" type="hidden" value="' + dashEsc(pwKept) + '">' + (read.po ? '<input id="poUpAsOf" type="hidden" value="' + dashEsc(dateKept) + '">' : '');
       actions('<button type="button" id="poUpApply">Put it live</button><button type="button" id="poUpBack" class="po-up-ghost">Cancel</button>');
       $('poUpBack').onclick = form;
@@ -157,6 +191,7 @@ function openPoUpload(){
     const pwKept = $('poUpPw').value, dateKept = read.po ? $('poUpAsOf').value : '';
   }
   function apply(){
+    if(!confirm('Put this file live now?\nIt replaces the live ' + [read.po && 'PO Data', read.log && 'Logistics Status'].filter(Boolean).join(' and ') + ' for everyone. You can undo it afterwards.')) return;
     $('poUpApply').disabled = true; say('Putting it live…', true);
     post(payload('apply')).then(() => finished('Live. Everyone gets the new PO figures when they next refresh or open the app.')).catch(x => { const b = $('poUpApply'); if(b) b.disabled = false; say(x.message); });
   }

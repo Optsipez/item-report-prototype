@@ -84,18 +84,40 @@ function openOptUpload(){
       const codes = new Set(), names = new Set();
       ITEMS.forEach(it => { codes.add(String(it['PUDA Code'] || '').trim()); names.add(optBenchName(it['PUDA Desc'])); });
       const byCode = got.rows.filter(r => codes.has(r[0])).length, byName = got.rows.filter(r => !codes.has(r[0]) && names.has(optBenchName(r[1]))).length;
-      say('');
-      body.innerHTML = '<p class="po-up-title">Found in ' + dashEsc(file.name) + ' (' + dashEsc(got.sheet) + ')</p><ul class="po-up-found">' +
-        '<li><b>' + got.rows.length + '</b> PUDAs with a benchmark</li><li>' + byCode + ' match our PUDA codes, ' + byName + ' more match by PUDA name</li></ul>' +
-        (got.rows.length - byCode - byName ? '<p class="po-up-warn">' + (got.rows.length - byCode - byName) + ' PUDA(s) match nothing in the stock data, so their benchmark will not show.</p>' : '') +
-        (got.header ? '' : '<p class="po-up-warn">No "PUDA Code" header found: read columns J (code), K (name) and O (benchmark).</p>') + pwRow;
-      actions('<button type="button" id="poUpApply">Put it live</button><button type="button" id="poUpBack" class="po-up-ghost">Cancel</button>');
-      $('poUpBack').onclick = form;
-      $('poUpApply').onclick = () => {
-        $('poUpApply').disabled = true; say('Putting it live…', true);
-        post({ password: $('poUpPw').value, action: 'apply', name: file.name, rows: got.rows }).then(() => finished('Live. Option Count shows the new benchmarks.')).catch(x => { const b = $('poUpApply'); if(b) b.disabled = false; say(x.message); });
-      };
-      $('poUpPw').focus();
+      // checks (26-Nov-2026): duplicates, negatives, zeros; then before vs after against what's live
+      const seen = {}, dup = [], neg = got.rows.filter(r => r[2] < 0), zero = got.rows.filter(r => r[2] === 0);
+      got.rows.forEach(r => { if(seen[r[0]]) dup.push(r[0]); seen[r[0]] = 1; });
+      const ex = l => l.slice(0, 4).map(dashEsc).join(', ') + (l.length > 4 ? '…' : '');
+      const checks = [].concat(dup.length ? [dup.length + ' PUDA code(s) appear more than once (' + ex(dup) + '); the first one counts.'] : [],
+        neg.length ? [neg.length + ' benchmark(s) are below zero (' + ex(neg.map(r => r[0])) + ').'] : [],
+        got.rows.length - byCode - byName ? [(got.rows.length - byCode - byName) + ' PUDA(s) match nothing in the stock data, so their benchmark will not show.'] : [],
+        got.header ? [] : ['No "PUDA Code" header found: read columns J (code), K (name) and O (benchmark).']);
+      return fetch(OPT_UP_URL + '?data=1', { cache: 'no-store' }).then(r => r.json()).catch(() => []).then(live => {
+        const was = {}; (live || []).forEach(r => { if(!(r[0] in was)) was[r[0]] = r[2]; });
+        const now = {}; got.rows.forEach(r => { if(!(r[0] in now)) now[r[0]] = r[2]; });
+        const add = Object.keys(now).filter(k => !(k in was)), gone = Object.keys(was).filter(k => !(k in now)), chg = Object.keys(now).filter(k => k in was && was[k] !== now[k]);
+        const sum = o => Object.values(o).reduce((a, b) => a + (+b || 0), 0);
+        const t = (head, rows) => '<div class="po-up-prev"><table class="po-up-table"><thead><tr>' + head.map(h => '<th>' + h + '</th>').join('') + '</tr></thead><tbody>' + rows.map(r => '<tr>' + r.map(v => '<td>' + dashEsc(v == null ? '—' : v) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>';
+        say('');
+        body.innerHTML = '<p class="po-up-title">Found in ' + dashEsc(file.name) + ' (' + dashEsc(got.sheet) + ')</p><ul class="po-up-found">' +
+          '<li><b>' + got.rows.length + '</b> PUDAs with a benchmark' + (zero.length ? ' (' + zero.length + ' of them 0)' : '') + '</li><li>' + byCode + ' match our PUDA codes, ' + byName + ' more match by PUDA name</li></ul>' +
+          (checks.length ? '<div class="po-up-checks"><b>Worth a look (' + checks.length + ')</b>' + checks.map(c => '<p class="po-up-warn">' + c + '</p>').join('') + '</div>' : '<p class="po-up-good">✓ No problems found in the file.</p>') +
+          '<p class="po-up-sub">First ' + Math.min(6, got.rows.length) + ' rows</p>' + t(['PUDA Code', 'PUDA', 'Benchmark'], got.rows.slice(0, 6)) +
+          '<p class="po-up-title">Before it goes live</p><table class="po-up-table"><thead><tr><th></th><th>Now</th><th>After upload</th></tr></thead><tbody>' +
+            '<tr><td class="l">PUDAs</td><td>' + Object.keys(was).length + '</td><td><b>' + Object.keys(now).length + '</b></td></tr>' +
+            '<tr><td class="l">Benchmark options, total</td><td>' + sum(was) + '</td><td><b>' + sum(now) + '</b></td></tr></tbody></table>' +
+          '<p class="po-up-hint"><b>Added:</b> ' + (add.length ? add.length + ' (' + ex(add) + ')' : 'none') + '<br><b>No longer in the file:</b> ' + (gone.length ? gone.length + ' (' + ex(gone) + ')' : 'none') + '<br><b>Benchmark changed:</b> ' + (chg.length ? chg.length : 'none') + '</p>' +
+          (chg.length ? t(['PUDA Code', 'Now', 'After'], chg.slice(0, 12).map(k => [k, was[k], now[k]])) + (chg.length > 12 ? '<p class="po-up-hint">and ' + (chg.length - 12) + ' more</p>' : '') : '') +
+          (!add.length && !gone.length && !chg.length && live && live.length ? '<p class="po-up-good">This file is the same as the live benchmarks.</p>' : '') + pwRow;
+        actions('<button type="button" id="poUpApply">Put it live</button><button type="button" id="poUpBack" class="po-up-ghost">Cancel</button>');
+        $('poUpBack').onclick = form;
+        $('poUpApply').onclick = () => {
+          if(!confirm('Put these ' + got.rows.length + ' benchmarks live now?\nThey replace the live Option CDGSP for everyone. You can undo it afterwards.')) return;
+          $('poUpApply').disabled = true; say('Putting it live…', true);
+          post({ password: $('poUpPw').value, action: 'apply', name: file.name, rows: got.rows }).then(() => finished('Live. Option Count shows the new benchmarks.')).catch(x => { const b = $('poUpApply'); if(b) b.disabled = false; say(x.message); });
+        };
+        $('poUpPw').focus();
+      });
     }).catch(x => say(x.message));
   }
   function finished(msg){
