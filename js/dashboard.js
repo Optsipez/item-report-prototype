@@ -1884,7 +1884,17 @@ const salesKpiJoin = (main, ...subs) => { const part = p => p.replace('<div clas
    data-tip carries the hover text, shown by salesWireTips(). */
 const salesLegend = items => '<div class="sales-legend">' + items.map(([n, c]) => '<span><i style="background:var(' + c + ')"></i>' + dashEsc(n) + '</span>').join('') + '</div>';
 const salesChartCard = (title, sub, body) => '<section class="dash-card sales-chart"><h3>' + dashEsc(title) + ' <span>' + dashEsc(sub) + '</span></h3>' + body + '</section>';
-function salesLineChart(labels, series){
+// Net Sales by month, last year's line (user, 26-Nov-2026): the running month counts last year only
+// to the same day, as the tables do (lyPart puts that into .prev); every other month is its full .fy.
+// month(m) -> { cur, prev, fy } buckets for month m; returns [last year's values, hover notes]
+function salesLyLine(P, month){
+  const day = typeof SALES_AS_OF !== 'undefined' ? Number(String(SALES_AS_OF).slice(8, 10)) : '';
+  const vals = MONTHS.map((_, m) => P.lyPart && m === P.to ? month(m).prev.net : month(m).fy.net);
+  const notes = MONTHS.map((name, m) => P.lyPart && m === P.to ? { head: name + ' till date: 1–' + day + ' ' + name + ', both years', foot: (P.cy - 1) + ' full month: ' + dashInt(month(m).fy.net) } : null);
+  return [vals, notes];
+}
+// notes: optional text per month, added to that month's hover (the running month's to-the-day comparison)
+function salesLineChart(labels, series, notes){
   const W = 760, H = 330, L = 52, Rt = 14, Tp = 14, B = 26, top = Math.max(1, ...series.flatMap(s => s.vals));
   const step = Math.pow(10, Math.floor(Math.log10(top))), tick = [1, 2, 2.5, 5, 10].map(k => k * step).find(t => top / t <= 5);
   const max = Math.ceil(top / tick) * tick, x = i => L + (W - L - Rt) * (i + .5) / labels.length, y = v => Tp + (H - Tp - B) * (1 - v / max);
@@ -1893,7 +1903,7 @@ function salesLineChart(labels, series){
   const months = labels.map((m, i) => '<text x="' + x(i) + '" y="' + (H - 7) + '" class="ax mid">' + dashEsc(m) + '</text>').join('');
   const lines = series.map(s => { const pts = s.vals.map((v, i) => v ? [x(i), y(v)] : null).filter(Boolean);
     return '<polyline points="' + pts.map(p => p.join(',')).join(' ') + '" class="ln" style="stroke:var(' + s.color + ')"/>' + pts.map(p => '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="4" class="pt" style="fill:var(' + s.color + ')"/>').join(''); }).join('');
-  const hits = labels.map((m, i) => '<rect x="' + (x(i) - (W - L - Rt) / labels.length / 2) + '" y="' + Tp + '" width="' + ((W - L - Rt) / labels.length) + '" height="' + (H - Tp - B) + '" class="hit" data-tip="' + dashEsc(m + '\n' + series.map(s => s.name + ': ' + (s.vals[i] ? dashInt(s.vals[i]) : '–')).join('\n')) + '"/>').join('');
+  const hits = labels.map((m, i) => '<rect x="' + (x(i) - (W - L - Rt) / labels.length / 2) + '" y="' + Tp + '" width="' + ((W - L - Rt) / labels.length) + '" height="' + (H - Tp - B) + '" class="hit" data-tip="' + dashEsc((notes && notes[i] ? notes[i].head : m) + '\n' + series.map(s => s.name + ': ' + (s.vals[i] ? dashInt(s.vals[i]) : '–')).join('\n') + (notes && notes[i] ? '\n' + notes[i].foot : '')) + '"/>').join('');
   return salesLegend(series.map(s => [s.name, s.color])) + '<svg class="sales-line" viewBox="0 0 ' + W + ' ' + H + '" role="img">' + grid + months + lines + hits + '</svg>';
 }
 function salesMultiBars(rows, series){   // rows: { label, vals: [...], texts: [...] }, one bar per series
@@ -2099,7 +2109,7 @@ function salesStoresHtml(){
   const shown = stores.map((s, i) => s.code === salesStoreShow ? section(s, all.T, i + 1) : '').join('');
   const lineOf = byCode[salesStoreShow] || all;
   const charts = '<div class="dash-grid sales-charts">' +
-    salesChartCard('Net Sales by month', lineOf.name + ', this year vs last', salesLineChart(MONTHS, [{ name: String(P.cy), color: '--chart-a', vals: lineOf.months.map(M => M.cur.net) }, { name: String(P.cy - 1), color: '--chart-b', vals: lineOf.months.map(M => M.fy.net) }])) +
+    salesChartCard('Net Sales by month', lineOf.name + ', this year vs last', salesLineChart(MONTHS, [{ name: String(P.cy), color: '--chart-a', vals: lineOf.months.map(M => M.cur.net) }, { name: String(P.cy - 1), color: '--chart-b', vals: salesLyLine(P, m => lineOf.months[m])[0] }], salesLyLine(P, m => lineOf.months[m])[1])) +
     salesChartCard('Net Sales by store', salesPerLabel(P) + ' against the same months last year', salesPairBars([...stores].sort((a, b) => b.T.cur.net - a.T.cur.net).map(s => ({ label: s.name, a: s.T.cur.net, b: s.T.prev.net, aText: dashCompact(s.T.cur.net), bText: dashCompact(s.T.prev.net) })), [String(P.cy), '--chart-a'], [String(P.cy - 1), '--chart-b'])) +
   '</div>';
   const H = salesWideHead('RSP Sales', 'Net Sales');
@@ -2156,6 +2166,8 @@ function salesMonthlyMarginHtml(C, partial){
 }
 function salesSummaryHtml(){
   const C = salesCompute(), per = MONTHS[0] + (C.to ? '–' + MONTHS[C.to] : ''), SC = SALES_SCOPES[salesScope], scopeEsc = dashEsc(SC.label);
+  // one month across the categories shown, for the month chart
+  const sumMonth = m => { const f = k => ({ net: C.cats.reduce((a, c) => a + c.months[m][k].net, 0) }); return { cur: f('cur'), prev: f('prev'), fy: f('fy') }; };
   const pct = salesPct, growth = salesGrowth, money = salesMoney, ranks = salesRanks;
   const nc = salesNoCogs(), nb = salesBlockCols();
   const block = (b, base, rank) => (nc ? '' : '<td class="band-split">' + money(b.cost) + '</td>') + '<td' + (nc ? ' class="band-split"' : '') + '>' + money(b.rsp) + '</td><td><b>' + money(b.net) + '</b></td>' + salesMarginCell(b.net - b.cost, b.net) + '<td>' + pct(b.net, base, 0) + '</td><td>' + (rank || '') + '</td>';
@@ -2199,7 +2211,7 @@ function salesSummaryHtml(){
     '<div class="dash-tiles sales-view-tiles">' + views.map(v => '<button type="button" class="dash-tile sales-view' + (v.id === salesSummaryView ? ' on' : '') + '" data-view="' + v.id + '"><span class="dash-tile-k">' + dashEsc(v.title) + '</span><span class="dash-tile-v">' + dashEsc(v.value) + '</span><span class="dash-tile-n">' + dashEsc(v.note) + '</span></button>').join('') + '</div>' +
     (views.length ? views.find(v => v.id === salesSummaryView).html() : '<p class="dash-empty">No tables here are switched on for you.</p>') + '</div>' +
     '<div class="dash-grid sales-charts">' +
-      salesChartCard('Net Sales by month', SC.label + ', this year vs last', salesLineChart(MONTHS, [{ name: String(C.cy), color: '--chart-a', vals: MONTHS.map((_, m) => C.cats.reduce((a, c) => a + c.months[m].cur.net, 0)) }, { name: String(C.cy - 1), color: '--chart-b', vals: MONTHS.map((_, m) => C.cats.reduce((a, c) => a + c.months[m].fy.net, 0)) }])) +
+      salesChartCard('Net Sales by month', SC.label + ', this year vs last', salesLineChart(MONTHS, [{ name: String(C.cy), color: '--chart-a', vals: MONTHS.map((_, m) => C.cats.reduce((a, c) => a + c.months[m].cur.net, 0)) }, { name: String(C.cy - 1), color: '--chart-b', vals: salesLyLine(salesPeriod(), sumMonth)[0] }], salesLyLine(salesPeriod(), sumMonth)[1])) +
       salesChartCard('L-4-L Growth by department', per + ' ' + C.cy + ' vs ' + (C.cy - 1) + ', best first', salesGrowthBars(salesGrowthRows(C.cats.flatMap(c => c.list)))) +
     '</div></div>';
 }
