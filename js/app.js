@@ -1726,43 +1726,65 @@ function missingPicItems(){
   return ITEMS.filter(it => !has[it['Item Code']])
     .sort((a, b) => rank(a['Current Plan Code']) - rank(b['Current Plan Code']) || a['Item Code'].localeCompare(b['Item Code']));
 }
+// Phase 2 (26-Nov-2026): CPC chips (several at once), an on-sale filter (stock on hand > 0),
+// a priority per item, sortable columns, and two exports (everything / what is shown).
+// Priority: High = CPC A, C or K with stock; Medium = A/C/K without stock, or other CPC with
+// stock; Low = the rest.
+const picsPriority = it => { const live = 'ACK'.includes(it['Current Plan Code'] || '?'), stock = (+it['SOH'] || 0) > 0; return live && stock ? 1 : live || stock ? 2 : 3; };
+const PICS_PRI = ['', 'High', 'Medium', 'Low'];
+let picsF = { q: '', cpc: new Set(), stock: false, sort: 'pri', dir: 1 };
 function openMissingPics(){
-  const $ = id => document.getElementById(id), all = missingPicItems();
-  const search = $('picsSearch'), cpcSel = $('picsCpc');
-  const byCpc = {};
-  all.forEach(it => { const c = it['Current Plan Code'] || '—'; byCpc[c] = (byCpc[c] || 0) + 1; });
-  cpcSel.innerHTML = '<option value="">All CPC</option>' + Object.keys(byCpc).map(c => '<option value="' + escHtml(c) + '">CPC ' + escHtml(c) + ' (' + fmtInt(byCpc[c]) + ')</option>').join('');
-  search.value = '';
+  const $ = id => document.getElementById(id), all = missingPicItems(), F = picsF;
+  const search = $('picsSearch'), cpcOf = it => it['Current Plan Code'] || '—';
+  const byCpc = {}; all.forEach(it => { byCpc[cpcOf(it)] = (byCpc[cpcOf(it)] || 0) + 1; });
+  const cpcs = Object.keys(byCpc).sort((a, b) => (PICS_CPC_ORDER.indexOf(a) + 1 || 99) - (PICS_CPC_ORDER.indexOf(b) + 1 || 99));
+  search.value = F.q;
   const shown = () => {
-    const q = search.value.trim().toLowerCase(), c = cpcSel.value;
-    return all.filter(it => (!c || (it['Current Plan Code'] || '—') === c) &&
-      (!q || (it['Item Code'] + ' ' + it['Vendor Code'] + ' ' + it['Description']).toLowerCase().includes(q)));
+    const q = F.q.trim().toLowerCase();
+    const SORT = { pri: picsPriority, code: it => it['Item Code'], vendor: it => String(it['Vendor Code'] || ''), desc: it => String(it['Description'] || '').toLowerCase(), cpc: it => PICS_CPC_ORDER.indexOf(cpcOf(it)) + 1 || 99, soh: it => +it['SOH'] || 0 };
+    const key = SORT[F.sort], cmp = (x, y) => x < y ? -1 : x > y ? 1 : 0;
+    return all.filter(it => (!F.cpc.size || F.cpc.has(cpcOf(it))) && (!F.stock || (+it['SOH'] || 0) > 0) &&
+      (!q || (it['Item Code'] + ' ' + it['Vendor Code'] + ' ' + it['Description']).toLowerCase().includes(q)))
+      .sort((a, b) => cmp(key(a), key(b)) * F.dir || (F.sort === 'pri' ? (+b['SOH'] || 0) - (+a['SOH'] || 0) : 0) || cmp(a['Item Code'], b['Item Code']));
   };
   let page = 0;
   const PER = 100;   // 100 a page: the full list runs to several thousand rows
   const draw = () => {
     const all2 = shown(), pages = Math.max(1, Math.ceil(all2.length / PER)); page = Math.min(page, pages - 1);
     const rows = all2.slice(page * PER, page * PER + PER);
-    $('picsSub').textContent = fmtInt(all.length) + ' of ' + fmtInt(ITEMS.length) + ' items have no picture' +
-      (all2.length !== all.length ? ' · ' + fmtInt(all2.length) + ' match' : '') + '. The list shrinks as pictures are added.';
+    const pri = [0, 0, 0, 0]; all.forEach(it => pri[picsPriority(it)]++);
+    $('picsSub').textContent = fmtInt(all.length) + ' of ' + fmtInt(ITEMS.length) + ' items have no picture · ' + fmtInt(pri[1]) + ' high priority (on sale, A/C/K, with stock)' +
+      (all2.length !== all.length ? ' · ' + fmtInt(all2.length) + ' match' : '') + '.';
+    $('picsChips').innerHTML = '<span class="pics-chips-l">CPC</span>' + cpcs.map(c => '<button type="button" class="pics-chip' + (F.cpc.has(c) ? ' on' : '') + ('ACK'.includes(c) ? ' live' : '') + '" data-c="' + escHtml(c) + '">' + escHtml(c) + ' <em>' + fmtInt(byCpc[c]) + '</em></button>').join('') +
+      '<button type="button" class="pics-chip stock' + (F.stock ? ' on' : '') + '" id="picsStock" title="Stock on hand above zero">On sale · in stock <em>' + fmtInt(all.filter(it => (+it['SOH'] || 0) > 0).length) + '</em></button>' +
+      (F.cpc.size || F.stock || F.q ? '<button type="button" class="pics-chip clear" id="picsClear">Clear</button>' : '');
+    const th = (k, l, cls) => '<th class="pics-sort' + (cls ? ' ' + cls : '') + (F.sort === k ? ' on' : '') + '" data-s="' + k + '">' + l + (F.sort === k ? (F.dir > 0 ? ' ▴' : ' ▾') : '') + '</th>';
     $('picsList').innerHTML = !rows.length ? '<p class="dr-empty">' + (all.length ? 'No items match.' : 'Every item has a picture.') + '</p>'
-      : '<table class="matrix dr-table pics-table"><thead><tr><th>Item Code</th><th>Vendor Code</th><th class="l">Item Description</th><th>CPC</th></tr></thead><tbody>' +
-        rows.map(it => '<tr><td class="mono">' + escHtml(it['Item Code']) + '</td><td>' + escHtml(it['Vendor Code']) + '</td><td class="l">' + escHtml(it['Description']) + '</td><td class="c">' + escHtml(it['Current Plan Code']) + '</td></tr>').join('') +
+      : '<table class="matrix dr-table pics-table"><thead><tr>' + th('pri', 'Priority') + th('code', 'Item Code') + th('vendor', 'Vendor Code') + th('desc', 'Item Description', 'l') + th('cpc', 'CPC') + th('soh', 'SOH') + '</tr></thead><tbody>' +
+        rows.map(it => { const p = picsPriority(it); return '<tr><td class="c"><span class="pics-pri p' + p + '">' + PICS_PRI[p] + '</span></td><td class="mono">' + escHtml(it['Item Code']) + '</td><td>' + escHtml(it['Vendor Code']) + '</td><td class="l">' + escHtml(it['Description']) + '</td><td class="c">' + escHtml(it['Current Plan Code']) + '</td><td class="r">' + fmtInt(+it['SOH'] || 0) + '</td></tr>'; }).join('') +
         '</tbody></table>' + (pages > 1 ? '<div class="adm-pager"><button type="button" class="adm-btn ghost sm" id="picsPrev"' + (page ? '' : ' disabled') + '>‹ Previous</button><span>' + fmtInt(page * PER + 1) + '–' + fmtInt(Math.min(all2.length, page * PER + PER)) + ' of ' + fmtInt(all2.length) + '</span><button type="button" class="adm-btn ghost sm" id="picsNext"' + (page < pages - 1 ? '' : ' disabled') + '>Next ›</button></div>' : '');
+    $('picsExportShown').textContent = 'Export these (' + fmtInt(all2.length) + ')';
+    $('picsExportShown').disabled = !all2.length;
     const pv = $('picsPrev'), nx = $('picsNext');
     if(pv) pv.onclick = () => { page--; draw(); };
     if(nx) nx.onclick = () => { page++; draw(); };
+    $('picsChips').querySelectorAll('[data-c]').forEach(b => b.onclick = () => { const c = b.dataset.c; F.cpc.has(c) ? F.cpc.delete(c) : F.cpc.add(c); page = 0; draw(); });
+    $('picsStock').onclick = () => { F.stock = !F.stock; page = 0; draw(); };
+    const cl = $('picsClear'); if(cl) cl.onclick = () => { picsF = { q: '', cpc: new Set(), stock: false, sort: F.sort, dir: F.dir }; openMissingPics(); };
+    $('picsList').querySelectorAll('th.pics-sort').forEach(h => h.onclick = () => { const k = h.dataset.s; F.dir = F.sort === k ? -F.dir : (k === 'soh' ? -1 : 1); F.sort = k; page = 0; draw(); });
   };
-  search.oninput = () => { page = 0; draw(); }; cpcSel.onchange = () => { page = 0; draw(); };
+  search.oninput = () => { F.q = search.value; page = 0; draw(); };
   $('picsClose').onclick = () => { $('picsOverlay').hidden = true; };
-  $('picsExport').onclick = () => withExportPassword(() => {
-    const rows = shown();
+  const xl = (rows, what) => withExportPassword(() => {
+    const filt = [F.cpc.size ? 'CPC ' + [...F.cpc].join(', ') : '', F.stock ? 'in stock' : '', F.q ? 'search “' + F.q + '”' : ''].filter(Boolean).join(' · ');
     downloadXlsx('Items Without Pictures.xlsx', 'No Picture', { title: 'Items Without Pictures',
-      subtitle: 'MISSING PICTURES   ·   ' + fmtInt(rows.length) + ' items   ·   ' + dashAsOfText(),
-      header: ['Item Code', 'Vendor Code', 'Item Description', 'CPC'],
-      rows: rows.map(it => [it['Item Code'], it['Vendor Code'], it['Description'], it['Current Plan Code']]),
-      widths: [12, 13, 50, 8], types: ['center', 'center', 'text', 'center'] });
+      subtitle: 'MISSING PICTURES   ·   ' + what + (what === 'FILTERED' && filt ? ' (' + filt + ')' : '') + '   ·   ' + fmtInt(rows.length) + ' items   ·   ' + dashAsOfText(),
+      header: ['Priority', 'Item Code', 'Vendor Code', 'Item Description', 'CPC', 'SOH'],
+      rows: rows.map(it => [PICS_PRI[picsPriority(it)], it['Item Code'], it['Vendor Code'], it['Description'], it['Current Plan Code'], +it['SOH'] || 0]),
+      widths: [10, 12, 13, 50, 8, 10], types: ['center', 'center', 'center', 'text', 'center', 'int'] });
   });
+  $('picsExportShown').onclick = () => xl(shown(), 'FILTERED');
+  $('picsExport').onclick = () => xl(all.slice().sort((a, b) => picsPriority(a) - picsPriority(b) || (+b['SOH'] || 0) - (+a['SOH'] || 0) || a['Item Code'].localeCompare(b['Item Code'])), 'ALL');
   draw();
   $('picsOverlay').hidden = false;
   search.focus();
