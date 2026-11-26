@@ -60,7 +60,12 @@ function dashTickPick(key, label, opts, sel, allText){
     '</div>' : '') + '</div>';
 }
 // POs Expired's Status pick: '' = all, else one of logistics' own statuses (dashLogStatus)
-let dashExpiredView = '';
+// POs Expired: the same two tick-box filters ([] = all)
+let dashExpSt = [], dashExpVend = [];
+// every card tick-box list: data-tick key -> [get, set]
+const DASH_TICKS = { st: [() => dashLandSt, v => { dashLandSt = v; }], vend: [() => dashLandVend, v => { dashLandVend = v; }],
+  est: [() => dashExpSt, v => { dashExpSt = v; }], evend: [() => dashExpVend, v => { dashExpVend = v; }] };
+const dashTicksSet = () => Object.values(DASH_TICKS).some(([g]) => g().length);
 // Logistics' own word for a PO (PO_SHIP[7]) -- Under Process, Short Ship, Next Booking ...,
 // all of which the app counts as Pending. Data imported before it was kept: 'Pending'.
 function dashLogStatus(po){
@@ -610,7 +615,7 @@ function dashExportList(kind, R, landing, scopeLine, vcodeName){
   }
   const ex = R.expiredShown || R.expired;
   return downloadXlsx('POs Expired.xlsx', 'POs Expired', { title: 'POs Expired',
-    subtitle: sub(dashInt(ex.length) + ' POs still Pending with an ETD before ' + dashDate(R.expiredCutoff) + '   ·   Status: ' + (dashExpiredView || 'All')),
+    subtitle: sub(dashInt(ex.length) + ' POs still Pending with an ETD before ' + dashDate(R.expiredCutoff) + '   ·   Status: ' + (dashExpSt.join(', ') || 'All') + '   ·   Vendor: ' + (dashExpVend.join(', ') || 'All')),
     header: ['PO', 'Vendor', 'Status', 'ETD', 'Days since ETD', 'Units', 'Items'],
     types: ['center', 'text', 'text', 'center', 'int', 'int', 'int'], widths: [12, 34, 20, 12, 14, 10, 8],
     rows: ex.map(p => [p.po, vcodeName(p.vendor), p.log, day(p.etd), p.age, p.units, new Set(p.codes).size]) });
@@ -2671,9 +2676,13 @@ function renderDashboard(){
   const landStOpts = DASH_LANDING_ORDER.map(st => [st, st, R.landingPOs.filter(p => p.status === st && vOk(p)).length]).filter(o => o[2] || dashLandSt.includes(o[0]));
   const landVCount = {}; R.landingPOs.filter(stOk).forEach(p => { landVCount[p.vendor] = (landVCount[p.vendor] || 0) + 1; });
   dashLandVend.forEach(v => { if(!(v in landVCount)) landVCount[v] = 0; });
-  const expCount = {}; R.expired.forEach(p => { expCount[p.log] = (expCount[p.log] || 0) + 1; });
-  if(dashExpiredView && !expCount[dashExpiredView]) dashExpiredView = '';
-  const expired = R.expiredShown = dashExpiredView ? R.expired.filter(p => p.log === dashExpiredView) : R.expired;
+  // POs Expired, the same way: each list counts what passes the other list's ticks
+  const eStOk = p => !dashExpSt.length || dashExpSt.includes(p.log), eVOk = p => !dashExpVend.length || dashExpVend.includes(p.vendor);
+  const expired = R.expiredShown = R.expired.filter(p => eStOk(p) && eVOk(p));
+  const expSC = {}, expVC = {};
+  R.expired.filter(eVOk).forEach(p => { expSC[p.log] = (expSC[p.log] || 0) + 1; });
+  R.expired.filter(eStOk).forEach(p => { expVC[p.vendor] = (expVC[p.vendor] || 0) + 1; });
+  dashExpSt.forEach(v => { if(!(v in expSC)) expSC[v] = 0; }); dashExpVend.forEach(v => { if(!(v in expVC)) expVC[v] = 0; });
   const showVendor = canSeeVendorName();
   const vname = c => showVendor ? (R.vendorName[c] || c) : c;
   const vcodeName = c => c + (showVendor && R.vendorName[c] ? ' — ' + R.vendorName[c] : '');
@@ -2704,7 +2713,7 @@ function renderDashboard(){
         '<p class="dash-meta">' + dashEsc(dashSubtitle().replace(/\.$/, '')) + '<span class="dash-meta-dot">·</span><span class="dash-asof">' + dashEsc(dashAsOfText()) + '</span></p>' +
       '</div>' +
       // only Show everything turns orange; the two links stay calm (they still carry the filters)
-      '<div class="dash-links">' + (!dashHeaderCollapsed && (dashScopeIsSet() || dashBandPeriod.mode !== '3') ? '<button type="button" class="dash-btn ghost filters-active-btn" id="dashReset">Show everything</button>' : '') + '<a class="dash-btn ghost" href="#products">All Products &rarr;</a><a class="dash-btn ghost" href="#lookup">Item Lookup &rarr;</a>' +
+      '<div class="dash-links">' + (!dashHeaderCollapsed && (dashScopeIsSet() || dashBandPeriod.mode !== '3' || dashTicksSet()) ? '<button type="button" class="dash-btn ghost filters-active-btn" id="dashReset">Show everything</button>' : '') + '<a class="dash-btn ghost" href="#products">All Products &rarr;</a><a class="dash-btn ghost" href="#lookup">Item Lookup &rarr;</a>' +
         '<button type="button" class="dash-btn ghost" id="dashHeaderToggle" title="' + (dashHeaderCollapsed ? 'Show the Show me bar and Needs attention tiles' : 'Hide the Show me bar and Needs attention tiles, keep just this line') + '">' + (dashHeaderCollapsed ? 'Expand &#9662;' : 'Collapse &#9652;') + '</button>' +
       '</div></div>' +
     (dashHeaderCollapsed ? '' : '<p class="dash-scope-note dash-note">These filters apply to the whole dashboard.</p>' + dashScopeBar(dashScope, dashVendorAmbiguous, { headless: true, noReset: true })) +
@@ -2737,13 +2746,13 @@ function renderDashboard(){
             '<button type="button" class="dash-btn ghost dash-xl" data-xl="soon">Export to Excel</button></div>'
           : '<p class="dash-empty">No POs for these filters.</p>') + '</section>' +
       '<section class="dash-card tone-warn" data-acc="dashboard.expired"><h3>POs Expired <span>still Pending, ETD before ' + dashEsc(dashDate(R.expiredCutoff)) + '</span></h3>' +
-        (R.expired.length ? '<label class="dash-landing-pick" title="Logistics’ own status; the app counts all of these as Pending">Status<select id="dashExpiredView"><option value="">All (' + dashInt(R.expired.length) + ')</option>' +
-          Object.keys(expCount).sort().map(s => '<option value="' + dashEsc(s) + '"' + (s === dashExpiredView ? ' selected' : '') + '>' + dashEsc(s) + ' (' + dashInt(expCount[s]) + ')</option>').join('') + '</select></label>' : '') +
+        (R.expired.length ? '<div class="dash-ticks">' + dashTickPick('est', 'Status', Object.keys(expSC).sort().map(k => [k, k, expSC[k]]), dashExpSt, 'All statuses') +
+          dashTickPick('evend', 'Vendor', Object.keys(expVC).sort().map(v => [v, vcodeName(v), expVC[v]]), dashExpVend, 'All vendors') + '</div>' : '') +
         (expired.length ? '<div class="dash-table-scroll"><table class="dash-table"><thead><tr><th class="l po">PO</th><th class="l vend">Vendor</th><th class="l dash-landing-st">Status</th><th title="Logistics’ New ETD, else the Revised Ship Date, else the Ship Date">ETD</th><th title="Days since the ETD">Days</th><th>Units</th></tr></thead><tbody>' +
           expired.map(p => '<tr class="dash-pick dash-po" data-po="' + dashEsc(p.po) + '" title="Show the items on this PO"><td class="l po"><b class="mono">' + dashEsc(p.po) + '</b></td><td class="l">' + dashEsc(vcodeName(p.vendor)) + '</td><td class="l dash-landing-st">' + dashEsc(p.log) + '</td><td>' + dashEsc(dashDate(p.etd)) + '</td><td class="bad">' + (p.age > 0 ? p.age + ' d ago' : 'in ' + -p.age + ' d') + '</td><td>' + dashInt(p.units) + '</td></tr>').join('') + '</tbody></table></div>' +
             '<div class="dash-card-btns"><button type="button" class="dash-btn ghost dash-more" data-list="expired">See all ' + dashInt(expired.length) + ' POs (' + dashInt(dashPOCodes(expired).size) + ' items) &rarr;</button>' +
             '<button type="button" class="dash-btn ghost dash-xl" data-xl="expired">Export to Excel</button></div>'
-          : '<p class="dash-empty">No Pending POs with an ETD more than 15 days ago.</p>') + '</section>' +
+          : '<p class="dash-empty">' + (R.expired.length ? 'No POs for these filters.' : 'No Pending POs with an ETD more than 15 days ago.') + '</p>') + '</section>' +
       bandT.html +
     '</div>';
 
@@ -2751,7 +2760,7 @@ function renderDashboard(){
   const $ = id => document.getElementById(id);
   root.querySelectorAll('.dash-tile').forEach(b => b.addEventListener('click', () => { dashTab = b.dataset.tab; renderDashboard(); }));
   root.querySelectorAll('.dash-tick').forEach(box => {
-    const key = box.dataset.tick, set = list => { if(key === 'st') dashLandSt = list; else dashLandVend = list; renderDashboard(); };
+    const key = box.dataset.tick, set = list => { DASH_TICKS[key][1](list); renderDashboard(); };
     box.querySelector('.dash-tick-btn').addEventListener('click', e => { e.stopPropagation(); dashLandOpen = dashLandOpen === key ? null : key; dashLandQ = ''; renderDashboard(); });
     const panel = box.querySelector('.dash-tick-panel');
     if(!panel) return;
@@ -2766,7 +2775,6 @@ function renderDashboard(){
       filter(); q.focus();
     }
   });
-  if($('dashExpiredView')) $('dashExpiredView').addEventListener('change', e => { dashExpiredView = e.target.value; renderDashboard(); });
   root.querySelectorAll('.dash-po').forEach(tr => tr.addEventListener('click', () => {
     const p = R.landingPOs.concat(R.expired).find(x => x.po === tr.dataset.po);
     if(p) openGridFocus(p.po, p.codes, null);
@@ -2781,7 +2789,7 @@ function renderDashboard(){
     const suffix = scopeParts.length ? ' – ' + scopeParts.join(' · ') : '';
     if(b.dataset.list){
       const soon = b.dataset.list === 'soon';
-      openGridFocus((soon ? 'Landing soon' : 'POs Expired' + (dashExpiredView ? ' (' + dashExpiredView + ')' : '')) + suffix, dashPOCodes(soon ? landing : expired), null);
+      openGridFocus((soon ? 'Landing soon' : 'POs Expired') + suffix, dashPOCodes(soon ? landing : expired), null);
       return;
     }
     const up = b.dataset.movers === 'up', list = up ? R.risersAll : R.fallersAll;
@@ -2851,7 +2859,7 @@ function renderDashboard(){
   // Show everything also puts the banding period back to the last 3 months --
   // registered first, since the scope bar's own reset handler re-renders.
   const resetBtn = $('dashReset');
-  if(resetBtn) resetBtn.addEventListener('click', () => { dashBandPeriod = { mode: '3', from: null, to: null }; });
+  if(resetBtn) resetBtn.addEventListener('click', () => { dashBandPeriod = { mode: '3', from: null, to: null }; Object.values(DASH_TICKS).forEach(([, set]) => set([])); dashLandOpen = null; });
   if(!dashHeaderCollapsed) dashWireScopeBar(root, renderDashboard, DASH_SLOT);
   const headerToggle = $('dashHeaderToggle');
   if(headerToggle) headerToggle.addEventListener('click', () => { dashHeaderCollapsed = !dashHeaderCollapsed; renderDashboard(); });
