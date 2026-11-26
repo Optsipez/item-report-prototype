@@ -132,7 +132,7 @@ function adminGo(k){
 function adminDataReady(){
   if(!document.getElementById('adminConsole') || document.getElementById('adminConsole').hidden) return;
   const S = ADMIN_SECTIONS.find(s => s.k === adminSection);
-  if(adminSection === 'overview' || (S && S.panel && !document.getElementById('admHost').dataset.k)) adminGo(adminSection);
+  if(adminSection === 'overview' || adminSection === 'pageacc' || (S && S.panel && !document.getElementById('admHost').dataset.k)) adminGo(adminSection);
 }
 window.addEventListener('load', adminDataReady);
 function adminPeople(st){
