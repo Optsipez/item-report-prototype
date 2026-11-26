@@ -126,12 +126,34 @@ const DASH_ACC_COLS = [
   ['expired', 'POs Expired table (and its Excel)', [['vendor', 'Vendor'], ['status', 'Status'], ['etd', 'ETD'], ['days', 'Days'], ['units', 'Units']]],
 ];
 const accSlug = t => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+// With a group row above (SIM PIM, Option Count) a column's key is '<group>.<column>', and
+// 'base.g.<group>' switches the whole group; group headings shrink or go with their columns.
+const accLeafKeys = t => {
+  const rows = [...t.tHead.rows], leaf = rows[rows.length - 1], grp = rows.length > 1 ? rows[0] : null, gOf = [];
+  if(grp){ let i = 0; [...grp.cells].forEach(th => { const k = th.dataset.k || accSlug(th.textContent); for(let j = 0; j < th.colSpan; j++) gOf[i++] = k; }); }
+  return { leaf, grp, keys: [...leaf.cells].map((th, i) => [gOf[i] || '', th.dataset.k || accSlug(th.firstChild && th.firstChild.textContent)]) };
+};
 function accDropCols(root){
   root.querySelectorAll('table[data-cols]').forEach(t => {
-    const base = t.dataset.cols, hr = t.tHead && t.tHead.rows[t.tHead.rows.length - 1];
-    if(!hr) return;
-    const kill = [...hr.cells].map((th, i) => [i, th.dataset.k || accSlug(th.firstChild && th.firstChild.textContent)]).filter(([, k]) => k && !canSeeAcc(base + '.c.' + k)).map(([i]) => i).reverse();
-    if(kill.length) [...t.rows].forEach(r => kill.forEach(i => { if(r.cells[i]) r.cells[i].remove(); }));
+    if(!t.tHead) return;
+    const base = t.dataset.cols, { leaf, grp, keys } = accLeafKeys(t);
+    const kill = keys.map(([g, k], i) => [i, g ? !canSeeAcc(base + '.g.' + g) || !canSeeAcc(base + '.c.' + g + '.' + k) : !!k && !canSeeAcc(base + '.c.' + k)]).filter(x => x[1]).map(x => x[0]);
+    if(!kill.length) return;
+    if(grp){ let i = 0; [...grp.cells].forEach(th => { const span = th.colSpan, n = kill.filter(k => k >= i && k < i + span).length; i += span; if(n === span) th.remove(); else th.colSpan = span - n; }); }
+    kill.reverse(); [leaf, ...[...t.tBodies].flatMap(b => [...b.rows]), ...(t.tFoot ? [...t.tFoot.rows] : [])].forEach(r => kill.forEach(i => { if(r.cells[i]) r.cells[i].remove(); }));
+  });
+}
+// Sales Dashboard: hidden in place (its block switches count cells by position). Only headings
+// with data-k take part: a column goes when 'base.c.<k>' is No or its group's 'base.g.<k>' is.
+function accHideCols(root){
+  root.querySelectorAll('table[data-hide-cols]').forEach(t => {
+    if(!t.tHead) return;
+    const base = t.dataset.hideCols, rows = [...t.tHead.rows], leaf = rows[rows.length - 1], grp = rows.length > 1 ? rows[0] : null, gOf = [];
+    if(grp){ let i = 0; [...grp.cells].forEach(th => { th.dataset.span = th.dataset.span || th.colSpan; for(let j = 0; j < +th.dataset.span; j++) gOf[i++] = th.dataset.k || ''; }); }
+    const off = new Set([...leaf.cells].map((th, i) => [i, (gOf[i] && !canSeeAcc(base + '.g.' + gOf[i])) || (th.dataset.k && !canSeeAcc(base + '.c.' + th.dataset.k))]).filter(x => x[1]).map(x => x[0]));
+    if(!off.size) return;
+    [leaf, ...[...t.tBodies].flatMap(b => [...b.rows])].forEach(r => { if([...r.cells].some(c => c.colSpan > 1)) return; off.forEach(i => { if(r.cells[i]) r.cells[i].style.display = 'none'; }); });
+    if(grp){ let i = 0; [...grp.cells].forEach(th => { const span = +th.dataset.span, n = [...off].filter(k => k >= i && k < i + span).length; i += span; if(n === span) th.style.display = 'none'; else th.colSpan = span - n; }); }
   });
 }
 // an export's columns, less the switched-off ones; alias: export heading -> column key ('' = always kept)
@@ -1448,7 +1470,7 @@ function simReportHtml(C){
   };
   const name = r => !L ? r.k : L[0] === 'life' ? lifestyleLabel(r.k) : r.k || '(blank)';
   const rowName = r => !L ? '<b class="mono">' + dashEsc(r.k) + '</b> ' + dashEsc(r.it['Description'] || '') : '<b>' + dashEsc(name(r)) + '</b>';
-  const table = '<div class="band-wrap"><table class="dash-table band-table sim-table"><thead><tr class="band-grp"><th></th><th colspan="2">Stock</th><th colspan="2" class="band-split">On order</th><th colspan="2" class="band-split">Avg sales / month</th><th class="band-split" title="Consignment + Mattress">Cons + Mattress</th><th colspan="2" class="band-split">SIM (months)</th><th colspan="2" class="band-split">PIM (months)</th><th colspan="2" class="band-split">Contribution</th></tr>' +
+  const table = '<div class="band-wrap"><table class="dash-table band-table sim-table" data-cols="simpim.main"><thead><tr class="band-grp"><th></th><th colspan="2">Stock</th><th colspan="2" class="band-split">On order</th><th colspan="2" class="band-split">Avg sales / month</th><th class="band-split" title="Consignment + Mattress">Cons + Mattress</th><th colspan="2" class="band-split">SIM (months)</th><th colspan="2" class="band-split">PIM (months)</th><th colspan="2" class="band-split">Contribution</th></tr>' +
     '<tr><th class="l">' + dashEsc(label) + '</th><th>Qty</th><th>Cost</th><th class="band-split">Qty</th><th>PO Cost</th><th class="band-split">Qty</th><th>COGS</th><th class="band-split" title="Net sales × 25% × non-consignment margin, a month">Calculated COGS</th><th class="band-split">Qty</th><th>Value</th><th class="band-split">Qty</th><th>Value</th><th class="band-split">% of stock</th><th>% of sales</th></tr></thead><tbody>' +
     C.list.map(r => '<tr><td class="l">' + rowName(r) + '</td>' + cells(r) + '</tr>').join('') + '<tr class="band-total"><td class="l"><b>Total</b></td>' + cells(T) + '</tr></tbody></table></div>';
   return { table };
@@ -1563,6 +1585,7 @@ function renderSimPim(){
       grpExtra: simScope.grp === 'KAF' ? '<label class="sim-consmat" title="Ticked: consignment items and Mattress count. Unticked: both are left out of stock, orders and sales."><input type="checkbox" id="simConsMat"' + (simInclConsMat ? ' checked' : '') + '> Consignment + Mattress</label>' : '' })) +
     '</div>' +
     '<div class="sim-stack">' + accTag('simpim.chart', simChartHtml(CG)) + accTag('simpim.main', card) + '</div>';
+  accDropCols(root);   // Page Access columns
   if(!root.dataset.tips){ root.dataset.tips = '1'; salesWireTips(root); }
   dashWireScopeBar(root, renderSimPim, SIM_SLOT);   // the top filters
   root.querySelector('#simHeaderToggle').addEventListener('click', () => { simHeaderCollapsed = !simHeaderCollapsed; renderSimPim(); });
@@ -1701,7 +1724,7 @@ function optTableHtml(C){
     r.fuQ.map((v, i) => '<td' + (i ? '' : ' class="band-split"') + '>' + n0(v) + '</td>').join('');
   const th = (t, tip, cls) => '<th' + (cls ? ' class="' + cls + '"' : '') + (tip ? ' title="' + dashEsc(tip) + '"' : '') + '>' + t + '</th>';
   const heads = list => list.map((t, i) => th(t, '', i ? '' : 'band-split')).join('');
-  return '<div class="band-wrap opt-wrap"><table class="dash-table band-table opt-table"><thead>' +
+  return '<div class="band-wrap opt-wrap"><table class="dash-table band-table opt-table" data-cols="options.table"><thead>' +
     '<tr class="band-grp"><th></th><th colspan="5">Stock &amp; sales</th><th colspan="4" class="band-split">Options</th><th colspan="4" class="band-split">Cover (months)</th>' +
       '<th colspan="4" class="band-split">Upcoming order options</th><th colspan="' + fut.length + '" class="band-split">Future order options (Pending, by ETA)</th>' +
       '<th colspan="4" class="band-split">Upcoming order qty</th><th colspan="' + fut.length + '" class="band-split">Future order qty (Pending, by ETA)</th></tr>' +
@@ -1742,6 +1765,7 @@ function renderOptions(){
       (optBench.code.size ? '' : '<p class="band-period-note opt-note">Benchmark, Need, Cont % and Bal to arrange fill in once the admin uploads the Option CDGSP sheet.</p>') +
       (C.list.length ? optTableHtml(C) : '<p class="dash-empty">Nothing matches these filters.</p>') + '</section>';
   dashWireScopeBar(root, renderOptions, OPT_SLOT);
+  accDropCols(root);   // Page Access columns
   root.querySelector('#optHeaderToggle').addEventListener('click', () => { optHeaderCollapsed = !optHeaderCollapsed; renderOptions(); });
 }
 /* ---------- Sales Dashboard: department sales, K+A+F, W+O+S or ALL ----------
@@ -1914,10 +1938,9 @@ function salesWideCells(R, base, rk){
 function salesWideHead(was, now){
   const P = salesPeriod(), per = MONTHS[0] + (P.to ? '–' + MONTHS[P.to] : '');
   const nc = salesNoCogs(), n = salesBlockCols();
-  const h = nc ? '<th class="band-split">' + was + '</th><th>' + now + '</th><th>Margin %</th><th>Cont %</th><th>Rank</th>'
-    : '<th class="band-split">Sales Cost</th><th>' + was + '</th><th>' + now + '</th><th>Margin %</th><th>Cont %</th><th>Rank</th>';
-  return { grp: '<th colspan="' + (n + 1) + '" class="band-split">Sales L-4-L · ' + dashEsc(per) + ' ' + P.cy + '</th><th colspan="' + n + '" class="band-split">Sales L-4-L · ' + dashEsc(per) + ' ' + (P.cy - 1) + '</th><th colspan="' + (n + 1) + '" class="band-split">YTD Sales · Jan–Dec ' + (P.cy - 1) + '</th>',
-    cols: h + '<th>L4L Growth</th>' + h + h + '<th>YTD Growth</th>' };
+  const h = (nc ? '' : '<th class="band-split" data-k="cost">Sales Cost</th>') + '<th' + (nc ? ' class="band-split"' : '') + ' data-k="rsp">' + was + '</th><th data-k="net">' + now + '</th><th data-k="margin">Margin %</th><th data-k="cont">Cont %</th><th data-k="rank">Rank</th>';
+  return { grp: '<th colspan="' + (n + 1) + '" class="band-split" data-k="cy">Sales L-4-L · ' + dashEsc(per) + ' ' + P.cy + '</th><th colspan="' + n + '" class="band-split" data-k="ly">Sales L-4-L · ' + dashEsc(per) + ' ' + (P.cy - 1) + '</th><th colspan="' + (n + 1) + '" class="band-split" data-k="ytd">YTD Sales · Jan–Dec ' + (P.cy - 1) + '</th>',
+    cols: h + '<th data-k="l4l">L4L Growth</th>' + h + h + '<th data-k="ytdg">YTD Growth</th>' };
 }
 
 /* ---------- Sales & Stock: category and department, with a filtered copy ----------
@@ -1994,7 +2017,7 @@ function salesStockTable(S){
   const section = g => { const r = salesRankBy(g.list), s = stockRanks(g.list);
     return salesSection(g.name + ' departments', cols) + g.list.map(R => row((R.code ? Number(R.code) + ' ' : '') + R.name, R, g.T, r, s)).join('') + total(g.name + ' Total', g.T, g.T); };
   const H = salesWideHead('Sales Was', 'Sales Now');
-  return '<div class="band-wrap"><table class="dash-table band-table sales-table sales-stock"><thead><tr class="band-grp"><th></th><th colspan="' + (nc ? 3 : 7) + '" class="band-split">SIM / PIM · ' + salesAvgMonths + '-month average</th>' + H.grp + '<th colspan="6" class="band-split">Stock Cost</th><th colspan="4" class="band-split">Stock Qty</th><th colspan="4" class="band-split">Stock Options</th></tr>' +
+  return '<div class="band-wrap"><table class="dash-table band-table sales-table sales-stock" data-hide-cols="sales"><thead><tr class="band-grp"><th></th><th colspan="' + (nc ? 3 : 7) + '" class="band-split" data-k="simpim">SIM / PIM · ' + salesAvgMonths + '-month average</th>' + H.grp + '<th colspan="6" class="band-split" data-k="stockcost">Stock Cost</th><th colspan="4" class="band-split" data-k="stockqty">Stock Qty</th><th colspan="4" class="band-split" data-k="stockopt">Stock Options</th></tr>' +
     '<tr><th class="l">Department</th><th class="band-split">Avg Sold Qty</th><th>SIM Qty</th><th>PIM Qty</th>' + (nc ? '' : '<th>SIM COGS</th><th>PIM COGS</th><th>Avg Cont %</th><th>Avg COGS</th>') + H.cols +
     '<th class="band-split">Stock Rank</th><th>Stock Cont %</th><th>SOH Cost</th><th>PO Cost</th><th>W-H Cost</th><th>S-R Cost</th><th class="band-split">SOH</th><th>PO</th><th>W-H</th><th>S-R</th><th class="band-split">SOH</th><th>PO</th><th>W-H</th><th>S-R</th></tr></thead><tbody>' +
     (kaf.length ? salesSection('Categories', cols) + kaf.map((g, i) => row(g.name, kafT[i], S.K, rk, sr)).join('') + total('K+A+F Total', S.K, S.K) : '') +
@@ -2133,10 +2156,10 @@ function salesSummaryHtml(){
       return salesSection(c.name + ' by month', 3 * nb + 3) + c.months.map(M => '<tr><td class="l">' + dashEsc(M.name) + '</td>' + rowCells(M, c.T, rk) + '</tr>').join('') +
         '<tr class="band-total"><td class="l"><b>' + dashEsc(c.name) + ' Total</b></td>' + rowCells(c.T, c.T) + '</tr>';
     }).join('');
-  const blockHead = nc ? '<th class="band-split">RSP Sales</th><th>Net Sales</th><th>Margin %</th><th>Cont %</th><th>Rank</th>' : '<th class="band-split">Sales Cost</th><th>RSP Sales</th><th>Net Sales</th><th>Margin %</th><th>Cont %</th><th>Rank</th>';
+  const blockHead = (nc ? '' : '<th class="band-split" data-k="cost">Sales Cost</th>') + '<th' + (nc ? ' class="band-split"' : '') + ' data-k="rsp">RSP Sales</th><th data-k="net">Net Sales</th><th data-k="margin">Margin %</th><th data-k="cont">Cont %</th><th data-k="rank">Rank</th>';
   const partial = C.cy === 2024 + Math.floor(SALES_LAST_MONTH / 12) && SALES_LAST_MONTH % 12 > C.lastTo ? SALES_LAST_MONTH % 12 : -1;
-  const summaryTable = (first, body, hasCat) => '<div class="band-wrap"><table class="dash-table band-table sales-table' + (hasCat ? ' has-cat' : '') + '"><thead><tr class="band-grp">' + (hasCat ? '<th></th>' : '') + '<th></th><th></th><th colspan="' + nb + '" class="band-split">Sales L-4-L · ' + dashEsc(per) + ' ' + C.cy + '</th><th colspan="' + nb + '" class="band-split">Sales L-4-L · ' + dashEsc(per) + ' ' + (C.cy - 1) + '</th><th colspan="' + (nb + 1) + '" class="band-split">YTD Sales · Jan–Dec ' + (C.cy - 1) + '</th></tr>' +
-      '<tr>' + (hasCat ? '<th class="sales-cat">Category</th>' : '') + '<th class="l">' + first + '</th><th>L4L Growth</th>' + blockHead + blockHead + blockHead + '<th>YTD Growth</th></tr></thead><tbody>' + body + '</tbody></table></div>';
+  const summaryTable = (first, body, hasCat) => '<div class="band-wrap"><table class="dash-table band-table sales-table' + (hasCat ? ' has-cat' : '') + '" data-hide-cols="sales"><thead><tr class="band-grp">' + (hasCat ? '<th></th>' : '') + '<th></th><th></th><th colspan="' + nb + '" class="band-split" data-k="cy">Sales L-4-L · ' + dashEsc(per) + ' ' + C.cy + '</th><th colspan="' + nb + '" class="band-split" data-k="ly">Sales L-4-L · ' + dashEsc(per) + ' ' + (C.cy - 1) + '</th><th colspan="' + (nb + 1) + '" class="band-split" data-k="ytd">YTD Sales · Jan–Dec ' + (C.cy - 1) + '</th></tr>' +
+      '<tr>' + (hasCat ? '<th class="sales-cat">Category</th>' : '') + '<th class="l">' + first + '</th><th data-k="l4l">L4L Growth</th>' + blockHead + blockHead + blockHead + '<th data-k="ytdg">YTD Growth</th></tr></thead><tbody>' + body + '</tbody></table></div>';
   const T = C.T;
   // After the charts, one table at a time, switched by boxes as on the Stock Dashboard
   const thisYear = T.mCurN.reduce((a, v) => a + v, 0), deptCount = C.cats.reduce((a, c) => a + c.list.length, 0);
@@ -2671,6 +2694,7 @@ function renderSales(){
     extra + '<span class="band-period-note">L-4-L: the same months in both years, every store' + (P.lyPart ? '; ' + MONTHS[P.to] + ' last year only to ' + dashEsc(dashDate(SALES_LY_TO)) : '') + '</span></div>' +
     (salesTab === 'stock' ? salesStockHtml() : salesTab === 'stores' ? salesStoresHtml() : salesSummaryHtml());
   salesApplyBlocks(root);
+  accHideCols(root);   // Page Access columns (after the block switches, which reset cells)
   // Every table also carries its heading down its left side, read bottom to top
   root.querySelectorAll('section.dash-bands .band-wrap').forEach(w => {
     const title = w.closest('section').querySelector('h3').firstChild.textContent.trim(), box = document.createElement('div');
