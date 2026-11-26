@@ -1492,7 +1492,12 @@ function simChartHtml(D){
   if(!D.list.length) return '';
   const nm = r => !L ? r.k + ' ' + (r.it['Description'] || '') : L[0] === 'life' ? lifestyleLabel(r.k) : r.k || '(blank)';
   // every row, biggest stock first (user, 26-Nov-2026: the old top-15 cut hid most Groups and Sub Groups)
-  const rows = D.list.map((r, i) => { const a = r.cogs / n;
+  // By Department: the Sales Dashboard's order (user, 26-Nov-2026): category F, A, K, M, W, O, S,
+  // then department code inside each; every other level: biggest stock first
+  const deptRank = r => { const cat = salesCatOf(r.it['Catg Code'], r.k), ci = SALES_SCOPES.ALL.cats.indexOf(cat);
+    return (ci < 0 ? 99 : ci) * 1000 + (Number((SALES_DEPTS.find(d => d[0] === r.it['Catg Code'] && d[3] === r.k) || [])[2]) || 999); };
+  const ordered = simChartSet === 'dept' ? D.list.slice().sort((a, b) => deptRank(a) - deptRank(b)) : D.list;
+  const rows = ordered.map((r, i) => { const a = r.cogs / n;
     return { i, r, name: nm(r), sim: a > 0 ? r.cost / a : null, pim: a > 0 ? r.poCost / a : null, s: dashPct(r.cost, D.T.cost) || 0, c: dashPct(r.cogs, D.T.cogs) || 0 }; });
   const top = Math.max(0, ...rows.map(x => x.sim == null ? 0 : x.sim + x.pim));
   const cMax = [12, 18, 24, 36, 48].find(v => v >= top) || 48, cStep = cMax > 24 ? 12 : 6;
@@ -1530,7 +1535,7 @@ function simChartHtml(D){
       '<div class="simv-val simv-diff ' + st[0] + '">' + (d > 0 ? '+' : d < 0 ? '−' : '') + Math.abs(d).toFixed(1) + ' pts</div>' +
       '<div class="simv-st">' + pill(st[0], st[1], st[2]) + (st[3] ? '<small class="simv-hint">' + st[3] + '</small>' : '') + '</div>';
   };
-  const which = 'all ' + D.list.length + ', biggest stock first';
+  const which = 'all ' + D.list.length + (simChartSet === 'dept' ? ', in department order' : ', biggest stock first');
   const seg = (k, l) => '<button type="button" data-set="' + k + '"' + (simChartSet === k ? ' class="on"' : '') + '>By ' + dashEsc(l) + '</button>';
   const key = (cls, t) => '<span><i class="simv-key ' + cls + '"></i>' + dashEsc(t) + '</span>';
   const band = '<div class="simv-bandlbl"><span style="left:' + pc(2, cMax) + ';width:' + pc(10, cMax) + '">Healthy target: 2–12 months</span></div>';
