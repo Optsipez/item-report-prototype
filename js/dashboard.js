@@ -1487,6 +1487,8 @@ function simReportHtml(C){
 // always inside the top filters (the table keeps its own drill-down)
 const SIM_CHART_LEVELS = [['cat', 'Category'], ['dept', 'Department'], ['group', 'Group'], ['sub', 'Sub Group'], ['puda', 'PUDA']];
 let simChartSet = 'cat', simChartSel = null;
+// Quantity / Value switch under Display Filter (27-Nov-2026): what the two graphs measure
+let simBasis = 'value';
 // the agreed department order (memory: department-order): category F, A, K, M, W, O, S, then department code
 const simDeptRank = r => { const cat = salesCatOf(r.it['Catg Code'], r.k), ci = SALES_SCOPES.ALL.cats.indexOf(cat);
   return (ci < 0 ? 99 : ci) * 1000 + (Number((SALES_DEPTS.find(d => d[0] === r.it['Catg Code'] && d[3] === r.k) || [])[2]) || 999); };
@@ -1506,8 +1508,10 @@ function simChartHtml(D, filters){
   // By Department: the Sales Dashboard's order (user, 26-Nov-2026): category F, A, K, M, W, O, S,
   // then department code inside each; every other level: biggest stock first
   const ordered = simChartSet === 'dept' ? simDeptSort(D.list) : D.list;
-  const rows = ordered.map((r, i) => { const a = r.cogs / n;
-    return { i, r, name: nm(r), sim: a > 0 ? r.cost / a : null, pim: a > 0 ? r.poCost / a : null, s: dashPct(r.cost, D.T.cost) || 0, c: dashPct(r.cogs, D.T.cogs) || 0 }; });
+  // Value: stock / orders at cost against average COGS; Quantity: units against average units sold
+  const Q = simBasis === 'qty', stk = r => Q ? r.units : r.cost, ord = r => Q ? r.poQty : r.poCost, sold = r => Q ? r.sUnits : r.cogs;
+  const rows = ordered.map((r, i) => { const a = sold(r) / n;
+    return { i, r, name: nm(r), sim: a > 0 ? stk(r) / a : null, pim: a > 0 ? ord(r) / a : null, s: dashPct(stk(r), stk(D.T)) || 0, c: dashPct(sold(r), sold(D.T)) || 0 }; });
   const top = Math.max(0, ...rows.map(x => x.sim == null ? 0 : x.sim + x.pim));
   const cMax = [12, 18, 24, 36, 48].find(v => v >= top) || 48, cStep = cMax > 24 ? 12 : 6;
   const sMax = [5, 10, 20, 25, 50, 75, 100].find(v => v >= Math.max(1, ...rows.map(x => Math.max(x.s, x.c))));
@@ -1516,7 +1520,7 @@ function simChartHtml(D, filters){
   const axis = (max, step, unit) => { let h = ''; for(let v = 0; v <= max + 1e-9; v += step) h += '<span style="left:' + pc(v, max) + '">' + v + unit + '</span>'; return '<div class="simv-axis">' + h + '</div>'; };
   const m1 = v => v.toFixed(1);
   const pill = (cls, icon, t) => '<span class="simv-pill ' + cls + '"><i aria-hidden="true">' + icon + '</i>' + t + '</span>';
-  const name = x => '<div class="simv-name" title="' + dashEsc(x.name) + '"><b>' + dashEsc(x.name) + '</b><small>' + dashCompact(x.r.cost) + ' stock · ' + dashCompact(x.r.cogs / n) + ' sales/mo</small></div>';
+  const name = x => '<div class="simv-name" title="' + dashEsc(x.name) + '"><b>' + dashEsc(x.name) + '</b><small>' + (Q ? dashInt(x.r.units) + ' units · ' + dashInt(x.r.sUnits / n) + ' sold/mo' : dashCompact(x.r.cost) + ' stock · ' + dashCompact(x.r.cogs / n) + ' sales/mo') + '</small></div>';
   const row = (x, cells) => '<div class="simv-row' + (simChartSel === x.i ? ' sel' : '') + '" data-row="' + x.i + '">' + name(x) + cells + '</div>';
   // Graph 1
   const cover = x => {
@@ -1524,7 +1528,7 @@ function simChartHtml(D, filters){
     // the total is the sum of the two shown figures, so 4.5 + 6.6 reads 11.1, not 11.0
     const tot = Math.round(x.sim * 10) / 10 + Math.round(x.pim * 10) / 10, sv = Math.min(x.sim, cMax), p = Math.max(0, Math.min(x.pim, cMax - sv)), end = Math.min(tot, cMax);
     // no target band or status any more (user, 27-Nov-2026)
-    const tip = x.name + '\nStock: ' + m1(x.sim) + ' months (stock at cost ÷ avg COGS a month)\nOn order: ' + m1(x.pim) + ' months (open POs at cost ÷ avg COGS a month)\nTotal cover: ' + m1(tot) + ' months' + (tot > cMax ? '\n(bar cut at ' + cMax + ')' : '');
+    const tip = x.name + '\nStock: ' + m1(x.sim) + (Q ? ' months (stock units ÷ avg units sold a month)\nOn order: ' + m1(x.pim) + ' months (open PO units ÷ avg units sold a month)' : ' months (stock at cost ÷ avg COGS a month)\nOn order: ' + m1(x.pim) + ' months (open POs at cost ÷ avg COGS a month)') + '\nTotal cover: ' + m1(tot) + ' months' + (tot > cMax ? '\n(bar cut at ' + cMax + ')' : '');
     return '<div class="simv-track" data-tip="' + dashEsc(tip) + '">' + marks(cMax, cStep) +
       (sv > 0 ? '<b class="simv-seg stock" style="width:' + pc(sv, cMax) + '"></b>' : '') +
       (p > 0 ? '<b class="simv-seg order" style="left:' + pc(sv, cMax) + ';width:' + pc(p, cMax) + '"></b>' : '') +
@@ -1536,7 +1540,7 @@ function simChartHtml(D, filters){
     // from the shown (1-decimal) shares, so 42.5% − 31.3% reads +11.2, never +11.1
     const sr = Math.round(x.s * 10) / 10, cr = Math.round(x.c * 10) / 10, d = Math.round((sr - cr) * 10) / 10;
     const st = d > 0.5 ? ['high', '▲', 'Stock Share Higher', 'Review excess'] : d < -0.5 ? ['low', '▼', 'Sales Share Higher', 'Review replenishment'] : ['bal', '=', 'Balanced', ''];
-    const tip = x.name + '\nShare of total stock: ' + sr.toFixed(1) + '%\nShare of total sales: ' + cr.toFixed(1) + '%\nDifference: ' + sr.toFixed(1) + ' − ' + cr.toFixed(1) + ' = ' + (d > 0 ? '+' : '') + d.toFixed(1) + ' points · ' + st[2] + (st[3] ? ' (' + st[3].toLowerCase() + ')' : '');
+    const tip = x.name + '\nShare of total stock' + (Q ? ' units' : '') + ': ' + sr.toFixed(1) + '%\nShare of total ' + (Q ? 'units sold' : 'sales') + ': ' + cr.toFixed(1) + '%\nDifference: ' + sr.toFixed(1) + ' − ' + cr.toFixed(1) + ' = ' + (d > 0 ? '+' : '') + d.toFixed(1) + ' points · ' + st[2] + (st[3] ? ' (' + st[3].toLowerCase() + ')' : '');
     return '<div class="simv-track simv-pair" data-tip="' + dashEsc(tip) + '">' + marks(sMax, sMax / 5) +
       '<b class="simv-bar stock" style="width:' + pc(x.s, sMax) + '"><em>' + sr.toFixed(1) + '%</em></b>' +
       '<b class="simv-bar sold" style="width:' + pc(x.c, sMax) + '"><em>' + cr.toFixed(1) + '%</em></b></div>' +
@@ -1553,10 +1557,10 @@ function simChartHtml(D, filters){
     '<h3>Stock cover and balance' + (filters ? ' <b class="simv-filters">· ' + dashEsc(filters) + '</b>' : '') + '</h3>' +
     '<span class="simv-hint">' + dashEsc(which) + ' · inside the filters above · click a row to mark it in both · hover for the figures</span></div>' +
     '<div class="simv-panels">' +
-      panel('How Long Will Our Stock Last?', 'Months of cover: stock and open orders at cost ÷ average monthly COGS.',
+      panel('How Long Will Our Stock Last?', Q ? 'Months of cover: stock and open order units ÷ average units sold a month.' : 'Months of cover: stock and open orders at cost ÷ average monthly COGS.',
         key('stock', 'Stock in hand') + key('order', 'On order (open POs)'), axis(cMax, cStep, ' mo'), ['Stock · On order'],
         rows.map(x => row(x, cover(x))).join(''), 'simv-nost') +
-      panel('Are We Holding the Right Amount of Stock?', 'Each row’s share of total stock against its share of total sales. Difference = stock share − sales share.',
+      panel('Are We Holding the Right Amount of Stock?', Q ? 'Each row’s share of total stock units against its share of total units sold. Difference = stock share − sales share.' : 'Each row’s share of total stock against its share of total sales. Difference = stock share − sales share.',
         key('stock', 'Share of stock') + key('sold', 'Share of sales'), axis(sMax, sMax / 5, '%'), ['Difference', 'Status'],
         rows.map(x => row(x, share(x))).join('')) +
     '</div></section>';
@@ -1600,7 +1604,7 @@ function renderSimPim(){
       '<div class="dash-links"><button type="button" class="dash-btn ghost" id="simHeaderToggle">' + (simHeaderCollapsed ? 'Expand &#9662;' : 'Collapse &#9652;') + '</button></div>' +
     '</div>' +
     (simHeaderCollapsed ? '' : dashScopeBar({ ...simScope, event: '', life: '', pp: '' }, simVendorAmbiguous, { headless: true, listPrefix: 'sim', vendorBox: true, multi: true, noAttr: true, subGroup: true,
-      grpExtra: simScope.grp === 'KAF' ? '<label class="sim-consmat" title="Ticked: consignment items and Mattress count. Unticked: both are left out of stock, orders and sales."><input type="checkbox" id="simConsMat"' + (simInclConsMat ? ' checked' : '') + '> Consignment + Mattress</label>' : '' })) +
+      grpExtra: '<div class="dash-seg sim-basis" id="simBasisSeg" role="group" aria-label="Quantity or value">' + [['qty', 'Quantity', 'Graphs in units'], ['value', 'Value', 'Graphs at cost and COGS']].map(([v, l, t]) => '<button type="button" data-b="' + v + '" title="' + t + '" class="' + (simBasis === v ? 'on' : '') + '">' + l + '</button>').join('') + '</div>' + (simScope.grp === 'KAF' ? '<label class="sim-consmat" title="Ticked: consignment items and Mattress count. Unticked: both are left out of stock, orders and sales."><input type="checkbox" id="simConsMat"' + (simInclConsMat ? ' checked' : '') + '> Consignment + Mattress</label>' : '') })) +
     '</div>' +
     '<div class="sim-stack">' + accTag('simpim.chart', simChartHtml(CG, simFilterLine(simScope))) + accTag('simpim.main', card) + '</div>';
   accDropCols(root);   // Page Access columns
@@ -1615,6 +1619,7 @@ function renderSimPim(){
     r.addEventListener('mouseenter', () => mark('hov', r.dataset.row)); r.addEventListener('mouseleave', () => mark('hov', ''));
   });
   const sp = root.querySelector('.simv-panels'); if(sp) sp.classList.toggle('has-sel', simChartSel != null);
+  root.querySelectorAll('#simBasisSeg button').forEach(b => b.addEventListener('click', () => { simBasis = b.dataset.b; renderSimPim(); }));
   const cm = root.querySelector('#simConsMat');
   if(cm) cm.addEventListener('change', () => { simInclConsMat = cm.checked; renderSimPim(); });
   root.querySelector('#simAvgSel').addEventListener('change', e => { simMonths = e.target.value === 'best' ? 'best' : Number(e.target.value); renderSimPim(); });

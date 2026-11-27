@@ -3055,3 +3055,6 @@ details[open] > .adm-acc-head .adm-acc-caret{transform:rotate(90deg);}
 
 /* Stock cover graph without the status column (27-Nov-2026) */
 .simv-nost .simv-row{grid-template-columns:minmax(110px,170px) minmax(0,1fr) 92px;}
+
+/* SIM PIM: Quantity / Value switch under Display Filter */
+.dash-scope .dash-grp-field .sim-basis{margin-top:var(--sp-2);align-self:flex-start;}
