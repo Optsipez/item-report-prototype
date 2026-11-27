@@ -3207,3 +3207,108 @@ details[open] > .adm-acc-head .adm-acc-caret{transform:rotate(90deg);}
 .cmp-driver{padding:12px 14px 10px;background:var(--sunken);border:1px solid var(--line);border-radius:10px;box-shadow:0 1px 2px rgba(15,23,42,.04);transition:border-color .15s,box-shadow .15s;}
 .cmp-driver:hover{border-color:var(--line-strong);box-shadow:0 4px 12px -6px rgba(15,23,42,.18);}
 .cmp-driver .cmp-driver-head{margin-bottom:8px;padding-bottom:7px;border-bottom:1px solid var(--line);font-size:var(--fs-sm);}
+
+/* ============================================================
+   Phones and tablets, round 1 (27-Nov-2026): layout only, no offline yet.
+   Tablet <= 1024px, phone <= 760px. Rules here only add to the desktop
+   look; nothing above changes for laptops and desktops.
+   ============================================================ */
+@media (max-width:1024px){
+  /* filter bars: three columns, All / KAF / WOS (and Vendor) on their own row */
+  .dash-scope.dash-scope-grid,.dash-scope.dash-scope-grid.has-vendor-box{grid-template-columns:repeat(3,minmax(0,1fr));}
+  .dash-scope-grid > .dash-grp-field,.dash-scope-grid > .dash-vendor-box{grid-row:auto;grid-column:1/-1;flex-direction:row;flex-wrap:wrap;align-items:flex-end;gap:var(--sp-3);padding:0 0 var(--sp-3);border-right:0;border-bottom:1px solid #cbd5e1;}
+  .dash-scope-grid > .dash-vendor-box > *{flex:1 1 200px;}
+  .dash-scope-grid > .dash-scope-reset{grid-column:1/-1;justify-self:stretch;}
+}
+@media (max-width:900px){
+  /* the page links collapse into Menu (the launcher with every page) */
+  .topbar .viewswitch{display:none;}
+  .topbar-nav{padding-right:0;}
+  .topbar{padding-left:var(--sp-4);gap:var(--sp-3);justify-content:space-between;}
+  /* the fixed left panel (Item Lookup, All Products) sits on top of the page instead */
+  .rail{position:static;width:auto;height:auto;max-height:none;border-right:0;border-bottom:2px solid var(--s-400);box-shadow:none;}
+  .rail-resizer{display:none;}
+  .main{margin-left:0;padding:var(--sp-4) var(--sp-4) var(--sp-6);}
+}
+@media (max-width:760px){
+  .dash-scope.dash-scope-grid,.dash-scope.dash-scope-grid.has-vendor-box{grid-template-columns:repeat(2,minmax(0,1fr));padding:var(--sp-3);column-gap:var(--sp-3);}
+  .dash-scope label{flex-basis:140px;}
+  /* iPhone zooms into any box with text under 16px: keep every field at 16px */
+  input,select,textarea{font-size:16px !important;}
+  /* tables never push the page sideways: they scroll inside their card */
+  .dash-card{overflow-x:auto;}
+  .dash-card,.dash-scope{border-radius:var(--r-md);}
+}
+/* touch: no grey flash on tap, and buttons respond straight away */
+@media (hover:none){
+  html{-webkit-tap-highlight-color:transparent;}
+  button,a,summary,[role=button]{touch-action:manipulation;}
+}
+@media (max-width:760px){
+  /* SIM PIM graphs on a phone: name on its own line, the bar under it with the figures beside it,
+     the status line under that; headings scroll away instead of staying frozen */
+  .simv-phead{position:static;box-shadow:none;}
+  .simv-row,.simv-nost .simv-row{grid-template-columns:minmax(0,1fr) auto;column-gap:10px;row-gap:2px;padding:4px 0;}
+  .simv-row > .simv-name{grid-column:1/-1;padding:6px 0 0;}
+  .simv-row > .simv-track{grid-column:1;min-height:30px;}
+  .simv-row > .simv-val{grid-column:2;}
+  .simv-row > .simv-st{grid-column:1/-1;flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px;padding-bottom:6px;}
+  .simv-headrow{padding:0 8px;}
+  .simv-headrow > .simv-ch:first-child{grid-column:1/-1;padding:6px 0 0;border-left:0;margin-left:0;}
+  .simv-headrow > .simv-axcell{grid-column:1;border-left:0;margin-left:0;padding-left:0;}
+  .simv-headrow > div:nth-child(4){display:none;}
+  .simv-top{gap:var(--sp-2);}
+  .simv-top .dash-seg{flex-wrap:wrap;}
+}
+@media (max-width:760px){
+  /* every other scale label, so they never run into each other */
+  .simv-axis span:nth-child(even):not(:last-child){display:none;}
+  #topbarUserLabel{display:none;}
+  .topbar-user{gap:6px;}
+}
+@media (max-width:760px){
+  /* Sales: the joined summary box stacks, figures never cut off */
+  .dash-kpi.sales-kpi-join{flex-direction:column;}
+  .sales-kpi-subs{border-left:0;border-top:1px solid var(--line);padding:var(--sp-3) var(--sp-4);}
+  .sales-kpi-subs .sales-kpi-part{grid-template-columns:minmax(0,1fr) auto;}
+  .sales-kpi-subs .sales-kpi-part .dash-kpi-n{grid-column:1/-1;}
+  /* Compare: Top 10 names get the room (the little trend line steps aside), tiles one per row */
+  .cmp-row{grid-template-columns:22px minmax(0,1fr) auto;}
+  .cmp-row .cmp-spark{display:none;}
+  .cmp-layout .cmp-drivers,.cmp-drivers{grid-template-columns:minmax(0,1fr);}
+  .cmp-movers-grid{grid-template-columns:minmax(0,1fr);}
+  /* Pictures: two per row */
+  .gal-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
+  .gal-card figcaption{padding:7px 8px 9px;font-size:12px;}
+}
+@media (max-width:900px){
+  #railAll .filters-head h2{cursor:pointer;display:flex;align-items:center;gap:6px;}
+  #railAll .filters-head h2::after{content:'▸';font-size:12px;}
+  #railAll.m-open .filters-head h2::after{content:'▾';}
+  #railAll:not(.m-open) #filterBlocks{display:none;}
+  #railAll .filters-head{margin-bottom:0;}
+  #railAll.m-open .filters-head{margin-bottom:var(--sp-3);}
+}
+@media (max-width:900px){
+  /* All Products on a phone: no left panel to make room for, the toolbar scrolls with the page,
+     only Item Code stays frozen when the grid scrolls sideways */
+  :root{--rail-w:0px !important;}
+  .grid-toolbar{position:static;padding:var(--sp-3) 0 var(--sp-2);}
+  .toolbar-row,.grid-boxes,.grid-actions{flex-wrap:wrap;}
+  table.grid thead th{top:auto !important;}
+  table.grid .fz-img,table.grid .fz-sno,table.grid .fz-desc,table.grid .fz-vendor,table.grid .fz-range{position:static;}
+  table.grid .fz-itemcode{left:0 !important;}
+}
+@media (max-width:900px){
+  /* the top bar stays screen-wide and in view while a wide grid scrolls sideways */
+  .topbar{width:100vw !important;max-width:100vw;left:0;box-sizing:border-box;padding-right:var(--sp-3);}
+  .topbar .spacer{display:none;}
+}
+@media (min-width:901px) and (max-width:1280px){
+  /* tablets in landscape and small laptops: the page links scroll sideways inside the bar */
+  .topbar-nav{flex:1 1 auto;min-width:0;}
+  .topbar .viewswitch{min-width:0;overflow-x:auto;scrollbar-width:none;}
+  .topbar .viewswitch::-webkit-scrollbar{display:none;}
+  .topbar .viewswitch button{flex:none;}
+  .topbar .spacer{display:none;}
+}

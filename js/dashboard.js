@@ -25,7 +25,7 @@
    ============================================================ */
 // Called on each sign-in from auth.js's enterApp.
 function resetDashForUser(){
-  dashScope = null; dashTab = null; dashHeaderCollapsed = false;      // the next person gets their own remembered scope
+  dashScope = null; dashTab = null; dashHeaderCollapsed = DASH_PHONE;      // the next person gets their own remembered scope
   poDataScope = null; poDataVendorAmbiguous = null;
   simScope = null; simVendorAmbiguous = null;
 }
@@ -38,7 +38,9 @@ let dashCurrentTab = null;
 // to just the greeting line, independently of it being frozen -- freeze
 // and collapse are two different axes (pinned-or-not, shown-or-not), not
 // a single either/or toggle.
-let dashHeaderCollapsed = false;
+// phones start with the filter boxes folded away (Collapse / Expand still switches them)
+const DASH_PHONE = typeof matchMedia === 'function' && matchMedia('(max-width:760px)').matches;
+let dashHeaderCollapsed = DASH_PHONE;
 // Landing soon: by logistics status, whatever the ETA. Goods at port or awaiting
 // GRN have ETAs already past, so a date window would hide them. Closest to the
 // warehouse first, then soonest ETA.
@@ -755,7 +757,7 @@ function renderPOPage(poNo){
    stopping right before the vendor's own total row. Territory merges all
    the way across the whole table, down to and including the grand total
    row -- every PO is UAE today; it reads "Mixed" if that ever changes. */
-let poDataHeaderCollapsed = false;
+let poDataHeaderCollapsed = DASH_PHONE;
 // One item's PO lines only (#podata=<item>, from a PO Qty click in All Products). Its own
 // view: the saved filters and dates are left out so none of its POs can be hidden.
 let poDataItem = null;
@@ -1348,7 +1350,7 @@ function dashBandTables(){
    avg COGS at cost; share of stock against share of sales -- every row,
    biggest stock first.
    Items dropped from the stock list (SALES_ONLY_ITEMS) still count in sales. */
-let simScope = null, simVendorAmbiguous = null, simMonths = 3, simHeaderCollapsed = false;
+let simScope = null, simVendorAmbiguous = null, simMonths = 3, simHeaderCollapsed = DASH_PHONE;
 const simScopeKey = () => 'simScope:' + (CURRENT_EMPLOYEE_ID || 'anon');
 const SIM_SLOT = {
   get: () => simScope, set: s => { simScope = s; try { localStorage.setItem(simScopeKey(), JSON.stringify(s)); } catch(e){} },
@@ -1708,7 +1710,7 @@ function renderSimPim(){
    month: Old-PO (before this month), this month and the next 5, then Later.
    Benchmark options (Option CDGSP) aren't in yet: Need, Cont %, priority and
    "Bal option to arrange" show once they are. */
-let optScope = null, optVendorAmbiguous = null, optHeaderCollapsed = false;
+let optScope = null, optVendorAmbiguous = null, optHeaderCollapsed = DASH_PHONE;
 const optScopeKey = () => 'optScope:' + (CURRENT_EMPLOYEE_ID || 'anon');
 const OPT_SLOT = {
   get: () => optScope, set: s => { optScope = s; try { localStorage.setItem(optScopeKey(), JSON.stringify(s)); } catch(e){} },

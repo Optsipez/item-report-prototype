@@ -4430,3 +4430,15 @@ renderFilterChips();
 /* The first applyRoute(routeFromHash()) lives at the bottom of dashboard.js,
    not here: Dashboard, Trip, PO and PO Data all need functions from that
    file, which loads after this one. */
+
+// Phones (27-Nov-2026): the All Products / Pictures filter panel folds away under its "Filters"
+// heading, so the page starts with the items; tap the heading to open or close it (CSS hides
+// the blocks only below 900px, so on a laptop the heading does nothing visible).
+(function(){
+  const h = document.querySelector('#railAll .filters-head h2'), panel = document.getElementById('railAll');
+  if(!h || !panel) return;
+  h.setAttribute('role', 'button'); h.tabIndex = 0; h.setAttribute('aria-expanded', 'false');
+  const flip = () => h.setAttribute('aria-expanded', String(panel.classList.toggle('m-open')));
+  h.addEventListener('click', flip);
+  h.addEventListener('keydown', e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); flip(); } });
+})();
