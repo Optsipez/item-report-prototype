@@ -1507,9 +1507,34 @@ function simChartHtml(D, filters){
   // every row, biggest stock first (user, 26-Nov-2026: the old top-15 cut hid most Groups and Sub Groups)
   // By Department: the Sales Dashboard's order (user, 26-Nov-2026): category F, A, K, M, W, O, S,
   // then department code inside each; every other level: biggest stock first
-  const ordered = simChartSet === 'dept' ? simDeptSort(D.list) : D.list;
   // Value: stock / orders at cost against average COGS; Quantity: units against average units sold
   const Q = simBasis === 'qty', stk = r => Q ? r.units : r.cost, ord = r => Q ? r.poQty : r.poCost, sold = r => Q ? r.sUnits : r.cogs;
+  // Hierarchy (27-Nov-2026): below By Category, rows are grouped under brackets for every level
+  // above them (By Group: Category bracket, then Department bracket). Categories and departments
+  // keep the agreed order (F, A, K, M, W, O, S, then department code); groups and sub groups go
+  // biggest stock first inside their parent, and so do the rows inside each bracket. A row's
+  // parents come from its first item (a name used in two departments sits under the first).
+  const depth = Math.max(0, SIM_CHART_LEVELS.findIndex(([k]) => k === simChartSet));
+  const catCode = it => salesCatOf(it['Catg Code'], it['Department Desc']);
+  const catRank = it => { const i = SALES_SCOPES.ALL.cats.indexOf(catCode(it)); return i < 0 ? 99 : i; };
+  const PARENT = [
+    { key: catCode, label: it => (SALES_DEPTS.find(d => d[0] === catCode(it)) || [])[1] || (catCode(it) === 'M' ? 'Mattress' : it['Category'] || catCode(it)), rank: catRank },
+    { key: it => it['Department Desc'] || '', label: it => it['Department Desc'] || '(blank)', rank: it => Number(it['Department Code']) || 999 },
+    { key: it => it['Group Desc'] || '', label: it => it['Group Desc'] || '(blank)' },
+    { key: it => it['Sub Group Desc'] || '', label: it => it['Sub Group Desc'] || '(blank)' },
+  ].slice(0, depth);
+  const path = r => PARENT.map(P => P.key(r.it));
+  const tot = {}; D.list.forEach(r => { const pth = path(r); pth.forEach((_, j) => { const k = pth.slice(0, j + 1).join('\u0001'); tot[k] = (tot[k] || 0) + stk(r); }); });
+  const ordered = !depth ? D.list : D.list.slice().sort((a, b) => {
+    const pa = path(a), pb = path(b);
+    for(let j = 0; j < PARENT.length; j++){
+      if(pa[j] === pb[j]) continue;
+      const P = PARENT[j], d = P.rank ? P.rank(a.it) - P.rank(b.it) : tot[pb.slice(0, j + 1).join('\u0001')] - tot[pa.slice(0, j + 1).join('\u0001')];
+      return d || String(pa[j]).localeCompare(String(pb[j]));
+    }
+    // the rows themselves: departments in department-code order, everything else biggest stock first
+    return simChartSet === 'dept' ? simDeptRank(a) - simDeptRank(b) : stk(b) - stk(a);
+  });
   const rows = ordered.map((r, i) => { const a = sold(r) / n;
     return { i, r, name: nm(r), sim: a > 0 ? stk(r) / a : null, pim: a > 0 ? ord(r) / a : null, s: dashPct(stk(r), stk(D.T)) || 0, c: dashPct(sold(r), sold(D.T)) || 0 }; });
   const top = Math.max(0, ...rows.map(x => x.sim == null ? 0 : x.sim + x.pim));
@@ -1547,12 +1572,26 @@ function simChartHtml(D, filters){
       '<div class="simv-val simv-diff ' + st[0] + '">' + (d > 0 ? '+' : d < 0 ? '−' : '') + Math.abs(d).toFixed(1) + ' pts</div>' +
       '<div class="simv-st">' + pill(st[0], st[1], st[2]) + (st[3] ? '<small class="simv-hint">' + st[3] + '</small>' : '') + '</div>';
   };
-  const which = 'all ' + D.list.length + (simChartSet === 'dept' ? ', in department order' : ', biggest stock first');
+  const which = 'all ' + D.list.length + (depth ? ', grouped by ' + SIM_CHART_LEVELS.slice(0, depth).map(([, l]) => l.toLowerCase()).join(' and ') : ', biggest stock first');
+  // the brackets: one column per parent level, outermost (Category) on the left; each bracket spans
+  // the run of rows sharing that parent
+  const W = 26, brackets = () => { let h = '';
+    PARENT.forEach((P, j) => { let start = 0;
+      rows.forEach((x, i) => {
+        const k = path(x.r).slice(0, j + 1).join('\u0001'), last = i === rows.length - 1 || path(rows[i + 1].r).slice(0, j + 1).join('\u0001') !== k;
+        if(!last) return;
+        const lbl = P.label(rows[start].r.it);
+        h += '<div class="simv-br lv' + j + '" style="grid-column:' + (j + 1) + ';grid-row:' + (start + 1) + ' / ' + (i + 2) + '" title="' + dashEsc(SIM_CHART_LEVELS[j][1] + ': ' + lbl) + '"><span>' + dashEsc(lbl) + '</span></div>';
+        start = i + 1; }); });
+    return h; };
+  const bodyOf = cells => !depth ? rows.map(x => row(x, cells(x))).join('')
+    : '<div class="simv-body" style="grid-template-columns:repeat(' + depth + ',' + W + 'px) minmax(0,1fr)">' + brackets() +
+      rows.map((x, i) => row(x, cells(x)).replace('<div class="simv-row', '<div style="grid-column:' + (depth + 1) + ';grid-row:' + (i + 1) + '" class="simv-row')).join('') + '</div>';
   const seg = (k, l) => '<button type="button" data-set="' + k + '"' + (simChartSet === k ? ' class="on"' : '') + '>By ' + dashEsc(l) + '</button>';
   const key = (cls, t) => '<span><i class="simv-key ' + cls + '"></i>' + dashEsc(t) + '</span>';
   // the heading block (title, legend, axis) stays in view while the rows scroll, inside its own graph only
   const panel = (title, sub, legend, ax, colHead, body, cls) => '<div class="simv-panel' + (cls ? ' ' + cls : '') + '"><div class="simv-phead"><h4>' + title + '</h4><p class="simv-sub">' + sub + '</p><div class="simv-legend">' + legend + '</div>' +
-    '<div class="simv-row simv-headrow"><div></div><div>' + ax + '</div>' + colHead.map(h => '<div class="simv-ch">' + h + '</div>').join('') + '</div></div>' + body + '</div>';
+    '<div class="simv-row simv-headrow"' + (depth ? ' style="margin-left:' + depth * W + 'px"' : '') + '><div></div><div>' + ax + '</div>' + colHead.map(h => '<div class="simv-ch">' + h + '</div>').join('') + '</div></div>' + body + '</div>';
   // one header line: level switch on the left, title in the middle, hint on the right
   return '<section class="dash-card wide simv-card"><div class="simv-top"><div class="dash-seg">' + SIM_CHART_LEVELS.map(([k, l]) => seg(k, l)).join('') + '</div>' +
     '<h3>Stock cover and balance' + (filters ? ' <b class="simv-filters">· ' + dashEsc(filters) + '</b>' : '') + '</h3>' +
@@ -1560,10 +1599,10 @@ function simChartHtml(D, filters){
     '<div class="simv-panels">' +
       panel('How Long Will Our Stock Last?', Q ? 'Months of cover: stock and open order units ÷ average units sold a month.' : 'Months of cover: stock and open orders at cost ÷ average monthly COGS.',
         key('stock', 'Stock in hand') + key('order', 'On order (open POs)'), axis(cMax, cStep, ' mo'), ['Stock · On order'],
-        rows.map(x => row(x, cover(x))).join(''), 'simv-nost') +
+        bodyOf(cover), 'simv-nost') +
       panel('Are We Holding the Right Amount of Stock?', Q ? 'Each row’s share of total stock units against its share of total units sold. Difference = stock share − sales share.' : 'Each row’s share of total stock against its share of total sales. Difference = stock share − sales share.',
         key('stock', 'Share of stock') + key('sold', 'Share of sales'), axis(sMax, sMax / 5, '%'), ['Difference', 'Status'],
-        rows.map(x => row(x, share(x))).join('')) +
+        bodyOf(share)) +
     '</div></section>';
 }
 function renderSimPim(){
@@ -1622,7 +1661,10 @@ function renderSimPim(){
   const sp = root.querySelector('.simv-panels'); if(sp) sp.classList.toggle('has-sel', simChartSel != null);
   root.querySelectorAll('#simBasisSeg button').forEach(b => b.addEventListener('click', () => { simBasis = b.dataset.b; renderSimPim(); }));
   // graph headings stick just under the page's frozen header, whatever its height
-  const simStickTop = () => { const st = root.querySelector('.dash-sticky'); root.style.setProperty('--simv-top', (st ? st.getBoundingClientRect().height + 56 : 56) + 'px'); };
+  // ...and the bracket names stick just under the graph headings, so they travel down a long bracket
+  const simStickTop = () => { const st = root.querySelector('.dash-sticky'), top = st ? st.getBoundingClientRect().height + 56 : 56;
+    const ph = Math.max(0, ...[...root.querySelectorAll('.simv-phead')].map(h => h.getBoundingClientRect().height));
+    root.style.setProperty('--simv-top', top + 'px'); root.style.setProperty('--simv-lbl-top', (top + ph + 6) + 'px'); };
   simStickTop();
   if(!root.dataset.simStick){ root.dataset.simStick = '1'; window.addEventListener('resize', simStickTop); }
   const cm = root.querySelector('#simConsMat');
