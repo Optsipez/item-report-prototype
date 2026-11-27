@@ -3076,3 +3076,8 @@ details[open] > .adm-acc-head .adm-acc-caret{transform:rotate(90deg);}
 /* SIM PIM graphs side by side: heading blocks the same height, axis line at the bottom of each */
 .simv-phead{display:flex;flex-direction:column;}
 .simv-phead > .simv-headrow{margin-top:auto;}
+
+/* Sales & Stock charts: category brackets (same look as the SIM PIM graphs), name centred */
+.sales-bars.grouped{display:grid;grid-template-columns:26px minmax(0,1fr);row-gap:7px;}
+.sales-bars.grouped .simv-br{margin:2px 4px 2px 0;justify-content:center;}
+.sales-bars.grouped .simv-br span{position:static;max-height:100%;}

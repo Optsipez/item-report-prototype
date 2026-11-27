@@ -1973,15 +1973,29 @@ function salesLineChart(labels, series, notes){
   const hits = labels.map((m, i) => '<rect x="' + (x(i) - (W - L - Rt) / labels.length / 2) + '" y="' + Tp + '" width="' + ((W - L - Rt) / labels.length) + '" height="' + (H - Tp - B) + '" class="hit" data-tip="' + dashEsc((notes && notes[i] ? notes[i].head : m) + '\n' + series.map(s => s.name + ': ' + (s.vals[i] ? dashInt(s.vals[i]) : '–')).join('\n') + (notes && notes[i] ? '\n' + notes[i].foot : '')) + '"/>').join('');
   return salesLegend(series.map(s => [s.name, s.color])) + '<svg class="sales-line" viewBox="0 0 ' + W + ' ' + H + '" role="img">' + grid + months + lines + hits + '</svg>';
 }
-function salesMultiBars(rows, series){   // rows: { label, vals: [...], texts: [...] }, one bar per series
+// Rows with a .grp (their category) come out under a bracket per category, the name written
+// beside it (27-Nov-2026, as in the SIM PIM graphs); rows must already be grouped together.
+function salesBarsBox(rows, html){
+  if(!rows.some(r => r.grp)) return '<div class="sales-bars">' + html.join('') + '</div>';
+  let br = '', start = 0;
+  rows.forEach((r, i) => { if(i < rows.length - 1 && rows[i + 1].grp === r.grp) return;
+    br += '<div class="simv-br lv0" style="grid-column:1;grid-row:' + (start + 1) + ' / ' + (i + 2) + '" title="' + dashEsc(r.grp) + '"><span>' + dashEsc(r.grp) + '</span></div>'; start = i + 1; });
+  return '<div class="sales-bars grouped">' + br + html.map((h, i) => h.replace('<div class="sb-row', '<div style="grid-column:2;grid-row:' + (i + 1) + '" class="sb-row')).join('') + '</div>';
+}
+// a department row's category, for the brackets: agreed order F, A, K, M, W, O, S
+const salesDeptGrp = R => { const c = salesCatOf(R.cat, R.name), i = SALES_SCOPES.ALL.cats.indexOf(c);
+  return { grp: (SALES_DEPTS.find(d => d[0] === c) || [])[1] || (c === 'M' ? 'Mattress' : c), grpRank: i < 0 ? 99 : i }; };
+// keeps each chart's own order inside a category (sort is stable)
+const salesByGrp = rows => rows.slice().sort((a, b) => a.grpRank - b.grpRank);
+function salesMultiBars(rows, series){   // rows: { label, vals: [...], texts: [...], grp? }, one bar per series
   const max = Math.max(1, ...rows.flatMap(r => r.vals));
   const bar = (v, c, text, name, label) => '<div class="sb-line" data-tip="' + dashEsc(label + '\n' + name + ': ' + text) + '"><span class="sb-fill" style="width:' + (Math.max(0, v) / max * 100).toFixed(1) + '%;background:var(' + c + ')"></span><em>' + dashEsc(text) + '</em></div>';
-  return salesLegend(series) + '<div class="sales-bars">' + rows.map(r => '<div class="sb-row"><span class="sb-k" title="' + dashEsc(r.label) + '">' + dashEsc(r.label) + '</span><div>' + series.map((s, i) => bar(r.vals[i], s[1], r.texts[i], s[0], r.label)).join('') + '</div></div>').join('') + '</div>';
+  return salesLegend(series) + salesBarsBox(rows, rows.map(r => '<div class="sb-row"><span class="sb-k" title="' + dashEsc(r.label) + '">' + dashEsc(r.label) + '</span><div>' + series.map((s, i) => bar(r.vals[i], s[1], r.texts[i], s[0], r.label)).join('') + '</div></div>'));
 }
-const salesPairBars = (rows, a, b) => salesMultiBars(rows.map(r => ({ label: r.label, vals: [r.a, r.b], texts: [r.aText, r.bText] })), [a, b]);
-function salesStackBars(rows, a, b){   // rows: { label, a, b } in months
+const salesPairBars = (rows, a, b) => salesMultiBars(rows.map(r => ({ label: r.label, vals: [r.a, r.b], texts: [r.aText, r.bText], grp: r.grp })), [a, b]);
+function salesStackBars(rows, a, b){   // rows: { label, a, b, grp? } in months
   const max = Math.max(1, ...rows.map(r => r.a + r.b));
-  return salesLegend([a, b]) + '<div class="sales-bars">' + rows.map(r => '<div class="sb-row single" data-tip="' + dashEsc(r.label + '\n' + a[0] + ': ' + r.a.toFixed(1) + '\n' + b[0] + ': ' + r.b.toFixed(1)) + '"><span class="sb-k" title="' + dashEsc(r.label) + '">' + dashEsc(r.label) + '</span><div class="sb-line"><span class="sb-stack" style="width:' + ((r.a + r.b) / max * 100).toFixed(1) + '%"><i style="flex:' + r.a.toFixed(2) + ';background:var(' + a[1] + ')"></i><i style="flex:' + r.b.toFixed(2) + ';background:var(' + b[1] + ')"></i></span><em>' + (r.a + r.b).toFixed(1) + '</em></div></div>').join('') + '</div>';
+  return salesLegend([a, b]) + salesBarsBox(rows, rows.map(r => '<div class="sb-row single" data-tip="' + dashEsc(r.label + '\n' + a[0] + ': ' + r.a.toFixed(1) + '\n' + b[0] + ': ' + r.b.toFixed(1)) + '"><span class="sb-k" title="' + dashEsc(r.label) + '">' + dashEsc(r.label) + '</span><div class="sb-line"><span class="sb-stack" style="width:' + ((r.a + r.b) / max * 100).toFixed(1) + '%"><i style="flex:' + r.a.toFixed(2) + ';background:var(' + a[1] + ')"></i><i style="flex:' + r.b.toFixed(2) + ';background:var(' + b[1] + ')"></i></span><em>' + (r.a + r.b).toFixed(1) + '</em></div></div>'));
 }
 // A department with next to nothing last year can show +17,000%, which would
 // squash every other bar to a sliver. Growth past GROWTH_CLIP draws full width
@@ -2141,9 +2155,9 @@ function salesStockHtml(){
       (nc ? salesKpi('Stock at cost', dashCompact(K.sC), 'SIM ' + (K.avgQ > 0 ? (K.sQ / K.avgQ).toFixed(1) : 'x') + ' months of sold qty', '', 'AED ' + dashInt(K.sC)) + salesKpi('Open POs at cost', dashCompact(K.pC), 'PIM ' + (K.avgQ > 0 ? (K.pQ / K.avgQ).toFixed(1) : 'x') + ' months of sold qty', '', 'AED ' + dashInt(K.pC))
         : salesKpi('Stock at cost', dashCompact(K.sC), 'SIM ' + (K.avgC > 0 ? (K.sC / K.avgC).toFixed(1) : 'x') + ' months of COGS', '', 'AED ' + dashInt(K.sC)) + salesKpi('Open POs at cost', dashCompact(K.pC), 'PIM ' + (K.avgC > 0 ? (K.pC / K.avgC).toFixed(1) : 'x') + ' months of COGS', '', 'AED ' + dashInt(K.pC))) + '</div>' +
     '<div class="dash-grid sales-charts">' +
-      salesChartCard('Share of sales vs share of stock', scopeName + ' departments, at cost for stock', salesPairBars(depts.map(R => ({ label: R.name, a: share(R.cur.net, K.cur.net), b: share(R.sC, K.sC), aText: share(R.cur.net, K.cur.net).toFixed(1) + '%', bText: share(R.sC, K.sC).toFixed(1) + '%' })), ['Share of Net Sales', '--chart-a'], ['Share of SOH Cost', '--chart-b'])) +
-      (nc ? salesChartCard('Months of cover', 'stock and open POs against the ' + salesAvgMonths + '-month average sold qty', salesStackBars(depts.filter(R => R.avgQ > 0).map(R => ({ label: R.name, a: R.sQ / R.avgQ, b: R.pQ / R.avgQ })).sort((a, b) => (b.a + b.b) - (a.a + a.b)), ['SIM Qty', '--chart-b'], ['PIM Qty', '--chart-a']))
-        : salesChartCard('Months of cover', 'stock and open POs against the ' + salesAvgMonths + '-month average COGS', salesStackBars(depts.filter(R => R.avgC > 0).map(R => ({ label: R.name, a: R.sC / R.avgC, b: R.pC / R.avgC })).sort((a, b) => (b.a + b.b) - (a.a + a.b)), ['SIM @ COGS', '--chart-b'], ['PIM @ COGS', '--chart-a']))) +
+      salesChartCard('Share of sales vs share of stock', scopeName + ' departments, at cost for stock', salesPairBars(salesByGrp(depts.map(R => ({ ...salesDeptGrp(R), label: R.name, a: share(R.cur.net, K.cur.net), b: share(R.sC, K.sC), aText: share(R.cur.net, K.cur.net).toFixed(1) + '%', bText: share(R.sC, K.sC).toFixed(1) + '%' }))), ['Share of Net Sales', '--chart-a'], ['Share of SOH Cost', '--chart-b'])) +
+      (nc ? salesChartCard('Months of cover', 'stock and open POs against the ' + salesAvgMonths + '-month average sold qty', salesStackBars(salesByGrp(depts.filter(R => R.avgQ > 0).map(R => ({ ...salesDeptGrp(R), label: R.name, a: R.sQ / R.avgQ, b: R.pQ / R.avgQ })).sort((a, b) => (b.a + b.b) - (a.a + a.b))), ['SIM Qty', '--chart-b'], ['PIM Qty', '--chart-a']))
+        : salesChartCard('Months of cover', 'stock and open POs against the ' + salesAvgMonths + '-month average COGS', salesStackBars(salesByGrp(depts.filter(R => R.avgC > 0).map(R => ({ ...salesDeptGrp(R), label: R.name, a: R.sC / R.avgC, b: R.pC / R.avgC })).sort((a, b) => (b.a + b.b) - (a.a + a.b))), ['SIM @ COGS', '--chart-b'], ['PIM @ COGS', '--chart-a']))) +
     '</div>' +
     '<section class="dash-card wide tone-pos dash-bands"><h3>' + dashEsc(picked || 'All categories and departments') + ' <span>Margin ' + dashEsc(salesPct(kn - (K.cur.cost - K.cur.cCost), kn, 1)) + ' on ' + scopeName + '</span>' + '</h3>' +
       '<div class="sales-ctl sales-blocks"><span>Columns</span><div class="dash-seg" id="salesBlocks">' + salesStockBlocks().map(([n]) => '<button type="button" data-b="' + dashEsc(n) + '" class="' + (salesHiddenBlocks.has(n) ? '' : 'on') + '">' + dashEsc(n) + '</button>').join('') + '</div></div>' + salesStockTable(S) +
