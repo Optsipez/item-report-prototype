@@ -1675,6 +1675,12 @@ function renderSimPim(){
     const ph = Math.max(0, ...[...root.querySelectorAll('.simv-phead')].map(h => h.getBoundingClientRect().height));
     root.style.setProperty('--simv-top', top + 'px'); root.style.setProperty('--simv-lbl-top', (top + ph + 6) + 'px'); };
   simStickTop();
+  // the first draw can happen before the page is on screen (heights read 0) or before the fonts
+  // load: measure again whenever the graphs change size, e.g. when they first appear
+  if(document.fonts && document.fonts.ready) document.fonts.ready.then(simStickTop);
+  const simPanels = root.querySelector('.simv-panels');
+  if(root._simRO) root._simRO.disconnect();
+  if(simPanels && window.ResizeObserver){ let last = ''; root._simRO = new ResizeObserver(([e]) => { const k = Math.round(e.contentRect.width) + 'x' + Math.round(e.contentRect.height); if(k !== last){ last = k; simStickTop(); } }); root._simRO.observe(simPanels); }
   if(!root.dataset.simStick){ root.dataset.simStick = '1'; window.addEventListener('resize', simStickTop); }
   const cm = root.querySelector('#simConsMat');
   if(cm) cm.addEventListener('change', () => { simInclConsMat = cm.checked; renderSimPim(); });
