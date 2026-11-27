@@ -1520,17 +1520,16 @@ function simChartHtml(D, filters){
   const row = (x, cells) => '<div class="simv-row' + (simChartSel === x.i ? ' sel' : '') + '" data-row="' + x.i + '">' + name(x) + cells + '</div>';
   // Graph 1
   const cover = x => {
-    if(x.sim == null) return '<div class="simv-track">' + marks(cMax, cStep) + '<span class="simv-none">No sales in the period</span></div><div class="simv-val">—</div><div class="simv-st">' + pill('none', '–', 'No sales') + '</div>';
+    if(x.sim == null) return '<div class="simv-track">' + marks(cMax, cStep) + '<span class="simv-none">No sales in the period</span></div><div class="simv-val">—</div>';
     // the total is the sum of the two shown figures, so 4.5 + 6.6 reads 11.1, not 11.0
     const tot = Math.round(x.sim * 10) / 10 + Math.round(x.pim * 10) / 10, sv = Math.min(x.sim, cMax), p = Math.max(0, Math.min(x.pim, cMax - sv)), end = Math.min(tot, cMax);
-    const st = tot < 2 ? ['low', '▼', 'Low Cover'] : tot > 12 ? ['high', '▲', 'Excess Cover'] : ['ok', '✓', 'Within Target'];
-    const tip = x.name + '\nStock: ' + m1(x.sim) + ' months (stock at cost ÷ avg COGS a month)\nOn order: ' + m1(x.pim) + ' months (open POs at cost ÷ avg COGS a month)\nTotal cover: ' + m1(tot) + ' months · ' + st[2] + (tot > cMax ? '\n(bar cut at ' + cMax + ')' : '');
-    return '<div class="simv-track" data-tip="' + dashEsc(tip) + '"><i class="simv-zone" style="left:' + pc(2, cMax) + ';width:' + pc(10, cMax) + '"></i>' + marks(cMax, cStep) +
+    // no target band or status any more (user, 27-Nov-2026)
+    const tip = x.name + '\nStock: ' + m1(x.sim) + ' months (stock at cost ÷ avg COGS a month)\nOn order: ' + m1(x.pim) + ' months (open POs at cost ÷ avg COGS a month)\nTotal cover: ' + m1(tot) + ' months' + (tot > cMax ? '\n(bar cut at ' + cMax + ')' : '');
+    return '<div class="simv-track" data-tip="' + dashEsc(tip) + '">' + marks(cMax, cStep) +
       (sv > 0 ? '<b class="simv-seg stock" style="width:' + pc(sv, cMax) + '"></b>' : '') +
       (p > 0 ? '<b class="simv-seg order" style="left:' + pc(sv, cMax) + ';width:' + pc(p, cMax) + '"></b>' : '') +
       '<em class="simv-tot' + (end / cMax > 0.82 ? ' in' : '') + '" style="left:' + pc(end, cMax) + '">' + m1(tot) + (tot > cMax ? ' ▸' : '') + '</em></div>' +
-      '<div class="simv-val"><span class="simv-k stock"></span>' + m1(x.sim) + ' <span class="simv-k order"></span>' + m1(x.pim) + '</div>' +
-      '<div class="simv-st">' + pill(st[0], st[1], st[2]) + '</div>';
+      '<div class="simv-val"><span class="simv-k stock"></span>' + m1(x.sim) + ' <span class="simv-k order"></span>' + m1(x.pim) + '</div>';
   };
   // Graph 2
   const share = x => {
@@ -1547,17 +1546,16 @@ function simChartHtml(D, filters){
   const which = 'all ' + D.list.length + (simChartSet === 'dept' ? ', in department order' : ', biggest stock first');
   const seg = (k, l) => '<button type="button" data-set="' + k + '"' + (simChartSet === k ? ' class="on"' : '') + '>By ' + dashEsc(l) + '</button>';
   const key = (cls, t) => '<span><i class="simv-key ' + cls + '"></i>' + dashEsc(t) + '</span>';
-  const band = '<div class="simv-bandlbl"><span style="left:' + pc(2, cMax) + ';width:' + pc(10, cMax) + '">Healthy target: 2–12 months</span></div>';
-  const panel = (title, sub, legend, ax, colHead, body) => '<div class="simv-panel"><h4>' + title + '</h4><p class="simv-sub">' + sub + '</p><div class="simv-legend">' + legend + '</div>' +
-    '<div class="simv-row simv-headrow"><div></div><div>' + ax + '</div><div class="simv-ch">' + colHead[0] + '</div><div class="simv-ch">' + colHead[1] + '</div></div>' + body + '</div>';
+  const panel = (title, sub, legend, ax, colHead, body, cls) => '<div class="simv-panel' + (cls ? ' ' + cls : '') + '"><h4>' + title + '</h4><p class="simv-sub">' + sub + '</p><div class="simv-legend">' + legend + '</div>' +
+    '<div class="simv-row simv-headrow"><div></div><div>' + ax + '</div>' + colHead.map(h => '<div class="simv-ch">' + h + '</div>').join('') + '</div>' + body + '</div>';
   // one header line: level switch on the left, title in the middle, hint on the right
   return '<section class="dash-card wide simv-card"><div class="simv-top"><div class="dash-seg">' + SIM_CHART_LEVELS.map(([k, l]) => seg(k, l)).join('') + '</div>' +
     '<h3>Stock cover and balance' + (filters ? ' <b class="simv-filters">· ' + dashEsc(filters) + '</b>' : '') + '</h3>' +
     '<span class="simv-hint">' + dashEsc(which) + ' · inside the filters above · click a row to mark it in both · hover for the figures</span></div>' +
     '<div class="simv-panels">' +
-      panel('How Long Will Our Stock Last?', 'Months of cover: stock and open orders at cost ÷ average monthly COGS. Target: 2–12 months.',
-        key('stock', 'Stock in hand') + key('order', 'On order (open POs)') + key('zone', 'Target 2–12 months'), band + axis(cMax, cStep, ' mo'), ['Stock · On order', 'Status'],
-        rows.map(x => row(x, cover(x))).join('')) +
+      panel('How Long Will Our Stock Last?', 'Months of cover: stock and open orders at cost ÷ average monthly COGS.',
+        key('stock', 'Stock in hand') + key('order', 'On order (open POs)'), axis(cMax, cStep, ' mo'), ['Stock · On order'],
+        rows.map(x => row(x, cover(x))).join(''), 'simv-nost') +
       panel('Are We Holding the Right Amount of Stock?', 'Each row’s share of total stock against its share of total sales. Difference = stock share − sales share.',
         key('stock', 'Share of stock') + key('sold', 'Share of sales'), axis(sMax, sMax / 5, '%'), ['Difference', 'Status'],
         rows.map(x => row(x, share(x))).join('')) +
