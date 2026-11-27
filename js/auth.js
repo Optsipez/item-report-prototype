@@ -209,19 +209,38 @@ const ACC_TREE = [
 ];
 // A styled confirmation (26-Nov-2026), in place of the browser's own box: title, what will
 // happen, and the button to go ahead (red for risky ones). Resolves true / false.
+// A short note of what just happened (phase 3, 27-Nov-2026): kind 'good' or 'bad'; gone after a
+// few seconds, errors stay twice as long; also read out by screen readers.
+function uiToast(text, kind = 'good'){
+  if(!text) return;
+  let box = document.querySelector('.ui-toasts');
+  if(!box){ box = document.createElement('div'); box.className = 'ui-toasts'; box.setAttribute('aria-live', 'polite'); document.body.appendChild(box); }
+  const t = document.createElement('div');
+  t.className = 'ui-toast ' + kind; t.setAttribute('role', kind === 'bad' ? 'alert' : 'status');
+  t.innerHTML = '<i aria-hidden="true">' + (kind === 'bad' ? '!' : '✓') + '</i><span></span><button type="button" aria-label="Dismiss">×</button>';
+  t.querySelector('span').textContent = text;
+  const gone = () => t.remove();
+  t.querySelector('button').onclick = gone;
+  box.appendChild(t);
+  setTimeout(gone, kind === 'bad' ? 9000 : 4500);
+}
 function uiConfirm(title, body, { ok = 'Yes, go ahead', danger = false } = {}){
   return new Promise(done => {
     const w = document.createElement('div');
     w.className = 'ui-confirm'; w.setAttribute('role', 'dialog'); w.setAttribute('aria-modal', 'true');
     const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    w.innerHTML = '<div class="ui-confirm-box"><h3>' + esc(title) + '</h3>' + (body ? '<p>' + esc(body).replace(/\n/g, '<br>') + '</p>' : '') +
+    const was = document.activeElement;
+    w.setAttribute('aria-labelledby', 'uiConfirmT');
+    w.innerHTML = '<div class="ui-confirm-box' + (danger ? ' danger' : '') + '"><h3 id="uiConfirmT">' + esc(title) + '</h3>' + (body ? '<p>' + esc(body).replace(/\n/g, '<br>') + '</p>' : '') +
       '<div class="ui-confirm-btns"><button type="button" class="adm-btn ghost" data-v="0">Cancel</button><button type="button" class="adm-btn' + (danger ? ' danger' : '') + '" data-v="1">' + esc(ok) + '</button></div></div>';
-    const close = v => { document.removeEventListener('keydown', key); w.remove(); done(v); };
-    const key = e => { if(e.key === 'Escape') close(false); };
+    const close = v => { document.removeEventListener('keydown', key); w.remove(); if(was && was.focus) was.focus(); done(v); };
+    // Escape cancels; Tab stays inside the dialog
+    const key = e => { if(e.key === 'Escape') close(false);
+      if(e.key === 'Tab'){ const b = [...w.querySelectorAll('button')], i = b.indexOf(document.activeElement); e.preventDefault(); b[(i + (e.shiftKey ? b.length - 1 : 1)) % b.length].focus(); } };
     w.addEventListener('click', e => { const b = e.target.closest('[data-v]'); if(b) close(b.dataset.v === '1'); else if(e.target === w) close(false); });
     document.addEventListener('keydown', key);
     document.body.appendChild(w);
-    w.querySelector('[data-v="1"]').focus();
+    w.querySelector(danger ? '[data-v="0"]' : '[data-v="1"]').focus();
   });
 }
 function canSeeAcc(k){ return CURRENT_ROLE === 'admin' || !(CURRENT_PERMS.off || []).includes(k); }
@@ -448,9 +467,9 @@ function openAccessScreen(){
     sq.oninput = () => { clearTimeout(t); t = setTimeout(() => { UF.q = sq.value; draw(); const n = list.querySelector('.access-search'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 200); };
     list.querySelectorAll('.access-f').forEach(f => f.onchange = () => { UF[f.dataset.f] = f.value; draw(); });
     list.querySelectorAll('th[data-sort]').forEach(h => h.onclick = () => { if(UF.sort === h.dataset.sort) UF.dir = -UF.dir; else { UF.sort = h.dataset.sort; UF.dir = 1; } draw(); });
-    err.textContent = note; err.classList.toggle('ok', !!note); note = '';
+    err.textContent = note; err.classList.toggle('ok', !!note); if(note) uiToast(note); note = '';
   };
-  const fail = msg => { err.textContent = msg; err.classList.remove('ok'); };
+  const fail = msg => { err.textContent = msg; err.classList.remove('ok'); uiToast(msg, 'bad'); };
   const save = (body, done) => fetch(ACCESS_URL, { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(Object.assign({ token: getAdminPass() }, body)) })
     .then(r => r.json()).then(j => { if(j.error) throw new Error(j.error); state = j; if(done) done(); draw(); })

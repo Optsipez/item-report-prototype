@@ -2945,8 +2945,8 @@ details[open] > .adm-acc-head .adm-acc-caret{transform:rotate(90deg);}
 .adm{--ink-faint:#64748b;--ink-soft:#3f4a5c;}
 .adm small, .adm .adm-note, .adm .adm-empty{color:var(--ink-soft);}
 /* one button look for the panels shown inside the console (Users, uploads, Missing Pictures) */
-#admHost button:not(.adm-btn):not(.access-switch):not(.adm-acc-sw):not(.chip):not(.pics-chip):not(.pics-sort),
-#poUpActions button{display:inline-flex;align-items:center;gap:6px;padding:7px 13px;border:1px solid var(--primary);border-radius:var(--r-sm);background:var(--primary);color:#fff;font:inherit;font-size:13px;font-weight:600;cursor:pointer;}
+#admHost :where(button:not(.adm-btn, .access-switch, .adm-acc-sw, .chip, .pics-chip, .pics-sort, .adm-link, .adm-type, .adm-seg button, .dash-seg button)),
+#poUpActions :where(button){display:inline-flex;align-items:center;gap:6px;padding:7px 13px;border:1px solid var(--primary);border-radius:var(--r-sm);background:var(--primary);color:#fff;font:inherit;font-size:13px;font-weight:600;cursor:pointer;}
 #admHost button.po-up-ghost, #admHost .access-pw-btn, #admHost .access-remove, #admHost .access-add-btn, #admHost #accessClose, #admHost #picsClose, #admHost #picsExport{background:var(--panel);color:var(--ink);border-color:var(--line-strong);}
 #admHost button:disabled{opacity:.55;cursor:default;}
 #admHost .access-remove:hover{background:var(--neg-bg);border-color:var(--neg);color:var(--neg);}
@@ -3081,3 +3081,101 @@ details[open] > .adm-acc-head .adm-acc-caret{transform:rotate(90deg);}
 .sales-bars.grouped{display:grid;grid-template-columns:26px minmax(0,1fr);row-gap:7px;}
 .sales-bars.grouped .simv-br{margin:2px 4px 2px 0;justify-content:center;}
 .sales-bars.grouped .simv-br span{position:static;max-height:100%;}
+
+/* ============================================================
+   Admin console, phase 3 (27-Nov-2026): one look on every page.
+   Type scale 12 / 13 / 14 / 15.5 / 26; buttons 34px (sm 30, xs 26);
+   primary = gold, secondary = white with a border, danger = red;
+   one table style, one loading / empty / error look, toasts.
+   ============================================================ */
+.adm{--adm-focus:0 0 0 3px rgba(202,161,66,.45);}
+/* typography */
+.adm-head h1{font-size:26px;font-weight:700;letter-spacing:-.02em;}
+.adm-head p{font-size:13.5px;color:var(--ink-soft);}
+.adm-card-h h3{font-size:15.5px;font-weight:650;}
+.adm-card-h > span{font-size:12.5px;color:var(--ink-soft);}
+.adm-note{font-size:12.5px;line-height:1.5;}
+.adm .adm-table td small,.adm .adm-table td .mono + small{font-size:12px;}
+.adm-host .login-card .login-sub,.adm-host .po-up-hint,.adm-host .login-card p{font-size:13px;line-height:1.5;color:var(--ink-soft);}
+.adm-host .login-label{font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--ink-soft);}
+.adm-host .po-up-now small{font-size:12px;}
+.adm-host .po-up-now b{font-size:14px;}
+.adm-host .po-up-now span{font-size:11.5px;font-weight:700;letter-spacing:.05em;color:var(--ink-soft);}
+/* cards and panels: same padding, radius and spacing everywhere */
+.adm-card,.adm-host .login-card{padding:20px 22px;border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--sh-sm);}
+.adm-card + .adm-card,.adm-card + .adm-note{margin-top:20px;}
+.adm-host #poUpOverlay .login-card{max-width:880px;}
+/* buttons: one size and set of states */
+.adm .adm-btn,#admHost :where(button:not(.adm-btn, .access-switch, .adm-acc-sw, .chip, .pics-chip, .pics-sort, .adm-link, .adm-type, .adm-seg button, .dash-seg button)),.ui-confirm .adm-btn{
+  min-height:34px;padding:7px 15px;border-radius:var(--r-sm);font-size:13px;font-weight:600;line-height:1.2;justify-content:center;transition:background .15s,border-color .15s,color .15s,box-shadow .15s;}
+.adm .adm-btn.sm{min-height:30px;padding:5px 12px;font-size:12.5px;}
+.adm .adm-btn.xs{min-height:26px;padding:3px 9px;font-size:12px;}
+#admHost #accessAddBtn{background:var(--primary);border-color:var(--primary);color:#fff;}
+#admHost #accessAddBtn:hover{background:var(--primary-hover);}
+#admHost button.po-up-ghost:hover,#admHost .access-pw-btn:hover,#admHost #accessAdminBtn:hover,#admHost #picsExport:hover{background:var(--s-100);border-color:var(--ink-faint);}
+#admHost .access-remove{min-width:34px;padding:0;color:var(--neg);border-color:#fecdd3;font-size:17px;}
+.adm .adm-btn.danger-ghost{background:var(--panel);color:var(--neg);border-color:#fecdd3;}
+.adm .adm-btn.danger-ghost:hover{background:var(--neg-bg);border-color:var(--neg);}
+.adm button:disabled,.ui-confirm button:disabled{opacity:.5;cursor:not-allowed;box-shadow:none;}
+/* busy (spinner) and done (green tick) */
+.adm button.is-busy{position:relative;color:transparent !important;pointer-events:none;}
+.adm button.is-busy::after{content:'';position:absolute;left:50%;top:50%;width:15px;height:15px;margin:-8px 0 0 -8px;border:2px solid rgba(255,255,255,.6);border-top-color:#fff;border-radius:50%;animation:admSpin .7s linear infinite;}
+.adm .adm-btn.ghost.is-busy::after,.adm button.po-up-ghost.is-busy::after{border-color:rgba(15,23,42,.2);border-top-color:var(--ink);}
+.adm button.is-done{background:var(--pos) !important;border-color:var(--pos) !important;color:#fff !important;}
+@keyframes admSpin{to{transform:rotate(360deg);}}
+/* keyboard focus: one visible ring on everything you can reach with Tab */
+.adm :is(button,a,input,select,textarea,summary,[tabindex]):focus-visible,.ui-confirm button:focus-visible,.ui-toast button:focus-visible{outline:none;box-shadow:var(--adm-focus);}
+.adm :is(input,select,textarea):focus{outline:none;border-color:var(--primary);box-shadow:var(--adm-focus);}
+.adm-nav-btn:focus-visible{box-shadow:inset 0 0 0 2px #caa142 !important;}
+/* form fields: one height */
+.adm .adm-search,.adm .adm-select,.adm-host .access-search,.adm-host .access-filters select,.adm-host .login-card input[type=text],.adm-host .login-card input[type=password],.adm-host .login-card select,.adm-host #picsSearch{min-height:34px;font-size:13px;border-radius:var(--r-sm);}
+/* file picker as a drop box */
+.adm-host input[type=file]{display:block;width:100%;padding:16px;border:1.5px dashed var(--line-strong);border-radius:var(--r-md);background:var(--sunken);font:inherit;font-size:13px;color:var(--ink-soft);cursor:pointer;}
+.adm-host input[type=file]:hover{border-color:var(--primary);background:#fffaf0;}
+.adm-host input[type=file]::file-selector-button{margin-right:12px;padding:7px 14px;border:1px solid var(--line-strong);border-radius:var(--r-sm);background:var(--panel);font:inherit;font-size:13px;font-weight:600;color:var(--ink);cursor:pointer;}
+/* tables: one look, steady row height, sticky heading inside long tables */
+.adm-table-wrap,.adm-host .access-table-wrap{max-height:min(68vh,760px);overflow:auto;border:1px solid var(--line);border-radius:var(--r-md);}
+.adm-table thead th,.adm-host .access-table thead th,.adm-host .pics-table thead th,.adm-host .po-up-table thead th{position:sticky;top:0;z-index:1;padding:10px 12px;background:linear-gradient(180deg,var(--subhead-top),var(--subhead));color:var(--subhead-ink);font-size:11.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;border-bottom:2px solid var(--subhead-line);}
+.adm-table td,.adm-host .access-table td,.adm-host .pics-table td{height:44px;padding:8px 12px;font-size:13px;color:var(--ink-soft);border-bottom:1px solid var(--line);}
+.adm-table tbody tr:hover td,.adm-host .access-table tbody tr:hover td,.adm-host .pics-table tbody tr:hover td{background:#faf7ef;}
+.adm-table tbody tr.sel td,.adm-host .access-table tbody tr.sel td{background:#fdf3dc;}
+.adm-table th.adm-sort:hover,.adm-host .pics-table th.pics-sort:hover{color:var(--ink);}
+.adm-pager{margin-top:14px;}
+/* loading, empty and error: the same three looks on every page */
+.adm-wait{display:flex;align-items:center;gap:12px;padding:22px;color:var(--ink-soft);font-size:13.5px;}
+.adm-wait::before{content:'';flex:none;width:18px;height:18px;border:2px solid var(--line-strong);border-top-color:var(--primary);border-radius:50%;animation:admSpin .7s linear infinite;}
+.adm-empty{margin:8px 0;padding:22px 16px;border:1px dashed var(--line-strong);border-radius:var(--r-md);background:var(--sunken);font-size:13.5px;color:var(--ink-soft);text-align:center;}
+.adm-alert{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;font-size:13.5px;}
+.adm-alert .adm-retry{flex:none;}
+/* toasts: what just happened, bottom right, gone after a few seconds */
+.ui-toasts{position:fixed;right:20px;bottom:20px;z-index:2100;display:flex;flex-direction:column;gap:8px;max-width:min(420px,calc(100vw - 40px));}
+.ui-toast{display:flex;align-items:flex-start;gap:10px;padding:12px 14px;border-radius:var(--r-md);background:#0f172a;color:#fff;font-size:13.5px;line-height:1.4;box-shadow:0 12px 30px rgba(15,23,42,.3);border-left:4px solid var(--pos);animation:uiToastIn .2s ease-out;}
+.ui-toast.bad{border-left-color:var(--neg);}
+.ui-toast i{font-style:normal;font-weight:700;color:#6ee7b7;}
+.ui-toast.bad i{color:#fda4af;}
+.ui-toast span{flex:1;}
+.ui-toast button{flex:none;border:0;background:none;color:rgba(255,255,255,.7);font-size:16px;line-height:1;cursor:pointer;padding:0 2px;}
+@keyframes uiToastIn{from{opacity:0;transform:translateY(8px);}}
+/* confirmation dialogs */
+.ui-confirm-box{width:min(480px,100%);padding:24px 24px 20px;}
+.ui-confirm-box h3{font-size:17px;}
+.ui-confirm-box p{font-size:14px;}
+.ui-confirm-box.danger{border-top-color:var(--neg);}
+.ui-confirm-btns{gap:10px;}
+/* the sidebar's selected page and secondary text, easier to see */
+.adm-nav-btn{min-height:38px;}
+/* laptop widths: tables scroll inside their box, forms wrap, nothing clipped */
+@media (max-width:1280px){
+  .adm-head{padding:22px 24px 16px;}
+  .adm-body{padding-left:24px;padding-right:24px;}
+}
+@media (max-width:1100px){
+  .adm-act-tools,.adm-host .access-filters,.adm-host .pics-tools{flex-wrap:wrap;}
+  .adm-search{width:100%;}
+}
+@media (prefers-reduced-motion:reduce){.adm *,.ui-toast{animation:none !important;transition:none !important;}}
+/* collapsible cards keep their own compact padding (the summary row carries the spacing) */
+.adm .adm-card.adm-acc-sheet{padding:0 18px;}
+.adm .adm-card.adm-acc-sheet + .adm-card.adm-acc-sheet{margin-top:10px;}
+/* inside a section an empty note stays a short line, not a box */
+.adm-chg-sec .adm-empty,.adm-person + .adm-empty{margin:0;padding:4px 0;border:0;background:none;text-align:left;font-size:13px;}

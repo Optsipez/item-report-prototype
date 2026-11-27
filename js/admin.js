@@ -78,6 +78,7 @@ function buildAdminConsole(){
   el.querySelector('#admRefresh').onclick = () => { adminState = null; admActData = null; adminGo(adminSection); };
   // links inside the pages: data-go="section"
   el.querySelector('#admPage').addEventListener('click', e => { const g = e.target.closest('[data-go]'); if(g){ admPreset(g.dataset.pre, g.dataset.q); adminGo(g.dataset.go); } });
+  new MutationObserver(() => adminA11y(el)).observe(el, { childList: true, subtree: true });
 }
 function showAdminConsole(){
   buildAdminConsole();
@@ -149,6 +150,18 @@ function adminDataReady(){
   if(adminSection === 'overview' || adminSection === 'pageacc' || (S && S.panel && !document.getElementById('admHost').dataset.k)) adminGo(adminSection);
 }
 window.addEventListener('load', adminDataReady);
+// Phase 3 (27-Nov-2026), on whatever a page draws: an error box gets "Try again"; sortable headings
+// can be reached with Tab and sorted with Enter or Space; buttons showing only a symbol get a name.
+function adminA11y(root){
+  root.querySelectorAll('.adm-alert:not([data-r])').forEach(a => { a.dataset.r = '1';
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'adm-btn ghost sm adm-retry'; b.textContent = 'Try again';
+    b.onclick = () => { adminState = null; admActData = null; admSinData = null; adminGo(adminSection); }; a.appendChild(b); });
+  root.querySelectorAll('th.adm-sort:not([tabindex]), th.pics-sort:not([tabindex]), .access-table th[data-sort]:not([tabindex])').forEach(h => { h.tabIndex = 0; h.setAttribute('role', 'button'); });
+  root.querySelectorAll('button:not([aria-label])').forEach(b => { if(!/[A-Za-z0-9]/.test(b.textContent) && b.title) b.setAttribute('aria-label', b.title); });
+}
+document.addEventListener('keydown', e => {
+  if((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('#adminConsole th[tabindex]')){ e.preventDefault(); e.target.click(); }
+});
 function adminPeople(st){
   const A = st.access || {}, last = A.last || {}, blocked = (A.blocked || []).map(String);
   return accessPeople(A).map(e => { const id = e.id.toUpperCase(); return Object.assign({}, e, { key: id, last: last[id] || null, on: !blocked.includes(id) }); });
@@ -312,8 +325,8 @@ function adminPageAccess(st){
   const save = (list, msg) => {
     page.querySelectorAll('.adm-acc-sw, #admAccCopy, #admAccAll, [data-bulk]').forEach(b => { b.disabled = true; });
     fetch(ACCESS_URL, { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: getAdminPass(), action: 'view', id: admAccWho, off: [...new Set(list)] }) })
-      .then(r => r.json()).then(j => { if(j.error) throw new Error(j.error); st.access = j; admAccMsg = '✓ Saved' + (msg ? ': ' + msg : ''); adminPageAccess(st); })
-      .catch(e => { admAccMsg = ''; alert('Not saved: ' + (e.message || 'could not reach the server')); adminPageAccess(st); });
+      .then(r => r.json()).then(j => { if(j.error) throw new Error(j.error); st.access = j; admAccMsg = '✓ Saved' + (msg ? ': ' + msg : ''); uiToast('Saved' + (msg ? ': ' + msg : '')); adminPageAccess(st); })
+      .catch(e => { admAccMsg = ''; uiToast('Not saved: ' + (e.message || 'could not reach the server'), 'bad'); adminPageAccess(st); });
   };
   const who = admEsc(person.name || admAccWho);
   page.querySelectorAll('details.adm-acc-sheet').forEach(d => d.addEventListener('toggle', () => { if(q) return; if(d.open) admAccOpen.add(d.dataset.sheet); else admAccOpen.delete(d.dataset.sheet); }));
@@ -321,7 +334,7 @@ function adminPageAccess(st){
   page.querySelectorAll('summary .adm-acc-sw, summary [data-bulk]').forEach(b => b.addEventListener('click', e => e.preventDefault(), true));
   page.querySelector('#admAccWho').onchange = e => { admAccWho = e.target.value; adminPageAccess(st); };
   page.querySelector('#admAccCopy').onclick = () => { const f = page.querySelector('#admAccFrom').value, src = people.find(e => e.id === f);
-    if(!f) return alert('Pick the person to copy from first.');
+    if(!f) return uiToast('Pick the person to copy from first.', 'bad');
     uiConfirm('Copy settings to ' + (person.name || admAccWho) + '?', 'They get exactly the same Page Access as ' + ((src && src.name) || f) + '. Their current settings are replaced.', { ok: 'Copy settings' }).then(yes => { if(yes) save(offOf(f), 'copied from ' + ((src && src.name) || f)); }); };
   page.querySelector('#admAccAll').onclick = () => uiConfirm('Switch everything on for ' + (person.name || admAccWho) + '?', 'They will see every sheet, table and column, including vendor names, costs and exports.', { ok: 'Switch everything on' }).then(yes => { if(yes) save([], 'everything on'); });
   page.querySelectorAll('[data-bulk]').forEach(b => b.onclick = () => {
@@ -440,10 +453,10 @@ function adminRefreshPage(){
     const btn = document.getElementById('admRefreshNow');
     if(btn) btn.onclick = () => {
       uiConfirm('Ask for a data refresh now?', 'The refresh PC imports the latest workbook and logistics file from SharePoint within 15 minutes and puts them live. Save the corrected file on SharePoint first.', { ok: 'Refresh now' }).then(yes => { if(!yes) return;
-      btn.disabled = true;
+      btn.disabled = true; btn.classList.add('is-busy');
       fetch(ACCESS_URL, { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: getAdminPass(), action: 'refreshNow' }) })
-        .then(r => r.json()).then(j => { if(j.error) throw new Error(j.error); adminRefreshPage(); })
-        .catch(e => { btn.disabled = false; alert('Not sent: ' + (e.message || 'could not reach the server')); });
+        .then(r => r.json()).then(j => { if(j.error) throw new Error(j.error); uiToast('Refresh requested. The refresh PC picks it up within 15 minutes.'); adminRefreshPage(); })
+        .catch(e => { btn.disabled = false; btn.classList.remove('is-busy'); uiToast('Not sent: ' + (e.message || 'could not reach the server'), 'bad'); });
       });
     };
     admRefreshTimer = setTimeout(() => { if(adminSection === 'refresh') adminRefreshPage(); }, running || asked ? 20000 : 60000);   // follow it live
@@ -494,7 +507,7 @@ function adminChangesPage(log){
   page.querySelectorAll('.adm-type').forEach(b => b.onclick = () => { const t = b.dataset.t; if(F.types.has(t)){ if(F.types.size > 1) F.types.delete(t); } else F.types.add(t); redraw(); });
   document.getElementById('admChgXl').onclick = () => {
     const rows = runs.flatMap(({ e, parts }) => parts.flatMap(({ t, rows }) => rows.map(r => [admWhen(e.at), e.source, t[1], r[0], r[1] || '', r[2] || '', r[3] || ''])));
-    if(!rows.length) return alert('Nothing to export with these filters.');
+    if(!rows.length) return uiToast('Nothing to export with these filters.', 'bad');
     downloadXlsx('Data Changes.xlsx', 'Data Changes', { title: 'Data Changes', subtitle: 'DATA REFRESHES   ·   ' + admN(runs.length) + ' refreshes · ' + admN(rows.length) + ' changes' + (F.from || F.to ? '   ·   ' + (F.from || '…') + ' to ' + (F.to || '…') : '') + (q ? '   ·   search “' + F.q + '”' : ''),
       header: ['Refresh', 'Source', 'Change', 'Code', 'Description', 'CPC', 'Department'], rows, widths: [20, 40, 18, 12, 46, 6, 22], types: ['text', 'text', 'text', 'center', 'text', 'center', 'text'] });
   };
