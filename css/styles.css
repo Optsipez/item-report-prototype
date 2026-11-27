@@ -3179,3 +3179,18 @@ details[open] > .adm-acc-head .adm-acc-caret{transform:rotate(90deg);}
 .adm .adm-card.adm-acc-sheet + .adm-card.adm-acc-sheet{margin-top:10px;}
 /* inside a section an empty note stays a short line, not a box */
 .adm-chg-sec .adm-empty,.adm-person + .adm-empty{margin:0;padding:4px 0;border:0;background:none;text-align:left;font-size:13px;}
+/* Table headings in the Sales Dashboard format everywhere they were plain grey (27-Nov-2026):
+   slate heading row, light grey group row above it, hairline dividers, a thicker line between
+   groups. Not All Products or Item Lookup (their own grid look). */
+:is(#dashRoot,#simRoot,#optRoot) .dash-table thead th,#tripRoot .trip-wrap table.matrix thead th{
+  background:linear-gradient(180deg,var(--subhead-top),var(--subhead));
+  color:var(--subhead-ink);font-weight:700;font-size:var(--fs-2xs);letter-spacing:.04em;text-transform:uppercase;
+  padding:8px 10px;line-height:1.25;vertical-align:bottom;
+  border-bottom:2px solid var(--subhead-line);border-right:1px solid var(--s-300);
+}
+:is(#dashRoot,#simRoot,#optRoot) .dash-table thead th:last-child,#tripRoot .trip-wrap table.matrix thead th:last-child{border-right:0;}
+:is(#dashRoot,#simRoot,#optRoot) .dash-table thead tr:is(.band-grp,.po-grp) th{
+  background:var(--s-200);color:var(--s-700);text-align:center;letter-spacing:.08em;
+  padding:6px 10px;border-bottom:1px solid var(--s-300);
+}
+:is(#dashRoot,#simRoot,#optRoot) .dash-table thead th.band-split{border-left:2px solid var(--s-400);}
