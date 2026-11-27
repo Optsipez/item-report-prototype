@@ -1591,7 +1591,7 @@ function simChartHtml(D, filters){
   const key = (cls, t) => '<span><i class="simv-key ' + cls + '"></i>' + dashEsc(t) + '</span>';
   // the heading block (title, legend, axis) stays in view while the rows scroll, inside its own graph only
   const panel = (title, sub, legend, ax, colHead, body, cls) => '<div class="simv-panel' + (cls ? ' ' + cls : '') + '"><div class="simv-phead"><h4>' + title + '</h4><p class="simv-sub">' + sub + '</p><div class="simv-legend">' + legend + '</div>' +
-    '<div class="simv-row simv-headrow"' + (depth ? ' style="margin-left:' + depth * W + 'px"' : '') + '><div></div><div>' + ax + '</div>' + colHead.map(h => '<div class="simv-ch">' + h + '</div>').join('') + '</div></div>' + body + '</div>';
+    '<div class="simv-row simv-headrow"' + (depth ? ' style="margin-left:' + depth * W + 'px"' : '') + '><div class="simv-ch">' + dashEsc((SIM_CHART_LEVELS.find(([k]) => k === simChartSet) || SIM_CHART_LEVELS[0])[1]) + '</div><div class="simv-axcell">' + ax + '</div>' + colHead.map(h => '<div class="simv-ch">' + h + '</div>').join('') + '</div></div>' + body + '</div>';
   // one header line: level switch on the left, title in the middle, hint on the right
   return '<section class="dash-card wide simv-card"><div class="simv-top"><div class="dash-seg">' + SIM_CHART_LEVELS.map(([k, l]) => seg(k, l)).join('') + '</div>' +
     '<h3>Stock cover and balance' + (filters ? ' <b class="simv-filters">· ' + dashEsc(filters) + '</b>' : '') + '</h3>' +
