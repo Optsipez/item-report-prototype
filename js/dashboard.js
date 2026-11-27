@@ -1550,8 +1550,9 @@ function simChartHtml(D, filters){
   const which = 'all ' + D.list.length + (simChartSet === 'dept' ? ', in department order' : ', biggest stock first');
   const seg = (k, l) => '<button type="button" data-set="' + k + '"' + (simChartSet === k ? ' class="on"' : '') + '>By ' + dashEsc(l) + '</button>';
   const key = (cls, t) => '<span><i class="simv-key ' + cls + '"></i>' + dashEsc(t) + '</span>';
-  const panel = (title, sub, legend, ax, colHead, body, cls) => '<div class="simv-panel' + (cls ? ' ' + cls : '') + '"><h4>' + title + '</h4><p class="simv-sub">' + sub + '</p><div class="simv-legend">' + legend + '</div>' +
-    '<div class="simv-row simv-headrow"><div></div><div>' + ax + '</div>' + colHead.map(h => '<div class="simv-ch">' + h + '</div>').join('') + '</div>' + body + '</div>';
+  // the heading block (title, legend, axis) stays in view while the rows scroll, inside its own graph only
+  const panel = (title, sub, legend, ax, colHead, body, cls) => '<div class="simv-panel' + (cls ? ' ' + cls : '') + '"><div class="simv-phead"><h4>' + title + '</h4><p class="simv-sub">' + sub + '</p><div class="simv-legend">' + legend + '</div>' +
+    '<div class="simv-row simv-headrow"><div></div><div>' + ax + '</div>' + colHead.map(h => '<div class="simv-ch">' + h + '</div>').join('') + '</div></div>' + body + '</div>';
   // one header line: level switch on the left, title in the middle, hint on the right
   return '<section class="dash-card wide simv-card"><div class="simv-top"><div class="dash-seg">' + SIM_CHART_LEVELS.map(([k, l]) => seg(k, l)).join('') + '</div>' +
     '<h3>Stock cover and balance' + (filters ? ' <b class="simv-filters">· ' + dashEsc(filters) + '</b>' : '') + '</h3>' +
@@ -1620,6 +1621,10 @@ function renderSimPim(){
   });
   const sp = root.querySelector('.simv-panels'); if(sp) sp.classList.toggle('has-sel', simChartSel != null);
   root.querySelectorAll('#simBasisSeg button').forEach(b => b.addEventListener('click', () => { simBasis = b.dataset.b; renderSimPim(); }));
+  // graph headings stick just under the page's frozen header, whatever its height
+  const simStickTop = () => { const st = root.querySelector('.dash-sticky'); root.style.setProperty('--simv-top', (st ? st.getBoundingClientRect().height + 56 : 56) + 'px'); };
+  simStickTop();
+  if(!root.dataset.simStick){ root.dataset.simStick = '1'; window.addEventListener('resize', simStickTop); }
   const cm = root.querySelector('#simConsMat');
   if(cm) cm.addEventListener('change', () => { simInclConsMat = cm.checked; renderSimPim(); });
   root.querySelector('#simAvgSel').addEventListener('change', e => { simMonths = e.target.value === 'best' ? 'best' : Number(e.target.value); renderSimPim(); });

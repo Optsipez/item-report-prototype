@@ -3058,3 +3058,6 @@ details[open] > .adm-acc-head .adm-acc-caret{transform:rotate(90deg);}
 
 /* SIM PIM: Quantity / Value switch under Display Filter */
 .dash-scope .dash-grp-field .sim-basis{margin-top:var(--sp-2);align-self:flex-start;}
+
+/* SIM PIM graphs: heading block frozen while scrolling the rows (27-Nov-2026) */
+.simv-phead{position:sticky;top:var(--simv-top,56px);z-index:5;background:var(--panel);padding-top:6px;box-shadow:0 6px 8px -8px rgba(15,23,42,.18);}
