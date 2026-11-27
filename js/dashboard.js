@@ -1550,8 +1550,10 @@ function simChartHtml(D, filters){
   const band = '<div class="simv-bandlbl"><span style="left:' + pc(2, cMax) + ';width:' + pc(10, cMax) + '">Healthy target: 2–12 months</span></div>';
   const panel = (title, sub, legend, ax, colHead, body) => '<div class="simv-panel"><h4>' + title + '</h4><p class="simv-sub">' + sub + '</p><div class="simv-legend">' + legend + '</div>' +
     '<div class="simv-row simv-headrow"><div></div><div>' + ax + '</div><div class="simv-ch">' + colHead[0] + '</div><div class="simv-ch">' + colHead[1] + '</div></div>' + body + '</div>';
-  return '<section class="dash-card wide simv-card"><h3>Stock cover and balance' + (filters ? ' <b class="simv-filters">· ' + dashEsc(filters) + '</b>' : '') + ' <span>' + dashEsc(which) + ' · inside the filters above · click a row to mark it in both · hover for the figures</span></h3>' +
-    '<div class="simv-tools"><div class="dash-seg">' + SIM_CHART_LEVELS.map(([k, l]) => seg(k, l)).join('') + '</div></div>' +
+  // one header line: level switch on the left, title in the middle, hint on the right
+  return '<section class="dash-card wide simv-card"><div class="simv-top"><div class="dash-seg">' + SIM_CHART_LEVELS.map(([k, l]) => seg(k, l)).join('') + '</div>' +
+    '<h3>Stock cover and balance' + (filters ? ' <b class="simv-filters">· ' + dashEsc(filters) + '</b>' : '') + '</h3>' +
+    '<span class="simv-hint">' + dashEsc(which) + ' · inside the filters above · click a row to mark it in both · hover for the figures</span></div>' +
     '<div class="simv-panels">' +
       panel('How Long Will Our Stock Last?', 'Months of cover: stock and open orders at cost ÷ average monthly COGS. Target: 2–12 months.',
         key('stock', 'Stock in hand') + key('order', 'On order (open POs)') + key('zone', 'Target 2–12 months'), band + axis(cMax, cStep, ' mo'), ['Stock · On order', 'Status'],
