@@ -3334,3 +3334,10 @@ details[open] > .adm-acc-head .adm-acc-caret{transform:rotate(90deg);}
 @media (min-width:901px) and (max-width:1366px){
   body.filters-top #filterBlocks{grid-template-columns:repeat(5,minmax(0,1fr));}
 }
+@media (min-width:901px){
+  /* the top filter bar dressed like the toolbar's own boxes (dates, search...): one white box on the page background */
+  body.filters-top .rail:has(#railAll.active){background:var(--canvas);border-bottom:0;box-shadow:none;padding:var(--sp-6) var(--sp-6) 0;}
+  body.filters-top #railAll{padding:6px 8px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-md);box-shadow:var(--sh-xs);gap:var(--sp-2);}
+  body.filters-top .filter-btn{padding:6px 10px;}
+  body.filters-top .grid-toolbar{padding-top:var(--sp-3);}
+}
