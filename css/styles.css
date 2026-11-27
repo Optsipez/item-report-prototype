@@ -3072,3 +3072,7 @@ details[open] > .adm-acc-head .adm-acc-caret{transform:rotate(90deg);}
 .simv-br.lv0::after{border-color:var(--ink);}
 .simv-br.lv0 span{color:var(--ink);font-weight:700;font-size:12.5px;}
 .simv-br.lv1::after{border-color:#64748b;}
+
+/* SIM PIM graphs side by side: heading blocks the same height, axis line at the bottom of each */
+.simv-phead{display:flex;flex-direction:column;}
+.simv-phead > .simv-headrow{margin-top:auto;}

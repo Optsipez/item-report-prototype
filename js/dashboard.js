@@ -1662,7 +1662,16 @@ function renderSimPim(){
   root.querySelectorAll('#simBasisSeg button').forEach(b => b.addEventListener('click', () => { simBasis = b.dataset.b; renderSimPim(); }));
   // graph headings stick just under the page's frozen header, whatever its height
   // ...and the bracket names stick just under the graph headings, so they travel down a long bracket
-  const simStickTop = () => { const st = root.querySelector('.dash-sticky'), top = st ? st.getBoundingClientRect().height + 56 : 56;
+  // the two graphs line up (user, 27-Nov-2026): each row as tall as the taller of the pair, and the
+  // heading blocks the same height (the spare room goes above the axis line)
+  const simAlign = () => {
+    const heads = [...root.querySelectorAll('.simv-phead')], rws = [...root.querySelectorAll('.simv-row[data-row]')];
+    heads.concat(rws).forEach(e => { e.style.minHeight = ''; });
+    const hh = Math.max(0, ...heads.map(e => e.getBoundingClientRect().height)); heads.forEach(e => { e.style.minHeight = hh + 'px'; });
+    const tall = {}; rws.forEach(r => { tall[r.dataset.row] = Math.max(tall[r.dataset.row] || 0, r.getBoundingClientRect().height); });
+    rws.forEach(r => { r.style.minHeight = tall[r.dataset.row] + 'px'; });
+  };
+  const simStickTop = () => { simAlign(); const st = root.querySelector('.dash-sticky'), top = st ? st.getBoundingClientRect().height + 56 : 56;
     const ph = Math.max(0, ...[...root.querySelectorAll('.simv-phead')].map(h => h.getBoundingClientRect().height));
     root.style.setProperty('--simv-top', top + 'px'); root.style.setProperty('--simv-lbl-top', (top + ph + 6) + 'px'); };
   simStickTop();
