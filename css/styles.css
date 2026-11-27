@@ -3312,3 +3312,25 @@ details[open] > .adm-acc-head .adm-acc-caret{transform:rotate(90deg);}
   .topbar .viewswitch button{flex:none;}
   .topbar .spacer{display:none;}
 }
+@media (min-width:901px){
+  /* All Products / Pictures: the filters run in a bar across the top instead of a left panel,
+     so the grid gets the full width. --ftop (app.js) is the bar's measured height. */
+  body.filters-top{--rail-w:0px;}
+  body.filters-top .rail{right:0;width:auto;height:auto;z-index:9;overflow:visible;flex-direction:row;
+    padding:10px var(--sp-6);border-right:0;border-bottom:2px solid var(--s-400);box-shadow:0 2px 8px -4px rgba(15,23,42,.12);}
+  body.filters-top .rail-resizer{display:none;}
+  body.filters-top #railAll{display:flex;flex-direction:row;align-items:center;gap:var(--sp-3);width:100%;overflow:visible;}
+  body.filters-top #railAll .filters-head{order:2;flex:none;margin:0;}
+  body.filters-top #railAll .filters-head h2{display:none;}
+  body.filters-top #filterBlocks{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));flex:1;min-width:0;}
+  body.filters-top .filter-block{position:relative;min-width:0;}
+  body.filters-top .filter-pop{position:absolute;top:100%;left:0;z-index:20;min-width:260px;}
+  body.filters-top .filter-block:nth-last-child(-n+3) .filter-pop{left:auto;right:0;}
+  body.filters-top .grid-toolbar{top:calc(56px + var(--ftop,0px));}
+  body.filters-top .main{margin-top:var(--ftop,0px);}
+  body.filters-top .main.flush{margin-left:0;}
+  body.filters-top .gal-vtitle span{top:calc(72px + var(--ftop,0px));}
+}
+@media (min-width:901px) and (max-width:1366px){
+  body.filters-top #filterBlocks{grid-template-columns:repeat(5,minmax(0,1fr));}
+}

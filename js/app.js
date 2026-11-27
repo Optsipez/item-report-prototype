@@ -731,6 +731,7 @@ function setView(view){
   navCompare.classList.toggle('active', isCompare);
   railLookup.classList.toggle('active', isLookup);
   railAll.classList.toggle('active', isAll || isGal);   // Pictures uses the All Products filters
+  document.body.classList.toggle('filters-top', isAll || isGal);   // their filters sit in a bar across the top
   viewDash.classList.toggle('active', isDash);
   viewLookup.classList.toggle('active', isLookup);
   viewAll.classList.toggle('active', isAll);
@@ -4085,12 +4086,20 @@ function syncStickyHeader(){
     const naturalDocTop = gridScroll.getBoundingClientRect().top + window.scrollY;
     gridScroll.style.marginTop = Math.max(0, toolbarBottom - naturalDocTop) + 'px';
   }
-  const base = 56 + toolbarH; // 56 must match .grid-toolbar's own top:56px in css/styles.css
+  const base = toolbarBottom; // the toolbar's real bottom edge (below the top filter bar when it shows)
   groupRow.querySelectorAll('th').forEach(th => { th.style.top = base + 'px'; });
   const h = groupRow.getBoundingClientRect().height;
   fieldRow.querySelectorAll('th').forEach(th => { th.style.top = (base + h) + 'px'; });
 }
 window.addEventListener('resize', syncStickyHeader);
+// The top filter bar's height (one row, or two on a narrow screen) -> --ftop, which the
+// toolbar, the page padding and the Pictures headings sit below.
+if(typeof ResizeObserver === 'function') new ResizeObserver(() => {
+  const r = document.querySelector('.rail');
+  const h = document.body.classList.contains('filters-top') && r ? r.getBoundingClientRect().height : 0;
+  document.documentElement.style.setProperty('--ftop', h + 'px');
+  syncStickyHeader();
+}).observe(document.querySelector('.rail'));
 
 /* ---- Filters ---- */
 // Ordered to match the grid's own column order left-to-right (Vendor Code,
