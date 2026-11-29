@@ -1387,6 +1387,8 @@ let simProRata = 1;
 // On KAF, consignment items (Cons. Status = Yes, and consignment sales lines) and the
 // Mattress department are left out unless this is ticked
 let simInclConsMat = false;
+// SAPSA BEDS (vendor V2286) goes with consignment + Mattress (user, 29-Nov-2026)
+const SIM_CM_VENDORS = new Set(['V2286']);
 const simDropConsMat = scope => scope.grp === 'KAF' && !simInclConsMat;
 const SIM_BEST_N = [3, 6, 9, 12];
 function simMonthRange(){
@@ -1410,7 +1412,7 @@ function simCompute(scope, levels = SIM_LEVELS){
     if(!(it['Category'] || '').trim() || !dashItemInScope(it, scope)) return;
     // consignment + Mattress: out of stock, orders and sales when dropped, but their
     // net sales still feed the Calculated COGS column
-    const itemCM = CONS_ITEMS.has(it['Item Code']) || it['Department Desc'] === 'Mattress', gone = dropCM && itemCM;
+    const itemCM = CONS_ITEMS.has(it['Item Code']) || it['Department Desc'] === 'Mattress' || SIM_CM_VENDORS.has(it['Vendor Code']), gone = dropCM && itemCM;
     const k = keyOf(it) || '', r = rows[k] || (rows[k] = Object.assign({ k, it }, blank()));
     if(!it._salesOnly && !gone){
       const soh = Math.max(0, Number(it['SOH']) || 0), p = po[it['Item Code']];
@@ -1464,14 +1466,14 @@ function simReportHtml(C){
     return '<td>' + dashInt(r.units) + '</td><td>' + dashAed(r.cost) + '</td>' +
       '<td class="band-split">' + dashInt(r.poQty) + '</td><td>' + dashAed(r.poCost) + '</td>' +
       '<td class="band-split">' + dashInt(aU) + '</td><td>' + dashAed(aC) + '</td>' +
-      '<td class="band-split"' + (cc ? ' data-tip="' + dashEsc('Consignment + Mattress net ' + dashInt(r.cmNet / n) + ' / month\n× 25% × ' + (r.mrg * 100).toFixed(1) + '% non-consignment margin' + (r === T ? ' (rows added up)' : r.mrgOwn ? '' : ' (overall, this row has no other sales)')) + '"' : '') + '>' + (cc ? dashAed(cc) : '–') + '</td>' +
+      '<td class="band-split"' + (cc ? ' data-tip="' + dashEsc('Consignment + Mattress + Sapsa net ' + dashInt(r.cmNet / n) + ' / month\n× 25% × ' + (r.mrg * 100).toFixed(1) + '% non-consignment margin' + (r === T ? ' (rows added up)' : r.mrgOwn ? '' : ' (overall, this row has no other sales)')) + '"' : '') + '>' + (cc ? dashAed(cc) : '–') + '</td>' +
       '<td class="band-split sim-m' + tone(sq) + '">' + months(sq) + '</td><td class="sim-m' + tone(sv) + '">' + months(sv) + '</td>' +
       '<td class="band-split sim-m">' + months(pq) + '</td><td class="sim-m">' + months(pv) + '</td>' +
       bar(dashPct(r.cost, T.cost), 'stock') + bar(dashPct(r.cogs, T.cogs), 'sold');
   };
   const name = r => !L ? r.k : L[0] === 'life' ? lifestyleLabel(r.k) : r.k || '(blank)';
   const rowName = r => !L ? '<b class="mono">' + dashEsc(r.k) + '</b> ' + dashEsc(r.it['Description'] || '') : '<b>' + dashEsc(name(r)) + '</b>';
-  const table = '<div class="band-wrap"><table class="dash-table band-table sim-table" data-cols="simpim.main"><thead><tr class="band-grp"><th></th><th colspan="2">Stock</th><th colspan="2" class="band-split">On order</th><th colspan="2" class="band-split">Avg sales / month</th><th class="band-split" title="Consignment + Mattress">Cons + Mattress</th><th colspan="2" class="band-split">SIM (months)</th><th colspan="2" class="band-split">PIM (months)</th><th colspan="2" class="band-split">Contribution</th></tr>' +
+  const table = '<div class="band-wrap"><table class="dash-table band-table sim-table" data-cols="simpim.main"><thead><tr class="band-grp"><th></th><th colspan="2">Stock</th><th colspan="2" class="band-split">On order</th><th colspan="2" class="band-split">Avg sales / month</th><th class="band-split" title="Consignment + Mattress + Sapsa beds">Cons + Mattress + Sapsa</th><th colspan="2" class="band-split">SIM (months)</th><th colspan="2" class="band-split">PIM (months)</th><th colspan="2" class="band-split">Contribution</th></tr>' +
     '<tr><th class="l">' + dashEsc(label) + '</th><th>Qty</th><th>Cost</th><th class="band-split">Qty</th><th>PO Cost</th><th class="band-split">Qty</th><th>COGS</th><th class="band-split" title="Net sales × 25% × non-consignment margin, a month">Calculated COGS</th><th class="band-split">Qty</th><th>Value</th><th class="band-split">Qty</th><th>Value</th><th class="band-split">% of stock</th><th>% of sales</th></tr></thead><tbody>' +
     C.list.map(r => '<tr><td class="l">' + rowName(r) + '</td>' + cells(r) + '</tr>').join('') + '<tr class="band-total"><td class="l"><b>Total</b></td>' + cells(T) + '</tr></tbody></table></div>';
   return { table };
@@ -1646,7 +1648,7 @@ function renderSimPim(){
       '<div class="dash-links"><button type="button" class="dash-btn ghost" id="simHeaderToggle">' + (simHeaderCollapsed ? 'Expand &#9662;' : 'Collapse &#9652;') + '</button></div>' +
     '</div>' +
     (simHeaderCollapsed ? '' : dashScopeBar({ ...simScope, event: '', life: '', pp: '' }, simVendorAmbiguous, { headless: true, listPrefix: 'sim', vendorBox: true, multi: true, noAttr: true, subGroup: true,
-      grpExtra: '<div class="dash-seg sim-basis" id="simBasisSeg" role="group" aria-label="Quantity or value">' + [['qty', 'Quantity', 'Graphs in units'], ['value', 'Value', 'Graphs at cost and COGS']].map(([v, l, t]) => '<button type="button" data-b="' + v + '" title="' + t + '" class="' + (simBasis === v ? 'on' : '') + '">' + l + '</button>').join('') + '</div>' + (simScope.grp === 'KAF' ? '<label class="sim-consmat" title="Ticked: consignment items and Mattress count. Unticked: both are left out of stock, orders and sales."><input type="checkbox" id="simConsMat"' + (simInclConsMat ? ' checked' : '') + '> Consignment + Mattress</label>' : '') })) +
+      grpExtra: '<div class="dash-seg sim-basis" id="simBasisSeg" role="group" aria-label="Quantity or value">' + [['qty', 'Quantity', 'Graphs in units'], ['value', 'Value', 'Graphs at cost and COGS']].map(([v, l, t]) => '<button type="button" data-b="' + v + '" title="' + t + '" class="' + (simBasis === v ? 'on' : '') + '">' + l + '</button>').join('') + '</div>' + (simScope.grp === 'KAF' ? '<label class="sim-consmat" title="Ticked: consignment items, Mattress and Sapsa beds count. Unticked: they are left out of stock, orders and sales."><input type="checkbox" id="simConsMat"' + (simInclConsMat ? ' checked' : '') + '> Consignment + Mattress + Sapsa</label>' : '') })) +
     '</div>' +
     '<div class="sim-stack">' + accTag('simpim.chart', simChartHtml(CG, simFilterLine(simScope))) + accTag('simpim.main', card) + '</div>';
   accDropCols(root);   // Page Access columns
