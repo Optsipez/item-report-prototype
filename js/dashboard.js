@@ -2583,7 +2583,12 @@ function cmpHtml(){
   if(cmpMeasure()[2] && !['value', 'growth'].includes(cmp.show)) cmp.show = 'value';
   const B = cmpBuckets(), ranked = [...D.vals.keys()].map(v => [v, cmpSum(D.vals.get(v), B.allMs).net]).sort((a, b) => b[1] - a[1]);
   // Top 10 follows the filters and months until picks are changed by hand; colours stay with the pick
-  if(cmp.auto) cmp.picks = ranked.slice(0, CMP_MAX).map(([v], i) => ({ v, slot: i }));
+  // cmp.rankAt (30-Nov-2026): that rank and the 9 above it, e.g. 47 -> ranks 38-47; under 10 it's just
+  // the top 10, and past the end it stops at the last rank. Empty = the top 10.
+  const rankAt = cmp.rankAt ? Math.min(Math.max(cmp.rankAt, CMP_MAX), ranked.length) : 0;
+  const winFrom = rankAt ? Math.max(0, rankAt - CMP_MAX) : 0;
+  const rankOf = new Map(ranked.map(([v], i) => [v, i + 1]));
+  if(cmp.auto) cmp.picks = ranked.slice(winFrom, winFrom + CMP_MAX).map(([v], i) => ({ v, slot: i }));
   const picks = cmp.picks.filter(p => D.vals.has(p.v));
   const rows = picks.map(p => Object.assign(cmpRow(D.vals.get(p.v), D.all, B), { p, name: cmpLabel(p.v, D), color: CMP_COLORS[p.slot] }));
   const sortKey = r => r.total == null ? -Infinity : r.total;
@@ -2649,12 +2654,15 @@ function cmpHtml(){
     const delta = showVs && r.total != null && r.prevTotal != null ? (ratio ? r.total - r.prevTotal : r.prevTotal > 0 ? (r.total / r.prevTotal - 1) * 100 : null) : null;
     const sim = hasStock ? cmpSim(D, r.p.v) : null, m = margin(r);
     return '<div class="cmp-row" data-focus="' + r.p.slot + '" style="--c:var(' + r.color + ')" title="' + dashEsc(r.name) + '">' +
-      '<button type="button" class="cmp-card-x cmp-rank" data-v="' + dashEsc(r.p.v) + '" aria-label="Remove ' + dashEsc(r.name) + '"><b>' + (i + 1) + '</b><i>&times;</i></button>' +
+      '<button type="button" class="cmp-card-x cmp-rank" data-v="' + dashEsc(r.p.v) + '" aria-label="Remove ' + dashEsc(r.name) + '"><b>' + (cmp.rankAt ? rankOf.get(r.p.v) : i + 1) + '</b><i>&times;</i></button>' +
       '<div class="cmp-row-n"><span>' + dashEsc(r.name) + '</span><small>' + [cmpCol('share') ? (allT ? (r.T.net / allT * 100).toFixed(1) + '%' : '—') + ' share' : '', cmpCol('margin') ? (m == null ? '—' : m.toFixed(1) + '%') + ' margin' : '', hasStock && cmpCol('stock') ? 'SIM <b class="sim-m' + cmpSimTone(sim) + '">' + (sim == null ? '—' : sim.toFixed(1)) + '</b>' : ''].filter(Boolean).join(' · ') + '</small></div>' +
       (cmpSpark(r, labels) || '<span></span>') +
       '<div class="cmp-row-v"><b>' + cmpFmt(r.total) + '</b><small class="' + (delta == null ? '' : delta < 0 ? 'down' : 'up') + '">' + (delta == null ? '' : cmpArrow(delta) + ' ' + Math.abs(delta).toFixed(1) + (ratio ? ' pts' : '%')) + '</small></div></div>';
   };
-  const cards = '<section class="dash-card cmp-list"><h3>' + (cmp.auto ? 'Top ' + rows.length : 'Your picks') + ' <span>' + dashEsc(mName) + (showVs ? ' · change vs earlier' : '') + '</span></h3><div class="cmp-rows">' + rows.map(card).join('') + '</div>' + addRow + '</section>';
+  // beside the heading: a divider, the rank box and what it does
+  const rankBox = '<i class="cmp-rank-sep"></i><input type="number" id="cmpRankAt" class="cmp-rank-at" min="1" max="' + ranked.length + '" step="1" placeholder="#" value="' + (cmp.rankAt || '') + '" title="Type a rank (1 = biggest Net Sales) to see it and the 9 above it; empty = top 10">' +
+    '<small class="cmp-rank-k">rank + 9 above</small>';
+  const cards = '<section class="dash-card cmp-list"><h3><span class="cmp-list-t">' + (!cmp.auto ? 'Your picks' : rankAt ? 'Ranks ' + (winFrom + 1) + '–' + Math.min(winFrom + CMP_MAX, ranked.length) : 'Top ' + rows.length) + rankBox + '</span> <span>' + dashEsc(mName) + (showVs ? ' · change vs earlier' : '') + '</span></h3><div class="cmp-rows">' + rows.map(card).join('') + '</div>' + addRow + '</section>';
   // Main chart: one solid line per pick; the earlier period is on the cards, and here on request
   const main = rows.length ? (() => {
     const earlier = cmp.earlierLines && rows[0].prev;
@@ -2767,7 +2775,9 @@ function cmpWire(root){
     if(again) again.focus();
   });
   const top = $('cmpTop');
-  if(top) top.addEventListener('click', () => { cmp.auto = true; renderCompare(); });
+  if(top) top.addEventListener('click', () => { cmp.auto = true; cmp.rankAt = 0; renderCompare(); });
+  const rankIn = $('cmpRankAt');
+  if(rankIn) rankIn.addEventListener('change', () => { const n = Math.floor(Number(rankIn.value)); cmp.rankAt = n > 0 ? n : 0; cmp.auto = true; renderCompare(); });
   const clear = $('cmpClear');
   if(clear) clear.addEventListener('click', () => { cmp.picks = cmp.picks.filter(p => !p.added); renderCompare(); });
   const earlier = $('cmpEarlier');
