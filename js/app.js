@@ -1710,7 +1710,10 @@ function renderGallery(){
       (cpc && canSeeAcc('gallery.f.cpc') ? '<span class="gal-cpc"' + (src ? ' data-big="' + src + '"' : ' title="Plan code (CPC)"') + '>' + escHtml(cpc) + '</span>' : '') + '</div>' +
       '<figcaption><div class="gal-name"><b>' + escHtml(c) + '</b>' + (canSeeAcc('gallery.f.desc') ? ' - ' + escHtml(it['Description']) : '') + '</div>' +
       '<div class="gal-qty" data-acc="gallery.f.stock"' + (soh <= 0 && po <= 0 ? ' title="No stock and nothing on order"' : '') + '>SOH <b>' + fmtInt(soh) + '</b> - PO <b>' + fmtInt(po) + '</b></div>' +
-      '<div class="gal-qty" data-acc="gallery.f.prices" title="Prices in AED">Was <b>' + (Number(it['Was (Aed)']) ? fmtMoney(it['Was (Aed)'], 0) : '—') + '</b> - Now <b>' + (Number(it['Now (Aed)']) ? fmtMoney(it['Now (Aed)'], 0) : '—') + '</b></div></figcaption>' +
+      '<div class="gal-qty" data-acc="gallery.f.prices" title="Prices in AED">Was <b>' + (Number(it['Was (Aed)']) ? fmtMoney(it['Was (Aed)'], 0) : '—') + '</b> - Now <b>' + (Number(it['Now (Aed)']) ? fmtMoney(it['Now (Aed)'], 0) : '—') + '</b></div>' +
+      '<div class="gal-qty" data-acc="gallery.f.disc">Disc <b>' + fmtPct(it['Disct%']) + '</b> - MRG <b>' + (Number(it['MRG Factor']) ? Number(it['MRG Factor']).toFixed(2) + 'x' : '—') + '</b></div>' +
+      // Latest FOB only, a dash when it's 0 (user, 30-Nov-2026: no fallback to Previous / First)
+      '<div class="gal-qty" data-acc="gallery.f.fob" title="Latest FOB Cost, in the item\'s currency">FOB <b>' + (Number(it['Latest FOB Cost']) ? escHtml(it['Currency Code'] || '') + ' ' + fmtMoney(it['Latest FOB Cost']) : '—') + '</b></div></figcaption>' +
     '</figure>' + (last ? '</div></div></section>' : '');
   }).join('') || '<p class="gal-empty">No ' + (showMissing ? 'items' : 'pictures') + ' for these filters.</p>';
 }

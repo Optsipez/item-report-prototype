@@ -191,7 +191,7 @@ const ACC_TREE = [
       { title: 'Columns (table, cards and Excel)', cols: [['compare.c.share', 'Share of Net'], ['compare.c.margin', 'Margin %'], ['compare.c.stock', 'Stock cost and SIM'], ['compare.c.best', 'Best in']] },
       { title: 'Vendor names', cols: [['compare.vendorname', 'Vendor names when comparing vendors']] }] },
   { k: 'all', label: 'All Products', items: [['export', 'Export to Excel button']], cols: () => typeof accColumnsAll === 'function' ? accColumnsAll() : [] },
-  { k: 'gallery', label: 'Pictures', items: [], cols: () => [{ title: 'On each picture', cols: [['gallery.f.cpc', 'CPC tag (also opens the big picture)'], ['gallery.f.desc', 'Description'], ['gallery.f.stock', 'SOH and PO'], ['gallery.f.prices', 'Was and Now']] },
+  { k: 'gallery', label: 'Pictures', items: [], cols: () => [{ title: 'On each picture', cols: [['gallery.f.cpc', 'CPC tag (also opens the big picture)'], ['gallery.f.desc', 'Description'], ['gallery.f.stock', 'SOH and PO'], ['gallery.f.prices', 'Was and Now'], ['gallery.f.disc', 'Discount and Margin Factor'], ['gallery.f.fob', 'FOB (currency and Latest FOB)']] },
       { title: 'Vendor names', cols: [['gallery.vendorname', 'Vendor name next to each vendor code']] }] },
   { k: 'lookup', label: 'Item Lookup', items: [['pricing', 'Pricing'], ['stock', 'Stock & Orders'], ['fob', 'FOB Cost'], ['class', 'Classification'], ['branch', 'Branch Wise tab'], ['overview', 'Overview tab']],
     cols: () => [
