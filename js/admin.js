@@ -449,10 +449,10 @@ function adminRefreshPage(){
       '</div>' +
       '<div class="adm-card"><div class="adm-card-h"><h3>Progress</h3><span>' + (running ? 'updates every 20 seconds' : 'shown while a refresh runs') + '</span></div>' + steps + lastBox + '</div>' +
       '<div class="adm-card"><div class="adm-card-h"><h3>History</h3><span>the last ' + hist.length + ' runs</span></div>' + histTable + '</div>' +
-      '<p class="adm-note">Refresh now: use it when IT or logistics saved a corrected file on SharePoint after the automatic windows. Save the file on SharePoint first; the refresh PC must be on.</p>';
+      '<p class="adm-note">Refresh now: use it when IT or logistics saved a corrected file on SharePoint, or new pictures were added to 2XL_Pics, after the automatic windows. Save the file on SharePoint first; the refresh PC must be on.</p>';
     const btn = document.getElementById('admRefreshNow');
     if(btn) btn.onclick = () => {
-      uiConfirm('Ask for a data refresh now?', 'The refresh PC imports the latest workbook and logistics file from SharePoint within 15 minutes and puts them live. Save the corrected file on SharePoint first.', { ok: 'Refresh now' }).then(yes => { if(!yes) return;
+      uiConfirm('Ask for a data refresh now?', 'The refresh PC imports the latest workbook, logistics file and new pictures from SharePoint within 15 minutes and puts them live. Save the corrected file on SharePoint first.', { ok: 'Refresh now' }).then(yes => { if(!yes) return;
       btn.disabled = true; btn.classList.add('is-busy');
       fetch(ACCESS_URL, { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: getAdminPass(), action: 'refreshNow' }) })
         .then(r => r.json()).then(j => { if(j.error) throw new Error(j.error); uiToast('Refresh requested. The refresh PC picks it up within 15 minutes.'); adminRefreshPage(); })
