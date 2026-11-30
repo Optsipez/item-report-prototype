@@ -1750,8 +1750,11 @@ function optMonths(){
   for(let i = 0; i < 6; i++){ const mm = (m + i) % 12, yy = y + Math.floor((m + i) / 12); list.push({ k: key(yy, mm), label: MONTHS[mm].slice(0, 3) + ' ' + String(yy).slice(2) }); }
   return { first: list[0].k, list };
 }
-function optCompute(scope){
-  const level = OPT_LEVELS.find(([k]) => !(scope[k] || '').length);
+// By Category / Department / Group / Sub Group / PUDA (30-Nov-2026, as on SIM PIM): the table
+// starts at that level and the filters drill on from there; By Category is the full drill
+let optTableSet = 'cat';
+function optCompute(scope, levels = OPT_LEVELS){
+  const level = levels.find(([k]) => !(scope[k] || '').length);
   const keyOf = level ? level[2] : it => it['Item Code'];
   const done = SALES_AS_OF >= dashMonthEnd(SALES_LAST_MONTH) ? SALES_LAST_MONTH : SALES_LAST_MONTH - 1, from3 = done - 2;
   const M = optMonths(), nF = M.list.length + 2;   // Old-PO + months + Later
@@ -1831,7 +1834,7 @@ function renderOptions(){
     optScope = { ...DASH_SCOPE_DEFAULTS, ...(s || {}) };
   }
   if(!optBench) optLoadBench();
-  const C = optCompute(optScope), L = C.level;
+  const C = optCompute(optScope, OPT_LEVELS.slice(Math.max(0, OPT_LEVELS.findIndex(([k]) => k === optTableSet)))), L = C.level;
   const vs = [].concat(optScope.vendor || []).filter(Boolean);
   const vName = vs.length > 1 ? vs.length + ' vendors · ' : vs.length && canSeeVendorName() && VENDOR_CODE_TO_NAME[vs[0]] ? vs[0] + ' — ' + VENDOR_CODE_TO_NAME[vs[0]] + ' · ' : vs.length ? vs[0] + ' · ' : '';
   const per = dashMonthLabel(C.from3) + ' – ' + dashMonthLabel(C.done);
@@ -1849,11 +1852,13 @@ function renderOptions(){
     '</div>' +
     '<section class="dash-card wide tone-pos dash-bands"><h3>' + dashEsc(vName) + 'By ' + dashEsc(L ? L[1] : 'Item') +
       ' <span>An item is an option when its SOH is at least 60% of its monthly Avg · CPC N never counts · 3M Avg over ' + dashEsc(per) + ' · each open PO line = 1 option</span></h3>' +
+      '<div class="band-period"><div class="dash-seg" id="optSetSeg">' + SIM_CHART_LEVELS.map(([k, l]) => '<button type="button" data-set="' + k + '"' + (optTableSet === k ? ' class="on"' : '') + '>By ' + dashEsc(l) + '</button>').join('') + '</div></div>' +
       (optBench.code.size ? '' : '<p class="band-period-note opt-note">Benchmark, Need, Cont % and Bal to arrange fill in once the admin uploads the Option CDGSP sheet.</p>') +
       (C.list.length ? optTableHtml(C) : '<p class="dash-empty">Nothing matches these filters.</p>') + '</section>';
   dashWireScopeBar(root, renderOptions, OPT_SLOT);
   accDropCols(root);   // Page Access columns
   root.querySelector('#optHeaderToggle').addEventListener('click', () => { optHeaderCollapsed = !optHeaderCollapsed; renderOptions(); });
+  root.querySelectorAll('#optSetSeg [data-set]').forEach(b => b.addEventListener('click', () => { optTableSet = b.dataset.set; renderOptions(); }));
 }
 /* ---------- Sales Dashboard: department sales, K+A+F, W+O+S or ALL ----------
    From sales-dept.js. Summary: Jan to the chosen complete month, this year vs
@@ -2209,8 +2214,34 @@ function salesStoresHtml(){
      Margin %  (Net Sales - COGS) / Net Sales, month by month; leaves consignment
                sales out of both unless switched to include them
    Category / Department narrow it, as the full list runs long. */
-const SALES_MG_DEFAULTS = { cat: '', dept: '', on: 'net', last: false, cons: false };
+const SALES_MG_DEFAULTS = { cat: '', dept: '', on: 'net', last: false, cons: false, lvl: 'dept' };
 let salesMg = { ...SALES_MG_DEFAULTS };
+// By Category / Department / Group / Sub Group / PUDA (30-Nov-2026, as the SIM PIM buttons).
+// Category and Department come from sales-dept.js as before; the finer levels add up the
+// items' own sales (SALES_VALUES), which agree with the department figures to a few dirhams.
+const SALES_MG_LEVELS = [['cat', 'Category'], ['dept', 'Department'], ['group', 'Group', 'Group Desc'], ['sub', 'Sub Group', 'Sub Group Desc'], ['puda', 'PUDA', 'PUDA Desc']];
+function salesMgItemRows(C, field){
+  const y0 = (C.cy - 2024) * 12, MK = ['mCur', 'mPrev', 'mCurN', 'mPrevN', 'mCurCG', 'mCurCN', 'mPrevCG', 'mPrevCN'];
+  const by = {};   // category code -> name -> row
+  ITEMS.concat(SALES_ONLY_ITEMS).forEach(it => {
+    const c = salesCatOf(it['Catg Code'], it['Department Desc']);
+    if(!SALES_SCOPES[salesScope].cats.includes(c) || (salesMg.dept && it['Department Desc'] !== salesMg.dept)) return;
+    const sv = SALES_VALUES[it['Item Code']];
+    if(!sv) return;
+    const name = String(it[field] || '').trim() || '(blank)', g = by[c] || (by[c] = {});
+    const R = g[name] || (g[name] = Object.assign({ name }, ...MK.map(k => ({ [k]: Array(12).fill(0) }))));
+    sv.forEach(s => {
+      const cur = s[0] >= y0 && s[0] < y0 + 12, prev = s[0] >= y0 - 12 && s[0] < y0;
+      if(!cur && !prev) return;
+      const m = s[0] - (cur ? y0 : y0 - 12), p = cur ? 'mCur' : 'mPrev';
+      R[p][m] += s[4]; R[p + 'N'][m] += s[6];
+      if(s[2]){ R[p + 'CG'][m] += s[4]; R[p + 'CN'][m] += s[6]; }
+    });
+  });
+  // biggest Net Sales of the year shown first, inside each category
+  const yr = R => (salesMg.last ? R.mPrevN : R.mCurN).reduce((a, v) => a + v, 0);
+  return c => Object.values(by[c] || {}).filter(R => yr(R)).sort((a, b) => yr(b) - yr(a));
+}
 function salesMonthlyMarginHtml(C, partial){
   const year = salesMg.last ? C.cy - 1 : C.cy, kN = salesMg.last ? 'mPrevN' : 'mCurN', kG = salesMg.last ? 'mPrev' : 'mCur';
   const kCN = salesMg.last ? 'mPrevCN' : 'mCurCN', kCG = salesMg.last ? 'mPrevCG' : 'mCurCG';
@@ -2231,18 +2262,27 @@ function salesMonthlyMarginHtml(C, partial){
       tr(true, 'Margin %', '', mN.map((v, m) => v ? salesMarginCell(v - mG[m], v) : td('–')).join('') + salesMarginCell(sum(mN) - sum(mG), sum(mN)), true);
   };
   const catOf = cats.find(c => c.list.includes(dept)) || {};
-  const body = dept ? lines(catOf.name, dept.name, dept, catOf.T)
-    : cats.map(c => c.list.map(R => lines(c.name, R.name, R, c.T)).join('') + lines(c.name, 'Total', c.T, c.T, 'band-total')).join('') +
-      (cat ? '' : lines(SALES_SCOPES[salesScope].label, 'Total', C.T, C.T, 'band-total sales-grand'));
+  const lvl = SALES_MG_LEVELS.find(([k]) => k === salesMg.lvl) || SALES_MG_LEVELS[1];
+  const grand = cat ? '' : lines(SALES_SCOPES[salesScope].label, 'Total', C.T, C.T, 'band-total sales-grand');
+  let body;
+  if(lvl[0] === 'cat') body = (dept ? lines(catOf.name, dept.name, dept, catOf.T) : cats.map(c => lines(c.name, c.name, c.T, C.T)).join('') + grand);
+  else if(lvl[2]){
+    // a department picked: its rows, then that department's total
+    const rowsOf = salesMgItemRows(C, lvl[2]);
+    body = (dept ? [catOf] : cats).map(c => rowsOf(c.code).map(R => lines(c.name, R.name, R, c.T)).join('') +
+      (dept ? lines(c.name, dept.name + ' Total', dept, c.T, 'band-total') : lines(c.name, 'Total', c.T, c.T, 'band-total'))).join('') + (dept ? '' : grand);
+  }
+  else body = dept ? lines(catOf.name, dept.name, dept, catOf.T)
+    : cats.map(c => c.list.map(R => lines(c.name, R.name, R, c.T)).join('') + lines(c.name, 'Total', c.T, c.T, 'band-total')).join('') + grand;
   const pick = (id, cur, opts, all) => '<select id="' + id + '"><option value="">' + all + '</option>' + opts.map(([v, l]) => '<option value="' + dashEsc(v) + '"' + (v === cur ? ' selected' : '') + '>' + dashEsc(l) + '</option>').join('') + '</select>';
   const seg = (id, opts, cur) => '<div class="dash-seg" id="' + id + '">' + opts.map(([v, l]) => '<button type="button" data-v="' + v + '" class="' + (v === cur ? 'on' : '') + '">' + dashEsc(l) + '</button>').join('') + '</div>';
   return '<section class="dash-card wide tone-pos dash-bands"><h3>' + (nc ? 'Net Sales and margin by month, ' : 'Net Sales, COGS and margin by month, ') + year + ' <span>all stores' + dashEsc(SALES_SCOPES[salesScope].note) + '</span></h3>' +
-    '<div class="band-period sales-filters mg-controls"><label>Category' + pick('salesMgCat', salesMg.cat, C.cats.map(c => [c.code, c.name]), 'All') + '</label>' +
+    '<div class="band-period sales-filters mg-controls"><div class="sales-ctl"><span>Show</span>' + seg('salesMgLvl', SALES_MG_LEVELS.map(([k, l]) => [k, 'By ' + l]), lvl[0]) + '</div><label>Category' + pick('salesMgCat', salesMg.cat, C.cats.map(c => [c.code, c.name]), 'All') + '</label>' +
       '<label>Department' + pick('salesMgDept', dept ? dept.name : '', cats.flatMap(c => c.list).map(R => [R.name, R.name]), 'All') + '</label>' +
       (nc ? '' : '<div class="sales-ctl"><span>Cont % on</span>' + seg('salesMgOn', [['net', 'Net Sales'], ['cogs', 'COGS']], salesMg.on) + '</div>') +
       '<div class="sales-ctl"><span>Margin %</span>' + seg('salesMgCons', [['0', 'Without consignment'], ['1', 'With consignment']], salesMg.cons ? '1' : '0') + '</div>' +
       '<div class="sales-ctl"><span>Year</span>' + seg('salesMgYear', [['0', String(C.cy)], ['1', String(C.cy - 1)]], salesMg.last ? '1' : '0') + '</div></div>' +
-    '<div class="band-wrap"><table class="dash-table band-table sales-table has-cat mg-table"><thead><tr><th class="sales-cat">Category</th><th class="l">Department</th><th>Cont Yr</th>' +
+    '<div class="band-wrap"><table class="dash-table band-table sales-table has-cat mg-table"><thead><tr><th class="sales-cat">Category</th><th class="l">' + dashEsc(lvl[1]) + '</th><th>Cont Yr</th>' +
       MONTHS.map((m, i) => '<th>' + m + (i === mark ? '*' : '') + '</th>').join('') + '<th>Year</th></tr></thead><tbody>' + body + '</tbody></table></div>' +
     '<p class="band-period-note sales-foot">Cont Yr: the line’s year against its category · Cont %: each month’s share of the year, on ' + onLabel + ' · Margin %: (Net Sales − COGS) ÷ Net Sales, ' + (salesMg.cons ? 'with consignment sales' : 'without consignment sales') + (nc ? ' · Net Sales lines always include them' : ' · Net Sales and COGS lines always include them') +
       (mark >= 0 ? ' · * ' + MONTHS[mark] + ' runs to ' + dashEsc(dashDate(SALES_AS_OF)) : '') + '.</p></section>';
@@ -2829,6 +2869,7 @@ function renderSales(){
   const mgCat = root.querySelector('#salesMgCat'), mgDept = root.querySelector('#salesMgDept');
   if(mgCat) mgCat.addEventListener('change', () => { salesMg.cat = mgCat.value; salesMg.dept = ''; renderSales(); });
   if(mgDept) mgDept.addEventListener('change', () => { salesMg.dept = mgDept.value; renderSales(); });
+  root.querySelectorAll('#salesMgLvl button').forEach(b => b.addEventListener('click', () => { salesMg.lvl = b.dataset.v; renderSales(); }));
   root.querySelectorAll('#salesMgOn button').forEach(b => b.addEventListener('click', () => { salesMg.on = b.dataset.v; renderSales(); }));
   root.querySelectorAll('#salesMgYear button').forEach(b => b.addEventListener('click', () => { salesMg.last = b.dataset.v === '1'; renderSales(); }));
   root.querySelectorAll('#salesMgCons button').forEach(b => b.addEventListener('click', () => { salesMg.cons = b.dataset.v === '1'; renderSales(); }));
