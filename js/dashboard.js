@@ -1796,12 +1796,12 @@ function optTableHtml(C){
   const cover = (a, b) => b > 0 ? (Math.round(a / b * 10) / 10).toFixed(1) : '—';
   const n0 = v => v ? dashInt(v) : '<span class="opt-zero">0</span>';
   const name = r => !L ? '<b class="mono">' + dashEsc(r.k) + '</b> ' + dashEsc(r.it['Description'] || '') : '<b>' + dashEsc(L[0] === 'life' ? lifestyleLabel(r.k) : r.k || '(blank)') + '</b>';
-  // Need = options − benchmark; Cont % = 1 − options ÷ benchmark; Bal to arrange as the sheet's
+  // Need = options − benchmark; Cont % = options ÷ benchmark − 1 (user, 30-Nov-2026; was 1 − options ÷ benchmark); Bal to arrange as the sheet's
   // W column: upcoming options cover the shortfall -> Up-Come, else Ok if they leave it positive,
   // else what is still short
   const has = r => r.bench != null;
   const bmCells = r => !has(r) ? '<td class="opt-bm">—</td><td class="opt-bm">—</td><td class="opt-bm">—</td>' :
-    '<td>' + dashInt(r.bench) + '</td><td class="' + (r.optB < r.bench ? 'bad' : 'good') + '">' + dashInt(r.optB - r.bench) + '</td><td>' + (r.bench > 0 ? Math.round((1 - r.optB / r.bench) * 100) + '%' : '—') + '</td>';
+    '<td>' + dashInt(r.bench) + '</td><td class="' + (r.optB < r.bench ? 'bad' : 'good') + '">' + dashInt(r.optB - r.bench) + '</td><td>' + (r.bench > 0 ? Math.round((r.optB / r.bench - 1) * 100) + '%' : '—') + '</td>';
   const balCell = r => {
     if(!has(r)) return '<td class="opt-bm">—</td>';
     const need = r.optB - r.bench, up = r.upO.reduce((a, b) => a + b, 0);
@@ -1824,7 +1824,7 @@ function optTableHtml(C){
       '<th colspan="4" class="band-split opt-up">Upcoming order options</th><th colspan="' + fut.length + '" class="band-split opt-fu">Future order options (Pending, by ETA)</th>' +
       '<th colspan="4" class="band-split opt-up">Upcoming order qty</th><th colspan="' + fut.length + '" class="band-split opt-fu">Future order qty (Pending, by ETA)</th></tr>' +
     '<tr><th class="l">' + dashEsc(L ? L[1] : 'Item') + '</th>' + th('Items') + th('SOH') + th('On order', 'Open PO qty, cancelled POs left out') + th('Avg sold', 'All Products AVG (13 months); CPC N: on-order qty × 30%') + th('3M Avg', 'Units a month, last 3 complete months') +
-      th('Avbl options', 'Items with SOH at least 60% of their Avg; CPC N never counts', 'band-split') + th('Bench&shy;mark', 'Benchmark options per PUDA (Option CDGSP upload); summed for the levels above') + needTh + th('Cont %', '1 − options ÷ benchmark') +
+      th('Avbl options', 'Items with SOH at least 60% of their Avg; CPC N never counts', 'band-split') + th('Bench&shy;mark', 'Benchmark options per PUDA (Option CDGSP upload); summed for the levels above') + needTh + th('Cont %', 'Avbl options ÷ benchmark − 1') +
       th('SIM@3M', 'SOH ÷ 3M Avg', 'band-split') + th('SIM', 'SOH ÷ Avg sold') + th('PIM', 'On order ÷ Avg sold') + th('Bal to arrange', 'Options still to find locally, after upcoming orders') +
       heads(OPT_UPCOMING, 'opt-up') + heads(fut, 'opt-fu') + heads(OPT_UPCOMING, 'opt-up') + heads(fut, 'opt-fu') + '</tr></thead><tbody>' +
     C.list.map(r => '<tr><td class="l">' + name(r) + '</td>' + cells(r) + '</tr>').join('') +
