@@ -3343,3 +3343,11 @@ details[open] > .adm-acc-head .adm-acc-caret{transform:rotate(90deg);}
   body.filters-top .filter-btn{padding:6px 10px;}
   body.filters-top .grid-toolbar{padding-top:var(--sp-3);}
 }
+/* Option Count (30-Nov-2026): upcoming order blocks light green, future order blocks light gold; Need sorts on click */
+#optRoot .dash-table thead tr th.opt-up{background:#e3f6e8;color:#1f5f35;}
+#optRoot .dash-table thead tr.band-grp th.opt-up{background:#cdeed6;}
+#optRoot .dash-table thead tr th.opt-fu{background:#fbf1d9;color:#7a5a12;}
+#optRoot .dash-table thead tr.band-grp th.opt-fu{background:#f5e3b5;}
+#optRoot .dash-table thead th.po-sortable{cursor:pointer;user-select:none;}
+#optRoot .dash-table thead th.po-sortable:hover{background:var(--s-200);}
+#optRoot .dash-table thead th.po-sortable.sorted{background:var(--primary);color:var(--on-primary);}

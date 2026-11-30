@@ -1753,6 +1753,8 @@ function optMonths(){
 // By Category / Department / Group / Sub Group / PUDA (30-Nov-2026, as on SIM PIM): the table
 // starts at that level and the filters drill on from there; By Category is the full drill
 let optTableSet = 'cat';
+// Need sort: 1 smallest first (most short), -1 biggest first, null = biggest SOH first; rows with no benchmark stay last
+let optSort = null;
 function optCompute(scope, levels = OPT_LEVELS){
   const level = levels.find(([k]) => !(scope[k] || '').length);
   const keyOf = level ? level[2] : it => it['Item Code'];
@@ -1813,15 +1815,18 @@ function optTableHtml(C){
     r.upQ.map((v, i) => '<td' + (i ? '' : ' class="band-split"') + '>' + n0(v) + '</td>').join('') +
     r.fuQ.map((v, i) => '<td' + (i ? '' : ' class="band-split"') + '>' + n0(v) + '</td>').join('');
   const th = (t, tip, cls) => '<th' + (cls ? ' class="' + cls + '"' : '') + (tip ? ' title="' + dashEsc(tip) + '"' : '') + '>' + t + '</th>';
-  const heads = list => list.map((t, i) => th(t, '', i ? '' : 'band-split')).join('');
+  // upcoming blocks light green, future blocks light gold (user, 30-Nov-2026)
+  const heads = (list, tone) => list.map((t, i) => th(t, '', (i ? '' : 'band-split ') + tone)).join('');
+  const needTh = '<th class="po-sortable' + (optSort ? ' sorted' : '') + '" title="Options − benchmark, only PUDAs with a benchmark. Click to sort (again to reverse, a third time to clear)">Need' +
+    (optSort ? ' <span class="po-sort-ind">' + (optSort === 1 ? '&#9650;' : '&#9660;') + '</span>' : '') + '</th>';
   return '<div class="band-wrap opt-wrap"><table class="dash-table band-table opt-table" data-cols="options.table"><thead>' +
     '<tr class="band-grp"><th></th><th colspan="5">Stock &amp; sales</th><th colspan="4" class="band-split">Options</th><th colspan="4" class="band-split">Cover (months)</th>' +
-      '<th colspan="4" class="band-split">Upcoming order options</th><th colspan="' + fut.length + '" class="band-split">Future order options (Pending, by ETA)</th>' +
-      '<th colspan="4" class="band-split">Upcoming order qty</th><th colspan="' + fut.length + '" class="band-split">Future order qty (Pending, by ETA)</th></tr>' +
+      '<th colspan="4" class="band-split opt-up">Upcoming order options</th><th colspan="' + fut.length + '" class="band-split opt-fu">Future order options (Pending, by ETA)</th>' +
+      '<th colspan="4" class="band-split opt-up">Upcoming order qty</th><th colspan="' + fut.length + '" class="band-split opt-fu">Future order qty (Pending, by ETA)</th></tr>' +
     '<tr><th class="l">' + dashEsc(L ? L[1] : 'Item') + '</th>' + th('Items') + th('SOH') + th('On order', 'Open PO qty, cancelled POs left out') + th('Avg sold', 'All Products AVG (13 months); CPC N: on-order qty × 30%') + th('3M Avg', 'Units a month, last 3 complete months') +
-      th('Avbl options', 'Items with SOH at least 60% of their Avg; CPC N never counts', 'band-split') + th('Bench&shy;mark', 'Benchmark options per PUDA (Option CDGSP upload); summed for the levels above') + th('Need', 'Options − benchmark, only PUDAs with a benchmark') + th('Cont %', '1 − options ÷ benchmark') +
+      th('Avbl options', 'Items with SOH at least 60% of their Avg; CPC N never counts', 'band-split') + th('Bench&shy;mark', 'Benchmark options per PUDA (Option CDGSP upload); summed for the levels above') + needTh + th('Cont %', '1 − options ÷ benchmark') +
       th('SIM@3M', 'SOH ÷ 3M Avg', 'band-split') + th('SIM', 'SOH ÷ Avg sold') + th('PIM', 'On order ÷ Avg sold') + th('Bal to arrange', 'Options still to find locally, after upcoming orders') +
-      heads(OPT_UPCOMING) + heads(fut) + heads(OPT_UPCOMING) + heads(fut) + '</tr></thead><tbody>' +
+      heads(OPT_UPCOMING, 'opt-up') + heads(fut, 'opt-fu') + heads(OPT_UPCOMING, 'opt-up') + heads(fut, 'opt-fu') + '</tr></thead><tbody>' +
     C.list.map(r => '<tr><td class="l">' + name(r) + '</td>' + cells(r) + '</tr>').join('') +
     '<tr class="band-total"><td class="l"><b>Total</b></td>' + cells(T) + '</tr></tbody></table></div>';
 }
@@ -1835,6 +1840,8 @@ function renderOptions(){
   }
   if(!optBench) optLoadBench();
   const C = optCompute(optScope, OPT_LEVELS.slice(Math.max(0, OPT_LEVELS.findIndex(([k]) => k === optTableSet)))), L = C.level;
+  if(optSort){ const need = r => r.bench == null ? null : r.optB - r.bench;
+    C.list.sort((a, b) => (need(a) == null) - (need(b) == null) || optSort * (need(a) - need(b))); }
   const vs = [].concat(optScope.vendor || []).filter(Boolean);
   const vName = vs.length > 1 ? vs.length + ' vendors · ' : vs.length && canSeeVendorName() && VENDOR_CODE_TO_NAME[vs[0]] ? vs[0] + ' — ' + VENDOR_CODE_TO_NAME[vs[0]] + ' · ' : vs.length ? vs[0] + ' · ' : '';
   const per = dashMonthLabel(C.from3) + ' – ' + dashMonthLabel(C.done);
@@ -1858,6 +1865,7 @@ function renderOptions(){
   dashWireScopeBar(root, renderOptions, OPT_SLOT);
   accDropCols(root);   // Page Access columns
   root.querySelector('#optHeaderToggle').addEventListener('click', () => { optHeaderCollapsed = !optHeaderCollapsed; renderOptions(); });
+  root.querySelectorAll('.opt-table th.po-sortable').forEach(th => th.addEventListener('click', () => { optSort = optSort === 1 ? -1 : optSort === -1 ? null : 1; renderOptions(); }));
   root.querySelectorAll('#optSetSeg [data-set]').forEach(b => b.addEventListener('click', () => { optTableSet = b.dataset.set; renderOptions(); }));
 }
 /* ---------- Sales Dashboard: department sales, K+A+F, W+O+S or ALL ----------
