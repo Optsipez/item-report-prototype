@@ -1796,12 +1796,12 @@ function optTableHtml(C){
   const cover = (a, b) => b > 0 ? (Math.round(a / b * 10) / 10).toFixed(1) : '—';
   const n0 = v => v ? dashInt(v) : '<span class="opt-zero">0</span>';
   const name = r => !L ? '<b class="mono">' + dashEsc(r.k) + '</b> ' + dashEsc(r.it['Description'] || '') : '<b>' + dashEsc(L[0] === 'life' ? lifestyleLabel(r.k) : r.k || '(blank)') + '</b>';
-  // Need = options − benchmark; Cont % = options ÷ benchmark − 1 (user, 30-Nov-2026; was 1 − options ÷ benchmark); Bal to arrange as the sheet's
+  // Need = options − benchmark (Cont % removed, user 1-Dec-2026); Bal to arrange as the sheet's
   // W column: upcoming options cover the shortfall -> Up-Come, else Ok if they leave it positive,
   // else what is still short
   const has = r => r.bench != null;
-  const bmCells = r => !has(r) ? '<td class="opt-bm">—</td><td class="opt-bm">—</td><td class="opt-bm">—</td>' :
-    '<td>' + dashInt(r.bench) + '</td><td class="' + (r.optB < r.bench ? 'bad' : 'good') + '">' + dashInt(r.optB - r.bench) + '</td><td>' + (r.bench > 0 ? Math.round((r.optB / r.bench - 1) * 100) + '%' : '—') + '</td>';
+  const bmCells = r => !has(r) ? '<td class="opt-bm">—</td><td class="opt-bm">—</td>' :
+    '<td>' + dashInt(r.bench) + '</td><td class="' + (r.optB < r.bench ? 'bad' : 'good') + '">' + dashInt(r.optB - r.bench) + '</td>';
   const balCell = r => {
     if(!has(r)) return '<td class="opt-bm">—</td>';
     const need = r.optB - r.bench, up = r.upO.reduce((a, b) => a + b, 0);
@@ -1817,14 +1817,14 @@ function optTableHtml(C){
   const th = (t, tip, cls) => '<th' + (cls ? ' class="' + cls + '"' : '') + (tip ? ' title="' + dashEsc(tip) + '"' : '') + '>' + t + '</th>';
   // upcoming blocks light green, future blocks light gold (user, 30-Nov-2026)
   const heads = (list, tone) => list.map((t, i) => th(t, '', (i ? '' : 'band-split ') + tone)).join('');
-  const needTh = '<th class="po-sortable' + (optSort ? ' sorted' : '') + '" title="Options − benchmark, only PUDAs with a benchmark. Click to sort (again to reverse, a third time to clear)">Need' +
+  const needTh = '<th class="po-sortable opt-nd' + (optSort ? ' sorted' : '') + '" title="Options − benchmark, only PUDAs with a benchmark. Click to sort (again to reverse, a third time to clear)">Need' +
     (optSort ? ' <span class="po-sort-ind">' + (optSort === 1 ? '&#9650;' : '&#9660;') + '</span>' : '') + '</th>';
   return '<div class="band-wrap opt-wrap"><table class="dash-table band-table opt-table" data-cols="options.table"><thead>' +
-    '<tr class="band-grp"><th></th><th colspan="5">Stock &amp; sales</th><th colspan="4" class="band-split">Options</th><th colspan="4" class="band-split">Cover (months)</th>' +
+    '<tr class="band-grp"><th></th><th colspan="5">Stock &amp; sales</th><th colspan="3" class="band-split">Options</th><th colspan="4" class="band-split">Cover (months)</th>' +
       '<th colspan="4" class="band-split opt-up">Upcoming order options</th><th colspan="' + fut.length + '" class="band-split opt-fu">Future order options (Pending, by ETA)</th>' +
       '<th colspan="4" class="band-split opt-up">Upcoming order qty</th><th colspan="' + fut.length + '" class="band-split opt-fu">Future order qty (Pending, by ETA)</th></tr>' +
     '<tr><th class="l">' + dashEsc(L ? L[1] : 'Item') + '</th>' + th('Items') + th('SOH') + th('On order', 'Open PO qty, cancelled POs left out') + th('Avg sold', 'All Products AVG (13 months); CPC N: on-order qty × 30%') + th('3M Avg', 'Units a month, last 3 complete months') +
-      th('Avbl options', 'Items with SOH at least 60% of their Avg; CPC N never counts', 'band-split') + th('Bench&shy;mark', 'Benchmark options per PUDA (Option CDGSP upload); summed for the levels above') + needTh + th('Cont %', 'Avbl options ÷ benchmark − 1') +
+      th('Avbl options', 'Items with SOH at least 60% of their Avg; CPC N never counts', 'band-split opt-av') + th('Bench&shy;mark', 'Benchmark options per PUDA (Option CDGSP upload); summed for the levels above', 'opt-bh') + needTh +
       th('SIM@3M', 'SOH ÷ 3M Avg', 'band-split') + th('SIM', 'SOH ÷ Avg sold') + th('PIM', 'On order ÷ Avg sold') + th('Bal to arrange', 'Options still to find locally, after upcoming orders') +
       heads(OPT_UPCOMING, 'opt-up') + heads(fut, 'opt-fu') + heads(OPT_UPCOMING, 'opt-up') + heads(fut, 'opt-fu') + '</tr></thead><tbody>' +
     C.list.map(r => '<tr><td class="l">' + name(r) + '</td>' + cells(r) + '</tr>').join('') +
@@ -1860,7 +1860,7 @@ function renderOptions(){
     '<section class="dash-card wide tone-pos dash-bands"><h3>' + dashEsc(vName) + 'By ' + dashEsc(L ? L[1] : 'Item') +
       ' <span>An item is an option when its SOH is at least 60% of its monthly Avg · CPC N never counts · 3M Avg over ' + dashEsc(per) + ' · each open PO line = 1 option</span></h3>' +
       '<div class="band-period"><div class="dash-seg" id="optSetSeg">' + SIM_CHART_LEVELS.map(([k, l]) => '<button type="button" data-set="' + k + '"' + (optTableSet === k ? ' class="on"' : '') + '>By ' + dashEsc(l) + '</button>').join('') + '</div></div>' +
-      (optBench.code.size ? '' : '<p class="band-period-note opt-note">Benchmark, Need, Cont % and Bal to arrange fill in once the admin uploads the Option CDGSP sheet.</p>') +
+      (optBench.code.size ? '' : '<p class="band-period-note opt-note">Benchmark, Need and Bal to arrange fill in once the admin uploads the Option CDGSP sheet.</p>') +
       (C.list.length ? optTableHtml(C) : '<p class="dash-empty">Nothing matches these filters.</p>') + '</section>';
   dashWireScopeBar(root, renderOptions, OPT_SLOT);
   accDropCols(root);   // Page Access columns

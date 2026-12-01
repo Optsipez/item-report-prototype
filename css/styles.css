@@ -3348,6 +3348,9 @@ details[open] > .adm-acc-head .adm-acc-caret{transform:rotate(90deg);}
 #optRoot .dash-table thead tr.band-grp th.opt-up{background:#cdeed6;}
 #optRoot .dash-table thead tr th.opt-fu{background:#fbf1d9;color:#7a5a12;}
 #optRoot .dash-table thead tr.band-grp th.opt-fu{background:#f5e3b5;}
+#optRoot .dash-table thead tr th.opt-av{background:#e2edfb;color:#1d4f91;}
+#optRoot .dash-table thead tr th.opt-bh{background:#ece8fb;color:#4b3d8f;}
+#optRoot .dash-table thead tr th.opt-nd{background:#fbf1d9;color:#7a5a12;}
 #optRoot .dash-table thead th.po-sortable{cursor:pointer;user-select:none;}
 #optRoot .dash-table thead th.po-sortable:hover{background:var(--s-200);}
 #optRoot .dash-table thead th.po-sortable.sorted{background:var(--primary);color:var(--on-primary);}
