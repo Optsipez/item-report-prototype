@@ -3351,6 +3351,14 @@ details[open] > .adm-acc-head .adm-acc-caret{transform:rotate(90deg);}
 #optRoot .dash-table thead tr th.opt-av{background:#e2edfb;color:#1d4f91;}
 #optRoot .dash-table thead tr th.opt-bh{background:#ece8fb;color:#4b3d8f;}
 #optRoot .dash-table thead tr th.opt-nd{background:#fbf1d9;color:#7a5a12;}
+#optRoot .dash-table tbody td.opt-av{background:#f1f6fd;}
+#optRoot .dash-table tbody td.opt-bh{background:#f5f3fd;}
+#optRoot .dash-table tbody td.opt-nd,#optRoot .dash-table tbody td.opt-fu{background:#fdf8ec;}
+#optRoot .dash-table tbody td.opt-up{background:#f2fbf4;}
+#optRoot .dash-table tbody tr.band-total td.opt-av{background:#e2edfb;}
+#optRoot .dash-table tbody tr.band-total td.opt-bh{background:#ece8fb;}
+#optRoot .dash-table tbody tr.band-total td:is(.opt-nd,.opt-fu){background:#fbf1d9;}
+#optRoot .dash-table tbody tr.band-total td.opt-up{background:#e3f6e8;}
 #optRoot .dash-table thead th.po-sortable{cursor:pointer;user-select:none;}
 #optRoot .dash-table thead th.po-sortable:hover{background:var(--s-200);}
 #optRoot .dash-table thead th.po-sortable.sorted{background:var(--primary);color:var(--on-primary);}

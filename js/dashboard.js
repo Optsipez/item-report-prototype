@@ -1794,20 +1794,19 @@ function optTableHtml(C){
   // W column: upcoming options cover the shortfall -> Up-Come, else Ok if they leave it positive,
   // else what is still short
   const has = r => r.bench != null;
-  const bmCells = r => !has(r) ? '<td class="opt-bm">—</td><td class="opt-bm">—</td>' :
-    '<td>' + dashInt(r.bench) + '</td><td class="' + (r.optB < r.bench ? 'bad' : 'good') + '">' + dashInt(r.optB - r.bench) + '</td>';
+  // whole columns tinted, not just the headers (user, 1-Dec-2026)
+  const bmCells = r => !has(r) ? '<td class="opt-bm opt-bh">—</td><td class="opt-bm opt-nd">—</td>' :
+    '<td class="opt-bh">' + dashInt(r.bench) + '</td><td class="opt-nd ' + (r.optB < r.bench ? 'bad' : 'good') + '">' + dashInt(r.optB - r.bench) + '</td>';
   const balCell = r => {
     if(!has(r)) return '<td class="opt-bm">—</td>';
     const need = r.optB - r.bench, up = r.upO.reduce((a, b) => a + b, 0);
     return need < 0 && up >= -need ? '<td>Up-Come</td>' : up + need > 0 ? '<td>Ok</td>' : '<td class="bad">' + dashInt(up + need) + '</td>';
   };
   const cells = r => '<td>' + dashInt(r.items) + '</td><td>' + dashInt(r.soh) + '</td><td>' + dashInt(r.po) + '</td><td>' + dashInt(r.avg) + '</td><td>' + dashInt(r.avg3) + '</td>' +
-    '<td class="band-split opt-num"><b>' + dashInt(r.opt) + '</b></td>' + bmCells(r) +
+    '<td class="band-split opt-num opt-av"><b>' + dashInt(r.opt) + '</b></td>' + bmCells(r) +
     '<td class="band-split">' + cover(r.soh, r.avg3) + '</td><td>' + cover(r.soh, r.avg) + '</td><td>' + cover(r.po, r.avg) + '</td>' + balCell(r) +
-    r.upO.map((v, i) => '<td' + (i ? '' : ' class="band-split"') + '>' + n0(v) + '</td>').join('') +
-    r.fuO.map((v, i) => '<td' + (i ? '' : ' class="band-split"') + '>' + n0(v) + '</td>').join('') +
-    r.upQ.map((v, i) => '<td' + (i ? '' : ' class="band-split"') + '>' + n0(v) + '</td>').join('') +
-    r.fuQ.map((v, i) => '<td' + (i ? '' : ' class="band-split"') + '>' + n0(v) + '</td>').join('');
+    [[r.upO, 'opt-up'], [r.fuO, 'opt-fu'], [r.upQ, 'opt-up'], [r.fuQ, 'opt-fu']].map(([a, tone]) =>
+      a.map((v, i) => '<td class="' + (i ? '' : 'band-split ') + tone + '">' + n0(v) + '</td>').join('')).join('');
   const th = (t, tip, cls) => '<th' + (cls ? ' class="' + cls + '"' : '') + (tip ? ' title="' + dashEsc(tip) + '"' : '') + '>' + t + '</th>';
   // upcoming blocks light green, future blocks light gold (user, 30-Nov-2026)
   const heads = (list, tone) => list.map((t, i) => th(t, '', (i ? '' : 'band-split ') + tone)).join('');
