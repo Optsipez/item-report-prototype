@@ -666,7 +666,7 @@ body.view-dashboard .main{margin-left:0;padding-left:var(--sp-7);}
 .pic-view figcaption{margin-top:8px;font-size:13px;color:#334155;text-align:center;max-width:min(560px,86vw);}
 .pic-view-x{position:absolute;top:-14px;right:-14px;width:32px;height:32px;border-radius:50%;border:1px solid var(--line);background:var(--panel);color:var(--ink);font-size:20px;line-height:1;cursor:pointer;box-shadow:0 2px 8px rgba(15,23,42,.25);}
 table.grid td.img-cell{padding:3px 4px;text-align:center;}
-table.grid thead th.fz-img{padding-left:2px;padding-right:2px;text-overflow:clip;text-align:center;}
+table.grid thead tr.field-row th.fz-img{padding-left:6px;padding-right:6px;text-overflow:clip;text-align:center;}
 table.grid td.img-cell .item-thumb, table.grid td.img-cell .trip-photo-ph{width:calc(var(--fz-img) - 14px);height:calc(var(--fz-img) - 14px);}
 .item-photo{flex:none;line-height:0;margin-right:var(--sp-2);}
 .item-photo[hidden]{display:none;}
