@@ -5,9 +5,10 @@ import collections
 from derive import sheet, s, num, MON, sales_years
 from stocklogic import xl_round
 
-# Oman's sales sheets are in OMR: cost, RSP, NET and discount become AED here (user, 01-Dec-2026: 1 OMR = 9.6 AED).
-# Quantities and bands (a ratio) are unchanged. A new Oman store must be added here (derive.check_sources stops on unknown stores).
-OMR_STORES, OMR_TO_AED = {'MOMAN', 'OMNWEB'}, 9.6
+# Oman's MOMAN lines are in OMR: cost, RSP, NET and discount become AED here (user, 01-Dec-2026: 1 OMR = 9.6 AED).
+# OMNWEB (Oman online) is already in AED and is NOT converted (user, same day). Quantities and bands (a ratio)
+# are unchanged. A new Oman store must be decided here too (derive.check_sources stops on unknown stores).
+OMR_STORES, OMR_TO_AED = {'MOMAN'}, 9.6
 def aed(r, ix): return OMR_TO_AED if s(r[ix['Store No']]) in OMR_STORES else 1
 
 BANDS = ['No Price', '0-10%', '11-20%', '21-30%', '31-40%', '41-50%', '51-60%', '61-70%', '71-80%', 'Above 80%']
