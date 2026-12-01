@@ -193,7 +193,7 @@ const ACC_TREE = [
   { k: 'all', label: 'All Products', items: [['export', 'Export to Excel button']], cols: () => typeof accColumnsAll === 'function' ? accColumnsAll() : [] },
   { k: 'gallery', label: 'Pictures', items: [], cols: () => [{ title: 'On each picture', cols: [['gallery.f.cpc', 'CPC tag (also opens the big picture)'], ['gallery.f.desc', 'Description'], ['gallery.f.stock', 'SOH and PO'], ['gallery.f.prices', 'Was and Now'], ['gallery.f.disc', 'Discount and Margin Factor'], ['gallery.f.fob', 'FOB (currency and Latest FOB)']] },
       { title: 'Vendor names', cols: [['gallery.vendorname', 'Vendor name next to each vendor code']] }] },
-  { k: 'lookup', label: 'Item Lookup', items: [['pricing', 'Pricing'], ['stock', 'Stock & Orders'], ['fob', 'FOB Cost'], ['class', 'Classification'], ['branch', 'Branch Wise tab'], ['overview', 'Overview tab']],
+  { k: 'lookup', label: 'Item Lookup', items: [['pricing', 'Pricing'], ['stock', 'Stock & Orders'], ['fob', 'FOB Cost'], ['class', 'Classification'], ['branch', 'Branch Wise tab'], ['po', 'Open POs (beside Branch Wise)'], ['overview', 'Overview tab']],
     cols: () => [
       { title: 'Pricing', cols: [['lookup.f.lcost', 'L-Cost'], ['lookup.f.was', 'Was'], ['lookup.f.now', 'Now'], ['lookup.f.disct', 'Disct%'], ['lookup.f.mrgpctwas', 'Margin% (Was)'], ['lookup.f.mrgpctnow', 'Margin% (Now)'], ['lookup.f.mrgfctwas', 'Margin Fct (Was)'], ['lookup.f.mrgfctnow', 'Margin Fct (Now)'], ['lookup.f.mrg', 'Hist Mrg Factor']] },
       { title: 'Stock & Orders', cols: [['lookup.f.soh', 'SOH'], ['lookup.f.poqty', 'PO Qty'], ['lookup.f.lrcvqty', 'Lrcv Qty'], ['lookup.f.lrcvdate', 'Lrcv Date'], ['lookup.f.lastsold', 'Last Sold']] },

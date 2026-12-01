@@ -1402,6 +1402,38 @@ function branchMonthlySold(itemCode, branchCode, w){
   return arr ? arr[w.m] : 0;
 }
 
+/* Item Lookup: this item's open POs beside the Branch Wise table (user, 1-Dec-2026).
+   One row per PO (its lines for this item summed), earliest Fnl ETA first; cancelled
+   POs left out, as in PO Qty. ETD = PO_SHIP's Fnl ETD, ETA = the line's Fnl ETA.
+   A PO whose ETA is before the PO export date (DATA_AS_OF) is flagged late. */
+const PO_STATUS_TONE = { 'GRN Pending': 'up', 'At Port': 'up', 'In Transit': 'up', 'Released': 'up', 'Pending': 'fu', 'Hold': 'hold' };
+function buildItemPoPanel(el, item){
+  if(!el) return;
+  const code = item['Item Code'], by = new Map();
+  (typeof PO_LINES === 'undefined' ? [] : PO_LINES).forEach(l => {
+    if(l[1] !== code) return;
+    const s = PO_SHIP[l[0]] || [];
+    if(s[2] === 'Cancelled') return;
+    const p = by.get(l[0]) || (by.set(l[0], { po: l[0], qty: 0, etd: s[0] || null, eta: l[4] || null, status: s[2] || 'Pending' }), by.get(l[0]));
+    p.qty += l[3];
+    if(l[4] && (!p.eta || l[4] < p.eta)) p.eta = l[4];
+  });
+  const list = [...by.values()].sort((a, b) => (a.eta || '9') < (b.eta || '9') ? -1 : (a.eta || '9') > (b.eta || '9') ? 1 : a.po < b.po ? -1 : 1);
+  const date = v => { const m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? +m[3] + ' ' + MONTHS[+m[2] - 1] + " '" + m[1].slice(2) : '—'; };   // dashDate's format; dashboard.js isn't loaded yet on the first report
+  const total = list.reduce((a, p) => a + p.qty, 0), next = list.find(p => p.eta);
+  el.innerHTML = '<div class="lpo-head"><h5>On order</h5>' +
+    (list.length ? '<span class="lpo-sum"><b>' + fmtInt(total) + '</b> units · ' + list.length + ' PO' + (list.length > 1 ? 's' : '') + (next ? ' · next ETA <b>' + date(next.eta) + '</b>' : '') + '</span>' : '') + '</div>' +
+    (!list.length ? '<p class="lpo-empty">No open POs for this item.</p>' :
+      '<table class="lpo-table"><thead><tr><th class="l">PO No</th><th>Qty</th><th>ETD</th><th>ETA</th><th class="l">Status</th></tr></thead><tbody>' +
+      list.map(p => {
+        const late = p.eta && p.eta < DATA_AS_OF;
+        return '<tr><td class="l"><a class="mono" href="#po=' + encodeURIComponent(p.po) + '" title="Open this PO">' + escHtml(p.po) + '</a></td><td><b>' + fmtInt(p.qty) + '</b></td>' +
+          '<td>' + date(p.etd) + '</td><td' + (late ? ' class="lpo-late" title="ETA has passed and the PO is still open"' : '') + '>' + date(p.eta) + (late ? ' <span class="lpo-late-tag">late</span>' : '') + '</td>' +
+          '<td class="l"><span class="lpo-st ' + (PO_STATUS_TONE[p.status] || 'hold') + '">' + escHtml(p.status) + '</span></td></tr>';
+      }).join('') + '</tbody></table>') +
+    (list.length ? '<a class="lpo-all" href="#podata=' + encodeURIComponent(code) + '">See the lines in PO Data &rarr;</a>' : '');
+}
+
 function buildBranchTable(wrapEl, item){
   const branch = BRANCH_BY_ITEM[item['Item Code']];
   if(!branch){ wrapEl.innerHTML = '<p class="foot-note">No branch-level data found for this item.</p>'; return; }
@@ -1556,6 +1588,7 @@ function renderReport(item){
 
   buildYearMatrices(document.getElementById('yearMatrices'), item);
   buildBranchTable(document.getElementById('branchMatrixWrap'), item);
+  buildItemPoPanel(document.getElementById('lookupPo'), item);
 
   countUpMetrics();
 }
