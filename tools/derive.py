@@ -59,12 +59,14 @@ def qty_col(ix):
     return ix['Posted Quantity'] if 'Posted Quantity' in ix else ix['Quantity']
 
 def sales_years(D):
-    """Every "Sales YYYY" sheet, oldest first. History starts at 2024 (monthIdx 0)
-    and stops the import on a missing or empty year, so a gap can't wipe it."""
+    """Every "Sales YYYY" sheet, oldest first. History starts at whatever year the
+    workbook still has (each January IT drops the oldest, user 1-Dec-2026); month
+    numbers still count from Jan 2024 (monthIdx 0). Stops the import on a missing
+    or empty year in between, so a gap can't wipe it."""
     ys = sorted(k[6:] for k in D if re.fullmatch(r'Sales \d{4}', k))
-    want = [str(y) for y in range(2024, int(ys[-1]) + 1)] if ys else ['2024']
+    want = [str(y) for y in range(int(ys[0]), int(ys[-1]) + 1)] if ys else ['2024']
     gone = [y for y in want if y not in ys or len(D['Sales ' + y]) < 2]
-    if gone or ys != want: sys.exit('STOP: Sales sheets must run from 2024 with no gaps or empty years. Have %s, problem with %s' % (ys, gone or ys))
+    if gone or ys != want or int(want[0]) < 2024: sys.exit('STOP: Sales sheets must run year after year (from 2024 at the earliest) with no gaps or empty years. Have %s, problem with %s' % (ys, gone or ys))
     return ys
 
 SALES_COLUMNS = ('Item No', 'Year Name', 'Month Name', 'Store No', 'Tot Sold Quantity', 'Tot Sales Cost', 'Tot RSP', 'Tot NET', 'Tot Discount Amount', 'Cons. Status',

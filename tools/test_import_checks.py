@@ -35,6 +35,10 @@ stops(HDR, D, 'no gaps or empty years')
 D = good(); D['Sales 2027'] = D['Sales 2027'][:1]
 stops(HDR, D, 'no gaps or empty years')
 assert sales_years(good()) == ['2024', '2025', '2026', '2027']
+D = good(); del D['Sales 2024']                      # January: IT drops the oldest year
+assert sales_years(D) == ['2025', '2026', '2027']
+out, last, _ = sales_values(D, {'1'})
+assert last == 36 and [r[0] for r in out['1']] == [12, 24, 36], (last, out)   # months still count from Jan 2024
 out, last, _ = sales_values(good(), {'1'})
 assert last == 36 and [r[0] for r in out['1']] == [0, 12, 24, 36], (last, out)   # Jan 2027 is month 36
 V = lambda v, c: {'Vendor Code': v, 'Currency Code': c}
