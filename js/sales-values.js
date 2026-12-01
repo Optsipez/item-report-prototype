@@ -1,5 +1,5 @@
 /* ============================================================
-   SALES VALUES -- from the Sales sheets of "OneDrive OC_2XL_Purchase_Sales_Stock_Analysis.xlsx (01-Dec-26 08:45)", for every
+   SALES VALUES -- from the Sales sheets of "OneDrive OC_2XL_Purchase_Sales_Stock_Analysis.xlsx (01-Dec-26 13:00)", for every
    item that sold (ITEMS and SALES_ONLY_ITEMS). Per item, one row per
    (month, discount band, consignment) group of sales lines:
    [monthIdx, band, cons, qty, cost, rsp, net, disc]

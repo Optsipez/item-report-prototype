@@ -1,5 +1,5 @@
 /* ============================================================
-   BRANCH-LEVEL MONTHLY SOLD -- from the Sales sheets of "OneDrive OC_2XL_Purchase_Sales_Stock_Analysis.xlsx (01-Dec-26 08:45)",
+   BRANCH-LEVEL MONTHLY SOLD -- from the Sales sheets of "OneDrive OC_2XL_Purchase_Sales_Stock_Analysis.xlsx (01-Dec-26 13:00)",
    per item x branch x year as a 12-slot Jan..Dec array (same shape as an
    item's years[year].sales). Covers ITEMS only. See branchMonthlySold() in app.js.
    ============================================================ */

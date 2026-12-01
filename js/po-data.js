@@ -1,6 +1,6 @@
 /* ============================================================
    OPEN PURCHASE ORDERS -- from the PO Data + Logistics Status sheets of
-   "OneDrive OC_2XL_Purchase_Sales_Stock_Analysis.xlsx (01-Dec-26 08:45)", worked out by tools/pologic.py (the PO Data
+   "OneDrive OC_2XL_Purchase_Sales_Stock_Analysis.xlsx (01-Dec-26 13:00)", worked out by tools/pologic.py (the PO Data
    sheet's formulas). One row per PO line:
    [PO No, Item Code, Description, PO Qty, Fnl ETA, Vendor Code, Department,
     Category, CPC, PO Cost]
