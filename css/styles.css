@@ -168,10 +168,18 @@ button{font-family:inherit;}
 /* brand + view switch stay pinned to the viewport's left edge while a wide
    grid (and the rest of the bar) scrolls past underneath */
 .topbar-nav{
-  position:sticky;left:0;z-index:1;
+  /* left = the bar's own left padding, so the brand keeps its gap from the edge
+     while the page scrolls sideways; the shadow paints that gap in bar colour */
+  position:sticky;left:var(--sp-6);z-index:1;box-shadow:calc(-1 * var(--sp-6)) 0 0 var(--s-900);
   display:flex;align-items:center;gap:var(--sp-6);
   height:100%;background:var(--s-900);padding-right:var(--sp-6);
+  /* never wider than the window: the menu scrolls inside the bar (last resort) instead of pushing the page sideways */
+  flex:0 1 auto;min-width:0;
 }
+.topbar .viewswitch{min-width:0;overflow-x:auto;scrollbar-width:none;}
+.topbar .viewswitch::-webkit-scrollbar{display:none;}
+.topbar .viewswitch button{flex:none;}
+.topbar .brand{flex:none;}
 .topbar .brand{
   font-weight:600;letter-spacing:-.01em;font-size:15px;color:#fff;
   display:flex;align-items:center;gap:var(--sp-2);height:100%;
@@ -220,13 +228,13 @@ button{font-family:inherit;}
 }
 /* Top bar labels stay on one line; the prototype note gives way first */
 .topbar .brand,.viewswitch button,.topbar-user,.topbar-user button,.topbar .env{white-space:nowrap;}
-@media (max-width:1600px){ .topbar .env{display:none;} }
-/* eight pages in the menu: tighter on laptop screens so the bar doesn't push the page sideways */
-@media (max-width:1440px){
+@media (max-width:1700px){ .topbar .env{display:none;} }
+/* ten pages in the menu: tighter on laptop screens so the bar doesn't push the page sideways */
+@media (max-width:1500px){
   .topbar-nav{gap:var(--sp-3);padding-right:var(--sp-3);}
   .viewswitch button{padding:0 7px;}
 }
-@media (max-width:1300px){ .viewswitch button{font-size:12px;padding:0 5px;} }
+@media (max-width:1380px){ .viewswitch button{font-size:12px;padding:0 5px;} }
 
 /* ===== Layout =====
    Not display:grid any more. A wide grid still overflows and the whole PAGE
