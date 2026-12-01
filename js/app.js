@@ -2575,7 +2575,7 @@ function addColFilterBtn(th, col, sortable){
   if(COLF_SKIP.has(col.field)) return;
   const b = document.createElement('span');
   b.className = 'colf-btn' + (gridColFilters.has(col.field) ? ' on' : '');
-  b.textContent = '▾';
+  b.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 2h13l-5 6.2V14l-3-1.6V8.2z" fill="currentColor"/></svg>';
   b.title = 'Filter this column';
   b.addEventListener('mousedown', e => e.stopPropagation());
   b.addEventListener('click', e => { e.stopPropagation(); const had = document.querySelector('.colf-pop[data-f="' + CSS.escape(col.field) + '"]'); closeColFilter(); if(!had) openColFilter(b, col, sortable); });
