@@ -2607,7 +2607,7 @@ function cmpHtml(){
   if(cmp.scope.grp) scopeOn.unshift(cmp.scope.grp);
   const controls = '<section class="dash-card wide cmp-bar' + (cmp.filtersOpen ? '' : ' stuck') + '">' +
     '<div class="sales-filters cmp-bar-row">' +
-      '<div class="sales-ctl"><span>Narrow</span><button type="button" class="dash-btn ghost cmp-filter-btn' + (scopeOn.length ? ' set' : '') + '" id="cmpFilters">Filters' + (scopeOn.length ? ' (' + scopeOn.length + ')' : '') + ' ' + (cmp.filtersOpen ? '▴' : '▾') + '</button></div>' +
+      '<div class="sales-ctl"><span>Narrow</span><button type="button" class="dash-btn ghost cmp-filter-btn' + (scopeOn.length ? ' set' : '') + '" id="cmpFilters"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 2h13l-5 6.2V14l-3-1.6V8.2z" fill="currentColor"/></svg>Filters' + (scopeOn.length ? ' (' + scopeOn.length + ')' : '') + ' ' + (cmp.filtersOpen ? '▴' : '▾') + '</button></div>' +
       '<label>Compare<select id="cmpDim">' + opt(dims, cmp.dim) + '</select></label>' +
       '<label>Measure<select id="cmpMeasure">' + opt(measures, cmp.measure) + '</select></label>' +
       '<label>Period<select id="cmpQuick">' + opt(quick.map(q => [q.k, q.l]).concat(qOn === 'custom' ? [['custom', 'Custom']] : []), qOn) + '</select></label>' +

@@ -2459,8 +2459,12 @@ table.year-matrix tr.year-row td{animation:popIn .22s cubic-bezier(.16,1,.3,1) b
 .cmp-bar-row > label{display:flex;flex-direction:column;gap:4px;font-size:var(--fs-2xs);text-transform:uppercase;letter-spacing:.05em;font-weight:600;color:var(--ink-faint);}
 .cmp-bar-row select{padding:6px 8px;font:inherit;font-size:var(--fs-sm);text-transform:none;letter-spacing:0;color:var(--ink);background:var(--panel);border:1px solid var(--line-strong);border-radius:var(--r-sm);max-width:190px;}
 .cmp-bar-row .dash-seg button{padding:6px 10px;}
-.cmp-filter-btn{height:31px;padding:0 12px;}
-.cmp-filter-btn.set{border-color:var(--primary);color:var(--primary);}
+/* Filters stands apart from the strip's other controls (user, 1-Dec-2026): dark, with a funnel; gold once filters are on */
+.dash-btn.ghost.cmp-filter-btn{height:31px;padding:0 14px;display:inline-flex;align-items:center;gap:6px;background:var(--s-800);border-color:var(--s-800);color:#fff;box-shadow:var(--sh-xs);}
+.dash-btn.ghost.cmp-filter-btn:hover{background:var(--s-700);border-color:var(--s-700);color:#fff;}
+.dash-btn.ghost.cmp-filter-btn svg{width:12px;height:12px;}
+.dash-btn.ghost.cmp-filter-btn.set{background:var(--primary);border-color:var(--primary);color:#fff;}
+.dash-btn.ghost.cmp-filter-btn.set:hover{background:var(--primary-hover);border-color:var(--primary-hover);}
 .cmp-scope-note{margin:var(--sp-2) 0 0;font-size:var(--fs-xs);color:var(--ink-soft);}
 #compareRoot .dash-scope{margin-bottom:var(--sp-3);}
 #compareRoot .dash-seg button:disabled{opacity:.4;cursor:not-allowed;}
