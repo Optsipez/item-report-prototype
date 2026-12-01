@@ -605,7 +605,7 @@ function dashActions(R){
         (dashReorderMode === 'recovery'
           ? '<label class="page-jump" title="Items qualify when Recovery% is over this. Default is 30.">Over<input type="number" id="dashReorderRecoveryInput" min="0" step="1" value="' + dashReorderRecoveryPct + '">%</label>'
           : DASH_REORDER_LIM_NAMES.map(([k, n]) => '<label class="page-jump" title="Items qualify when ' + n + ' is under this many months. Empty = no limit.">' + n + ' &lt;<input type="number" class="dash-reorder-lim" data-lim="' + k + '" min="0" step="0.5" placeholder="any" value="' + (dashReorderLim[k] == null ? '' : dashReorderLim[k]) + '"></label>').join('') + '<span class="page-jump">months</span>' +
-            (DASH_REORDER_LIM_NAMES.some(([k]) => dashReorderLim[k] !== DASH_REORDER_LIM_DEFAULT[k]) ? '<button type="button" class="dash-btn ghost dash-mover-clear" id="dashReorderLimClear" title="Back to SIM < 5, PIM and TIM any">Clear</button>' : '')) : '') +
+            (DASH_REORDER_LIM_NAMES.some(([k]) => dashReorderLim[k] !== DASH_REORDER_LIM_DEFAULT[k]) ? '<button type="button" class="dash-btn ghost filters-active-btn dash-mover-clear" id="dashReorderLimClear" title="Back to SIM < 5, PIM and TIM any">Clear</button>' : '')) : '') +
       (cur.n ? '<button type="button" class="dash-btn" id="dashOpenAll">Open ' + (cur.id === 'late' ? 'their ' + dashInt(cur.codes.length) + ' items' : 'all ' + dashInt(cur.n)) + ' in All Products &rarr;</button>' : '') +
       (cur.n && cur.vendors ? '<button type="button" class="dash-btn ghost" id="dashOpenVendors" title="Every item from the vendors on this list, not just the flagged ones">All items from these ' + dashInt(cur.vendors.length) + ' vendors &rarr;</button>' : '') + '</div>' +
       '<p class="dash-note">' + dashEsc(cur.note) + '</p>' +
@@ -1053,7 +1053,7 @@ function renderPOData(){
       '<div class="dash-links"><button type="button" class="dash-btn ghost" id="poDataHeaderToggle">' + (poDataHeaderCollapsed ? 'Expand &#9662;' : 'Collapse &#9652;') + '</button></div>' +
     '</div>' +
     (poDataItem ? '<div class="po-item-bar"><span>Only item <b>' + dashEsc(poDataItem) + '</b>' + (itemOf ? ' · ' + dashEsc(itemOf['Description'] || '') + ' · PO Qty ' + dashInt(Number(itemOf['PO-Qty']) || 0) : '') + '</span>' +
-        '<button type="button" class="dash-btn ghost" id="poDataAll">Show all POs</button></div>'
+        '<button type="button" class="dash-btn ghost filters-active-btn" id="poDataAll">Show all POs</button></div>'
       : poDataHeaderCollapsed ? '' : dashScopeBar(poDataScope, poDataVendorAmbiguous, { headless: true, extra: poDateBar(statusCounts), chips: poDateChips(), listPrefix: 'po', anySet: poDatesSet(), baseItems: poDataItems() })) +
     '</div>' +
     (lines.length ? '' : '<p class="dash-empty">' + (poDataItem ? 'No open PO lines for this item.' : 'No open PO lines match these filters and dates.') + '</p>') +
@@ -2641,7 +2641,7 @@ function cmpHtml(){
   // One scorecard per pick, biggest first, each with this period against the earlier one
   const avail = ranked.filter(([v]) => !picks.some(p => p.v === v)).slice(0, 3000);
   const addRow = '<div class="cmp-list-add">' + (picks.length < CMP_MAX ? '<input id="cmpAdd" list="cmpAddList" placeholder="Add a ' + dashEsc(dimName) + '…" autocomplete="off"><datalist id="cmpAddList">' + avail.map(([v]) => '<option value="' + dashEsc(cmpLabel(v, D)) + '">').join('') + '</datalist>' : '<span class="cmp-add-k">' + CMP_MAX + ' at most</span>') +
-    '<button type="button" class="dash-btn ghost" id="cmpTop">Top ' + CMP_MAX + '</button>' + (picks.some(p => p.added) ? '<button type="button" class="dash-btn ghost" id="cmpClear" title="Take off the ones you added; the top ' + CMP_MAX + ' stay">Clear</button>' : '') + '</div>';
+    '<button type="button" class="dash-btn ghost" id="cmpTop">Top ' + CMP_MAX + '</button>' + (picks.some(p => p.added) ? '<button type="button" class="dash-btn ghost filters-active-btn" id="cmpClear" title="Take off the ones you added; the top ' + CMP_MAX + ' stay">Clear</button>' : '') + '</div>';
   // One slim row per pick, so all ten sit level with the chart; the rank turns into × on hover to remove it
   const card = (r, i) => {
     const delta = showVs && r.total != null && r.prevTotal != null ? (ratio ? r.total - r.prevTotal : r.prevTotal > 0 ? (r.total / r.prevTotal - 1) * 100 : null) : null;
@@ -2852,7 +2852,7 @@ function renderSales(){
   root.innerHTML =
     '<div class="dash-hero"><div class="dash-title-block"><h1 class="dash-title">' + dashEsc(salesTitle()) + '</h1>' +
       '<p class="dash-meta">' + (salesNoCogs() ? 'Sales and stock reports' : 'Sales, margin and stock reports') + '<span class="dash-meta-dot">·</span><span class="dash-asof">' + dashEsc(dashAsOfText()) + '</span></p></div>' +
-      '<button type="button" class="dash-btn ghost" id="salesClearAll"' + (salesIsClear() ? ' disabled' : '') + ' title="Reset every filter and choice on this dashboard">Clear</button></div>' +
+      '<button type="button" class="dash-btn ghost' + (salesIsClear() ? '" disabled' : ' filters-active-btn"') + ' id="salesClearAll"' + ' title="Reset every filter and choice on this dashboard">Clear</button></div>' +
     '<div class="tabs sales-tabs" id="salesTabs">' + tabs.map(([k, l]) => '<button type="button" data-t="' + k + '" class="tab-btn' + (k === salesTab ? ' active' : '') + '">' + dashEsc(l) + '</button>').join('') + '</div>' +
     '<div class="band-period sales-controls"><label>January to<select id="salesTo">' + MONTHS.slice(0, P.lastTo + 1).map((m, i) => '<option value="' + i + '"' + (i === P.to ? ' selected' : '') + '>' + m + '</option>').join('') +
       (P.runTo >= 0 ? '<option value="' + P.runTo + '"' + (P.to === P.runTo ? ' selected' : '') + '>' + MONTHS[P.runTo] + ' (till ' + dashEsc(dashDate(SALES_AS_OF)) + ')</option>' : '') + '</select></label>' +
@@ -2946,7 +2946,7 @@ function renderDashboard(){
   const winLabel = monthColLabel(W.rate[0]) + '–' + monthColLabel(W.rate[2]);
   const moverCut = (k, tip) => '<span class="dash-mover-cutbox"><label class="page-jump" title="' + tip + '">Recovery cutoff<input type="number" class="dash-mover-cut" data-cut="' + k + '" min="0" step="5" value="' + dashMoverCut[k] + '">%</label>' +
     // Clear: back to the default cutoff (shown only once it's been changed)
-    (dashMoverCut[k] !== DASH_MOVER_CUT_DEFAULT[k] ? '<button type="button" class="dash-btn ghost dash-mover-clear" data-cut="' + k + '" title="Back to ' + DASH_MOVER_CUT_DEFAULT[k] + '%">Clear</button>' : '') + '</span>';
+    (dashMoverCut[k] !== DASH_MOVER_CUT_DEFAULT[k] ? '<button type="button" class="dash-btn ghost filters-active-btn dash-mover-clear" data-cut="' + k + '" title="Back to ' + DASH_MOVER_CUT_DEFAULT[k] + '%">Clear</button>' : '') + '</span>';
   const kpi = (k, v, n, tone) => '<div class="dash-kpi' + (tone ? ' ' + tone : '') + '"><span class="dash-kpi-k">' + k + '</span><span class="dash-kpi-v">' + v + '</span><span class="dash-kpi-n">' + n + '</span></div>';
 
 

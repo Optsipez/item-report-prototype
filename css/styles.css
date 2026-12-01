@@ -1743,7 +1743,9 @@ table.grid tbody tr.row-item td.wk-cell:hover{
 }
 #clearSortBtn:hover{border-color:var(--primary-line);color:var(--primary);background:var(--primary-weak);box-shadow:var(--sh-xs);}
 #clearSortBtn:active{transform:translateY(1px);box-shadow:none;}
-#clearSortBtn.active{background:var(--primary-weak);color:var(--primary-hover);border-color:var(--primary-line);}
+/* orange like Show everything whenever there's a sort to clear (user, 1-Dec-2026) */
+#clearSortBtn.active{background:var(--warn);color:#fff;border-color:var(--warn);}
+#clearSortBtn.active:hover{filter:brightness(.92);background:var(--warn);color:#fff;border-color:var(--warn);}
 
 /* From / To date fields — a compact pill matching the toolbar buttons beside it (same
    height/border/radius): a small label, a text box for typing DD-MMM-YY, and a calendar
