@@ -1798,6 +1798,34 @@ function openMissingPics(){
    ALL PRODUCTS — grid with collapsible column groups + filters
    ============================================================ */
 
+// Open PO lines bucketed as on Option Count: Upcoming by logistics status; Pending lines by
+// Fnl ETA month: Old-PO (before this month or none), this month + the next 5, Later.
+// Cancelled lines and Hold-type statuses sit in neither. Shared with dashboard.js's optMonths.
+const PO_UPCOMING = ['GRN Pending', 'At Port', 'In Transit', 'Released'];
+function poFutureMonths(){
+  const d = new Date(), y = d.getFullYear(), m = d.getMonth();
+  const key = (yy, mm) => yy + '-' + String(mm + 1).padStart(2, '0');
+  const list = [];
+  for(let i = 0; i < 6; i++){ const mm = (m + i) % 12, yy = y + Math.floor((m + i) / 12); list.push({ k: key(yy, mm), label: MONTHS[mm].slice(0, 3) + ' ' + String(yy).slice(2) }); }
+  return { first: list[0].k, list };
+}
+let ITEM_PO = null;   // Item Code -> { u: [4 statuses], f: [Old-PO, 6 months, Later] }
+function itemPoBuckets(code){
+  if(!ITEM_PO){
+    ITEM_PO = new Map();
+    const M = poFutureMonths(), nF = M.list.length + 2;
+    (typeof PO_LINES === 'undefined' ? [] : PO_LINES).forEach(l => {
+      const st = (PO_SHIP[l[0]] || [])[2] || 'Pending', u = PO_UPCOMING.indexOf(st);
+      if(u < 0 && st !== 'Pending') return;
+      const b = ITEM_PO.get(l[1]) || (ITEM_PO.set(l[1], { u: [0, 0, 0, 0], f: Array(nF).fill(0) }), ITEM_PO.get(l[1]));
+      if(u >= 0){ b.u[u] += l[3]; return; }
+      const mk = String(l[4] || '').slice(0, 7);
+      b.f[!mk || mk < M.first ? 0 : M.list.findIndex(x => x.k === mk) + 1 || nF - 1] += l[3];
+    });
+  }
+  return ITEM_PO.get(code);
+}
+
 // Column layout: identifying + at-a-glance columns are pinned first (frozen
 // while scrolling), then classification/pricing/sourcing detail — most of
 // which is collapsible — then the monthly time series at the far right.
@@ -1889,6 +1917,12 @@ const COLUMN_LAYOUT = [
     cols: MONTH_WINDOW.map((w, i) => ({ field:'__stock_'+i, label: monthColLabel(w) })).reverse().slice(0, 7) },
   { type:'group', key:'stockin-old', title:'Stock In by Month — Older', short:'Stock In (Older)',
     cols: MONTH_WINDOW.map((w, i) => ({ field:'__stock_'+i, label: monthColLabel(w) })).reverse().slice(7) },
+  // Open PO qty per item, the Option Count way (user, 1-Dec-2026): see itemPoBuckets()
+  { type:'group', key:'poup', title:'PO Upcoming', short:'PO Up',
+    cols: PO_UPCOMING.map((s, i) => ({ field:'__po_u' + i, label: s, sortable:true, tip:'Open PO qty with logistics status ' + s })) },
+  { type:'group', key:'pofut', title:'PO Future (Pending, by ETA)', short:'PO Future',
+    cols: ['Old-PO', ...poFutureMonths().list.map(x => x.label), 'Later'].map((l, i) => ({ field:'__po_f' + i, label: l, sortable:true,
+      tip: i === 0 ? 'Pending PO qty with a Fnl ETA before this month (or none)' : l === 'Later' ? 'Pending PO qty due after the months shown' : 'Pending PO qty with Fnl ETA in ' + l })) },
 ];
 
 const ALL_GROUP_KEYS = COLUMN_LAYOUT.filter(e => e.type === 'group').map(e => e.key);
@@ -1901,7 +1935,7 @@ const ALL_GROUP_KEYS = COLUMN_LAYOUT.filter(e => e.type === 'group').map(e => e.
 // month strips are one switch each, 'all.g.soldby' / 'all.g.stockin'. Item Code always shows.
 // This replaced the old Vendor names / FOB / L-Cost switches for this sheet (26-Nov-2026).
 const accColSlug = f => String(f).toLowerCase().replace(/[^a-z0-9]+/g, '');
-const accMonthGroup = e => /^(soldby|stockin)/.test(e.key) ? e.key.replace(/-old$/, '') : '';
+const accMonthGroup = e => /^(soldby|stockin)/.test(e.key) ? e.key.replace(/-old$/, '') : /^po(up|fut)$/.test(e.key) ? 'po' : '';
 function activeColumnLayout(){
   const ok = c => c.field === 'Item Code' || canSeeAcc('all.c.' + accColSlug(c.field));
   return COLUMN_LAYOUT.filter(e => e.type === 'group' ? !accMonthGroup(e) || canSeeAcc('all.g.' + accMonthGroup(e)) : ok(e))
@@ -1914,7 +1948,8 @@ function accColumnsAll(){
   COLUMN_LAYOUT.forEach(e => {
     if(e.type !== 'group'){ if(e.field !== 'Item Code') out[0].cols.push(['all.c.' + accColSlug(e.field), e.label]); return; }
     const g = accMonthGroup(e);
-    if(g){ if(!seen.has(g)){ seen.add(g); out.push({ title: g === 'soldby' ? 'Sold by Month' : 'Stock In by Month', cols: [['all.g.' + g, 'All 13 months (one switch)']] }); } return; }
+    if(g){ if(!seen.has(g)){ seen.add(g); out.push(g === 'po' ? { title: 'PO Upcoming and Future', cols: [['all.g.po', 'Both PO sections (one switch)']] }
+        : { title: g === 'soldby' ? 'Sold by Month' : 'Stock In by Month', cols: [['all.g.' + g, 'All 13 months (one switch)']] }); } return; }
     out.push({ title: e.title.replace('&amp;', '&'), cols: e.cols.map(c => ['all.c.' + accColSlug(c.field), c.label]) });
   });
   return out;
@@ -2189,6 +2224,7 @@ function sortValueFor(field, item){
   if(field === '__whsoh') return whSohValue(item);
   if(field === 'SR Qty') return srQtyValue(item);
   if(field === '__totalRcvd') return totalReceivedQty(item);
+  if(field.startsWith('__po_')) return cellValueForItem(item, field) || 0;
   if(field === 'Vendor Code' || field === 'Range Name') return String(item[field] || '').toLowerCase();
   if(field === 'PUDA Code') return String(item[field] || '').toLowerCase().slice(-3);
   if(field === 'Current Plan Code') return PLAN_CODE_RANK[String(item[field] || '').trim().toUpperCase()] ?? 0;
@@ -2525,7 +2561,7 @@ function gridCellText(item, col){
     const v = cellValueForItem(item, f);
     return blank(v) ? '—' : String(col.fmt && f !== 'SM' && f !== 'PM' ? fmtCell(v, col.fmt) : v);
   }
-  if(f.startsWith('__stock_') || f.startsWith('__sold_')){ const v = cellValueForItem(item, f) || 0; return v === 0 ? '—' : String(v); }
+  if(f.startsWith('__stock_') || f.startsWith('__sold_') || f.startsWith('__po_')){ const v = cellValueForItem(item, f) || 0; return v === 0 ? '—' : String(v); }
   return String(fmtCell(gridShown(item, f).v, col.fmt));
 }
 function colFiltersPass(item, except){
@@ -2741,6 +2777,10 @@ function cellValueForItem(item, field){
     const yr = w && item.years[String(w.year)];
     return yr ? yr.sales[w.m] : null;
   }
+  if(field.startsWith('__po_')){
+    const b = itemPoBuckets(item['Item Code']);
+    return b ? b[field[5]][+field.slice(6)] : null;
+  }
   return item[field];
 }
 
@@ -2835,7 +2875,7 @@ function buildGridBody(items, cols, pageStart){
         }
       } else {
         td.classList.add('grp-' + col.group);
-        const isMonthly = col.field.startsWith('__stock_') || col.field.startsWith('__sold_');
+        const isMonthly = col.field.startsWith('__stock_') || col.field.startsWith('__sold_') || col.field.startsWith('__po_');
         if(isMonthly){
           const raw = cellValueForItem(item, col.field);
           const num = raw === null || raw === undefined ? 0 : raw;
@@ -3943,7 +3983,7 @@ function gridExportRows(items){
   const INT = new Set(['Nav Stock', '__whsoh', 'SR Qty', 'PO-Qty', 'YTD Sold', '__totalRcvd', 'Store Count', 'Lrcv Qty']);
   const WIDTHS = { '__sno': 7, 'Description': 42, 'Range Name': 18, 'Category': 16, 'Department Desc': 18, 'Group Desc': 20, 'Sub Group Desc': 20, 'PUDA Desc': 34, 'Item Color Name': 16, 'Lifestyle': 16, 'Vendor Name': 30 };
   const cols = activeColumnLayout().flatMap(e => e.type === 'core' ? [e] : e.cols.map(c => {
-    const prefix = e.key.startsWith('soldby') ? 'Sold ' : e.key.startsWith('stockin') ? 'Stock In ' : '';
+    const prefix = e.key.startsWith('soldby') ? 'Sold ' : e.key.startsWith('stockin') ? 'Stock In ' : e.key === 'poup' ? 'PO ' : e.key === 'pofut' ? 'PO ETA ' : '';
     return prefix ? Object.assign({}, c, { label: prefix + c.label, monthly: true }) : c;
   })).filter(c => c.field !== '__spark' && c.field !== '__img');
   const type = c => c.field === '__sno' || c.field === 'Item Code' || c.field === 'Current Plan Code' ? 'center' : c.field === 'SOH' ? 'soh'

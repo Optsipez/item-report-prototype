@@ -3379,3 +3379,11 @@ table.grid thead th .colf-btn.on{background:var(--primary);color:#fff;}
 .colf-foot button{padding:5px 12px;border-radius:5px;border:1px solid var(--s-300);background:var(--s-0);cursor:pointer;font:inherit;}
 .colf-foot .colf-ok{background:var(--primary);border-color:var(--primary);color:#fff;font-weight:600;}
 .colf-foot .colf-ok:disabled{opacity:.45;cursor:default;}
+
+/* All Products PO sections (after Stock In): Upcoming green, Future gold, as on Option Count */
+table.grid thead tr.field-row th.grp-poup, table.grid thead tr.field-row th.grp-pofut,
+table.grid tbody tr.row-item td.grp-poup, table.grid tbody tr.row-item td.grp-pofut{padding-left:6px;padding-right:6px;}
+table.grid thead tr.field-row th.grp-poup{background:#e3f6e8;color:#1f5f35;}
+table.grid thead tr.field-row th.grp-pofut{background:#fbf1d9;color:#7a5a12;}
+table.grid tbody tr.row-item td.grp-poup{background:#f3fbf5;}
+table.grid tbody tr.row-item td.grp-pofut{background:#fffaf0;}

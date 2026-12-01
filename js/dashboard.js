@@ -1717,7 +1717,7 @@ const OPT_SLOT = {
   getAmb: () => optVendorAmbiguous, setAmb: a => { optVendorAmbiguous = a; },
 };
 const OPT_LEVELS = SIM_LEVELS.filter(([k]) => k !== 'plan');   // Category ... PUDA, as in the sheet
-const OPT_UPCOMING = ['GRN Pending', 'At Port', 'In Transit', 'Released'];
+const OPT_UPCOMING = PO_UPCOMING;   // app.js, shared with All Products' PO columns
 const OPT_MIN_SHARE = 0.6;   // an option needs SOH of at least 60% of a month's sales
 const optAvg = it => dashPlan(it) === 'N'
   ? excelRound((Number(it['PO-Qty']) || 0) * poQtyAvgRate(Number(it['PO-Qty']) || 0))
@@ -1743,13 +1743,7 @@ function optLoadBench(){
 const optBenchOf = it => { const c = String(it['PUDA Code'] || '').trim(), n = optBenchName(it['PUDA Desc']);
   return optBench.code.has(c) ? optBench.code.get(c) : optBench.name.has(n) ? optBench.name.get(n) : null; };
 // Future buckets: Old-PO, this month and the next 5, Later
-function optMonths(){
-  const d = new Date(), y = d.getFullYear(), m = d.getMonth();
-  const key = (yy, mm) => yy + '-' + String(mm + 1).padStart(2, '0');
-  const list = [];
-  for(let i = 0; i < 6; i++){ const mm = (m + i) % 12, yy = y + Math.floor((m + i) / 12); list.push({ k: key(yy, mm), label: MONTHS[mm].slice(0, 3) + ' ' + String(yy).slice(2) }); }
-  return { first: list[0].k, list };
-}
+const optMonths = poFutureMonths;   // app.js
 // By Category / Department / Group / Sub Group / PUDA (30-Nov-2026, as on SIM PIM): the table
 // starts at that level and the filters drill on from there; By Category is the full drill
 let optTableSet = 'cat';
