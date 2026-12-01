@@ -2087,7 +2087,8 @@ function gridQuerySignature(){
   const sort = gridSort.map(s => s.field + s.dir).join(',');
   const group = gridGroup ? gridGroup.field : '';
   const focus = gridFocus ? gridFocus.label + ':' + gridFocus.codes.size : '';
-  return [filters, sort, group, srQtyInclOman, statsWindow, focus].join('~~');
+  const colf = [...gridColFilters].map(([f, cf]) => f + ':' + [...cf.keep].join(',')).join('|');
+  return [filters, sort, group, srQtyInclOman, statsWindow, focus, colf].join('~~');
 }
 function groupKeyFor(val){
   return String(val == null ? '' : val).trim().toUpperCase();
@@ -2508,6 +2509,93 @@ function applySortableHeader(th, field){
   th.addEventListener('click', () => cycleSort(field));
 }
 
+/* Excel-style column filters (user, 1-Dec-2026): a ▾ on each header opens a list of the
+   values shown in that column (as displayed), with a search box, Select all and, on
+   sortable columns, sort buttons. Values are listed from the rows the other filters
+   leave, like Excel. gridColFilters: field -> { col, keep: Set of shown texts }. */
+const gridColFilters = new Map();
+const COLF_SKIP = new Set(['__sno', '__img', '__spark']);
+function gridCellText(item, col){
+  const f = col.field, blank = v => v === undefined || v === null || v === '';
+  if(col.type === 'core'){
+    if(f === '__whsoh') return fmtInt(whSohValue(item));
+    if(f === '__totalRcvd') return fmtInt(totalReceivedQty(item));
+    if(f === 'SR Qty') return fmtInt(srQtyValue(item));
+    if(f === 'Nav Stock') return fmtInt(navStockValue(item));
+    const v = cellValueForItem(item, f);
+    return blank(v) ? '—' : String(col.fmt && f !== 'SM' && f !== 'PM' ? fmtCell(v, col.fmt) : v);
+  }
+  if(f.startsWith('__stock_') || f.startsWith('__sold_')){ const v = cellValueForItem(item, f) || 0; return v === 0 ? '—' : String(v); }
+  return String(fmtCell(gridShown(item, f).v, col.fmt));
+}
+function colFiltersPass(item, except){
+  for(const [f, cf] of gridColFilters) if(f !== except && !cf.keep.has(gridCellText(item, cf.col))) return false;
+  return true;
+}
+function closeColFilter(){ document.querySelectorAll('.colf-pop').forEach(p => p.remove()); }
+document.addEventListener('mousedown', e => { if(e.target.closest && !e.target.closest('.colf-pop, .colf-btn')) closeColFilter(); });
+document.addEventListener('keydown', e => { if(e.key === 'Escape') closeColFilter(); });
+function addColFilterBtn(th, col, sortable){
+  if(COLF_SKIP.has(col.field)) return;
+  const b = document.createElement('span');
+  b.className = 'colf-btn' + (gridColFilters.has(col.field) ? ' on' : '');
+  b.textContent = '▾';
+  b.title = 'Filter this column';
+  b.addEventListener('mousedown', e => e.stopPropagation());
+  b.addEventListener('click', e => { e.stopPropagation(); const had = document.querySelector('.colf-pop[data-f="' + CSS.escape(col.field) + '"]'); closeColFilter(); if(!had) openColFilter(b, col, sortable); });
+  th.appendChild(b);
+}
+function openColFilter(btn, col, sortable){
+  // values from the rows every OTHER filter leaves (getFilteredItems minus this column's own)
+  const keepNow = gridColFilters.get(col.field);
+  if(keepNow) gridColFilters.delete(col.field);
+  const rows = getFilteredItems();
+  if(keepNow) gridColFilters.set(col.field, keepNow);
+  const vals = [...new Set(rows.map(it => gridCellText(it, col)))];
+  const num = t => Number(t.replace(/,/g, '').replace(/[%x]$/, ''));
+  const numeric = vals.every(t => t === '—' || Number.isFinite(num(t)));
+  vals.sort((a, b) => (a === '—') - (b === '—') || (numeric ? num(a) - num(b) : a.localeCompare(b, undefined, { numeric: true })));
+  const pop = document.createElement('div');
+  pop.className = 'colf-pop';
+  pop.dataset.f = col.field;
+  const [up, down] = col.field === 'Current Plan Code' ? ['R first', 'K first'] : numeric ? ['smallest to largest', 'largest to smallest'] : ['A to Z', 'Z to A'];
+  pop.innerHTML = (sortable ? '<div class="colf-sort"><button type="button" data-dir="asc">Sort ' + up + '</button><button type="button" data-dir="desc">Sort ' + down + '</button></div>' : '') +
+    '<input type="search" class="colf-search" placeholder="Search">' +
+    '<div class="colf-list"><label class="colf-all"><input type="checkbox"> (Select all)</label>' +
+    vals.map(v => '<label><input type="checkbox" value="' + escHtml(v) + '"' + (!keepNow || keepNow.keep.has(v) ? ' checked' : '') + '> ' + escHtml(v === '—' ? '(Blanks)' : v) + '</label>').join('') + '</div>' +
+    '<div class="colf-foot"><button type="button" class="colf-clear">Clear filter</button><button type="button" class="colf-ok">OK</button></div>';
+  document.body.appendChild(pop);
+  const r = btn.getBoundingClientRect();
+  pop.style.left = Math.max(8, Math.min(r.left, innerWidth - pop.offsetWidth - 8)) + 'px';
+  pop.style.top = Math.min(r.bottom + 4, innerHeight - pop.offsetHeight - 8) + 'px';
+  const boxes = () => [...pop.querySelectorAll('.colf-list label:not(.colf-all):not([hidden]) input')];
+  const all = pop.querySelector('.colf-all input'), ok = pop.querySelector('.colf-ok');
+  const sync = () => { const b = boxes(), n = b.filter(x => x.checked).length; all.checked = n === b.length; all.indeterminate = n > 0 && n < b.length; ok.disabled = !n; };
+  sync();
+  all.addEventListener('change', () => { boxes().forEach(x => x.checked = all.checked); sync(); });
+  pop.querySelector('.colf-list').addEventListener('change', e => { if(e.target !== all) sync(); });
+  const search = pop.querySelector('.colf-search');
+  search.addEventListener('input', () => {
+    const q = search.value.trim().toLowerCase();
+    pop.querySelectorAll('.colf-list label:not(.colf-all)').forEach(l => { l.hidden = !!q && !l.textContent.toLowerCase().includes(q); if(q) l.querySelector('input').checked = !l.hidden; });
+    sync();
+  });
+  search.focus();
+  const apply = keep => {
+    if(keep) gridColFilters.set(col.field, { col, keep }); else gridColFilters.delete(col.field);
+    closeColFilter(); renderFilterChips(); renderGrid();
+  };
+  ok.addEventListener('click', () => {
+    const keep = new Set(boxes().filter(x => x.checked).map(x => x.value));
+    apply(keep.size === vals.length && !search.value.trim() ? null : keep);
+  });
+  search.addEventListener('keydown', e => { if(e.key === 'Enter' && !ok.disabled) ok.click(); });
+  pop.querySelector('.colf-clear').addEventListener('click', () => apply(null));
+  pop.querySelectorAll('.colf-sort button').forEach(s => s.addEventListener('click', () => {
+    gridSort = [{ field: col.field, dir: s.dataset.dir }]; flipGridRows = true; closeColFilter(); renderGrid();
+  }));
+}
+
 function buildGridHeader(){
   const groupRow = document.createElement('tr');
   groupRow.className = 'group-row';
@@ -2559,6 +2647,7 @@ function buildGridHeader(){
       } else if(entry.groupable){
         applyGroupHeader(gth, entry.field);
       }
+      addColFilterBtn(gth, { type: 'core', field: entry.field, fmt: entry.fmt, label: entry.field === 'YTD Sold' ? ytdSoldLabel() : entry.label }, entry.sortable);
       if(entry.field === '__whsoh'){
         gth.classList.add('whsoh-head');
         gth.title = 'Warehouse stock = SAJWH (Sajja) + DCSHJ (DC Sharjah), the two UAE warehouses.\nClick the header to sort.';
@@ -2620,6 +2709,7 @@ function buildGridHeader(){
         if(c.tip) fth.title = c.tip;
         if(c.sortable) applySortableHeader(fth, c.field);
         else if(c.groupable) applyGroupHeader(fth, c.field);
+        addColFilterBtn(fth, { type: 'field', field: c.field, fmt: c.fmt, group: entry.key, label: entry.title + ' · ' + c.label }, c.sortable);
         addColResizer(fth);
         fieldRow.appendChild(fth);
       });
@@ -3895,7 +3985,7 @@ function getFilteredItems(ignoreCatGroup){
       if(selected.size === 0) continue;
       if(!selected.has(filterKey(key, item[FILTER_FIELD_MAP[key]]))) return false;
     }
-    return true;
+    return colFiltersPass(item);
   });
 }
 
@@ -4347,7 +4437,18 @@ function renderFilterChips(){
     chip.addEventListener('click', () => { cb.checked = false; cb.dispatchEvent(new Event('change')); });
     wrap.appendChild(chip);
   });
-  if(checked.length + (gridFocus ? 1 : 0) > 1){
+  gridColFilters.forEach((cf, f) => {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'chip';
+    chip.innerHTML = '<span class="chip-k">Column</span><span class="chip-v"></span><span class="chip-x" aria-hidden="true">&times;</span>';
+    chip.querySelector('.chip-v').textContent = cf.col.label + (cf.keep.size === 1 ? ': ' + [...cf.keep][0] : ' (' + cf.keep.size + ' values)');
+    chip.title = 'Remove this column filter';
+    chip.addEventListener('click', () => { gridColFilters.delete(f); renderFilterChips(); renderGrid(); });
+    wrap.appendChild(chip);
+  });
+  const nColf = gridColFilters.size;
+  if(checked.length + nColf + (gridFocus ? 1 : 0) > 1){
     const clr = document.createElement('button');
     clr.type = 'button';
     clr.className = 'chip chip-clear filters-active-btn';
@@ -4355,14 +4456,14 @@ function renderFilterChips(){
     clr.addEventListener('click', () => document.getElementById('clearFiltersBtn').click());
     wrap.appendChild(clr);
   }
-  wrap.hidden = checked.length === 0 && !gridFocus;
+  wrap.hidden = checked.length === 0 && !nColf && !gridFocus;
   // The chip row above is easy to miss (or scroll past) -- someone filtering
   // then forgetting a filter is on, and reading a thin/empty result as "no
   // data" rather than "still filtered", is the actual failure this fixes.
   // Recolor the sidebar's own Clear all too, so a filter being on is visible
   // no matter where you're looking. Collapse/Expand all sections are left
   // alone -- they're layout toggles, not filter state.
-  const active = checked.length > 0 || !!gridFocus;
+  const active = checked.length > 0 || nColf > 0 || !!gridFocus;
   const clearFiltersBtn = document.getElementById('clearFiltersBtn');
   if(clearFiltersBtn) clearFiltersBtn.classList.toggle('filters-active-btn', active);
 }
@@ -4401,6 +4502,7 @@ function updateFilterAvailability(){
 }
 document.getElementById('clearFiltersBtn').addEventListener('click', () => {
   gridFocus = null;
+  gridColFilters.clear();
   Object.keys(activeFilters).forEach(k => activeFilters[k].clear());
   document.querySelectorAll('.filter-opt input').forEach(cb => { cb.checked = false; cb.closest('.filter-opt').classList.remove('checked'); });
   // Also clear whatever's typed into each filter's own search box (Vendor

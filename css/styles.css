@@ -3360,3 +3360,22 @@ details[open] > .adm-acc-head .adm-acc-caret{transform:rotate(90deg);}
 .cmp-rank-at{width:56px;height:26px;box-sizing:border-box;padding:2px 6px;font:inherit;font-size:var(--fs-sm);font-weight:600;color:var(--ink);border:1px solid var(--line-strong);border-radius:var(--r-sm);background:var(--panel);}
 .cmp-rank-at:focus{outline:none;border-color:var(--primary);box-shadow:var(--ring);}
 .cmp-rank-k{font-size:var(--fs-2xs);font-weight:500;color:var(--ink-faint);white-space:nowrap;}
+
+/* All Products: Excel-style column filters (▾ on each header) */
+table.grid thead th .colf-btn{display:inline-block;margin-left:3px;padding:0 3px;border-radius:3px;font-size:10px;line-height:14px;color:var(--s-400);cursor:pointer;vertical-align:middle;}
+table.grid thead th .colf-btn:hover{background:var(--s-200);color:var(--ink);}
+table.grid thead th .colf-btn.on{background:var(--primary);color:#fff;}
+.colf-pop{position:fixed;z-index:3000;width:250px;background:var(--s-0);border:1px solid var(--s-300);border-radius:8px;box-shadow:var(--sh-md);padding:8px;font-size:12.5px;color:var(--ink);text-transform:none;letter-spacing:normal;font-weight:400;}
+.colf-sort{display:flex;flex-direction:column;border-bottom:1px solid var(--s-200);margin:-2px 0 6px;padding-bottom:6px;}
+.colf-sort button{text-align:left;background:none;border:0;padding:5px 6px;border-radius:4px;cursor:pointer;font:inherit;color:inherit;}
+.colf-sort button:hover{background:var(--s-100);}
+.colf-search{width:100%;box-sizing:border-box;padding:5px 8px;border:1px solid var(--s-300);border-radius:5px;font:inherit;margin-bottom:6px;}
+.colf-list{max-height:240px;overflow:auto;border:1px solid var(--s-200);border-radius:5px;padding:4px 0;}
+.colf-list label{display:flex;gap:6px;align-items:center;padding:2px 8px;cursor:pointer;white-space:nowrap;}
+.colf-list label:hover{background:var(--s-50);}
+.colf-list label[hidden]{display:none;}
+.colf-all{font-weight:600;border-bottom:1px solid var(--s-100);}
+.colf-foot{display:flex;justify-content:space-between;margin-top:8px;gap:6px;}
+.colf-foot button{padding:5px 12px;border-radius:5px;border:1px solid var(--s-300);background:var(--s-0);cursor:pointer;font:inherit;}
+.colf-foot .colf-ok{background:var(--primary);border-color:var(--primary);color:#fff;font-weight:600;}
+.colf-foot .colf-ok:disabled{opacity:.45;cursor:default;}
