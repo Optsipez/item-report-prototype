@@ -105,9 +105,10 @@ def main(force=False):
         log('new on SharePoint:', new, '-> importing')
         RUN['start'] = time.time()
         set_status('running', stage=1)
-        if run(PY, os.path.join(O.TOOLS, 'onedrive_import.py')).returncode:
+        imp = run(PY, os.path.join(O.TOOLS, 'onedrive_import.py'))
+        if imp.returncode:
             log('IMPORT FAILED, nothing published (see onedrive-cache/check-report.txt)')
-            set_status('running', stage=2, result={'ok': False, 'msg': 'Import stopped: ' + import_problem() + ' Nothing was published; the site keeps the previous data.'})
+            set_status('running', stage=2, result={'ok': False, 'msg': 'Import stopped: ' + import_problem(imp.stderr) + ' Nothing was published; the site keeps the previous data.'})
         else: what.append('Data refresh ' + (datetime.datetime.strptime(files[O.BOOK]['TimeLastModified'], '%Y-%m-%dT%H:%M:%SZ') + O.DUBAI).strftime('%d-%b %H:%M'))
     if new: set_status('running', stage=2)
     if run(PY, os.path.join(O.TOOLS, 'images_import.py'), '--upload').returncode: log('PICTURES FAILED')
@@ -136,8 +137,14 @@ def main(force=False):
     set_status('idle', done=head[:7], result={'ok': True, 'msg': 'Live: ' + ', '.join(what) + '.'})
     log('LIVE %s: %s' % (head[:7], ', '.join(what)))
 
-# why an import stopped, in a line: the first problem in check-report.txt
-def import_problem():
+# why an import stopped, in a line: the import's own STOP message when it stopped early
+# (1-Dec-2026: an early stop never rewrites check-report.txt, so reading that file showed an
+# old, passing CHECK line), else the first problem in check-report.txt
+def import_problem(err=''):
+    stop = err[err.rfind('STOP:'):] if 'STOP:' in err else ''
+    if stop and 'check(s) failed' not in stop:
+        lines = [l.strip() for l in stop.splitlines() if l.strip()]
+        return (' '.join(lines[1:] if lines[0] == 'STOP: nothing was built.' else lines)[:240].rstrip('.') + '.')
     try:
         lines = [l.strip() for l in open(os.path.join(O.CACHE, 'check-report.txt'), encoding='utf8') if l.strip()]
         bad = [l for l in lines if not l.startswith('CHECK')] or lines

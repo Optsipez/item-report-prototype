@@ -294,11 +294,17 @@ def read():
         if store:
             store.close(); os.replace(keep + '.part', keep); cached[name] = crc; json.dump(cached, open(hist, 'w'))
         log(name, n, 'lines')
-    # every month from Jan 2024 to the latest one, for both countries
+    # every month from Jan 2024 to the latest one, for both countries. The latest month is the one
+    # still running, so one country may not have it yet (1-Dec-2026: UAE had 1 Dec sales, Oman
+    # none yet); it shows 0 there until that country's first sale of the month comes in.
     last = max(max(m) for m in months.values())
+    today = datetime.date.today()
+    running = last == (today.year, today.month - 1)   # only the calendar month we're in gets this pass
     problems = []
     for country, have in months.items():
-        miss = [MON[m][:3] + '-' + str(y) for y in range(2024, last[0] + 1) for m in range(12) if (y, m) <= last and (y, m) not in have]
+        need = [(y, m) for y in range(2024, last[0] + 1) for m in range(12) if (y, m) < last or (y, m) == last and not running]
+        miss = [MON[m][:3] + '-' + str(y) for y, m in need if (y, m) not in have]
+        if running and last not in have: log('%s has no sales for %s-%d yet (the running month): counted as 0' % (country, MON[last[1]][:3], last[0]))
         if miss: problems.append('%s sales missing for %s' % (country, ', '.join(miss)))
     if problems: sys.exit('STOP: nothing was built.\n  ' + '\n  '.join(problems))
     sales_asof = last_day.strftime('%Y-%m-%d')   # found while reading the Live sheets above (a second pass over them cost ~5 min)
