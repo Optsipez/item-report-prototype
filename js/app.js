@@ -1969,9 +1969,12 @@ const ALL_GROUP_KEYS = COLUMN_LAYOUT.filter(e => e.type === 'group').map(e => e.
 // This replaced the old Vendor names / FOB / L-Cost switches for this sheet (26-Nov-2026).
 const accColSlug = f => String(f).toLowerCase().replace(/[^a-z0-9]+/g, '');
 const accMonthGroup = e => /^(soldby|stockin)/.test(e.key) ? e.key.replace(/-old$/, '') : /^po(up|fut)$/.test(e.key) ? 'po' : '';
+// PO Upcoming / PO Future are Javaid's only (01-Dec-2026); his Page Access switch still applies
+const PO_SECTIONS_IDS = ['3111'];
 function activeColumnLayout(){
   const ok = c => c.field === 'Item Code' || canSeeAcc('all.c.' + accColSlug(c.field));
-  return COLUMN_LAYOUT.filter(e => e.type === 'group' ? !accMonthGroup(e) || canSeeAcc('all.g.' + accMonthGroup(e)) : ok(e))
+  const okGroup = g => canSeeAcc('all.g.' + g) && (g !== 'po' || PO_SECTIONS_IDS.includes(CURRENT_EMPLOYEE_ID));
+  return COLUMN_LAYOUT.filter(e => e.type === 'group' ? !accMonthGroup(e) || okGroup(accMonthGroup(e)) : ok(e))
     .map(e => e.type !== 'group' || accMonthGroup(e) ? e : Object.assign({}, e, { cols: e.cols.filter(ok) }))
     .filter(e => e.type !== 'group' || e.cols.length);
 }
