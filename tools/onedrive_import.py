@@ -8,7 +8,7 @@ into js/. OC HOME sheets are ignored.
 The link lives ONLY in ../../onedrive-link.txt (next to the repo, never in git).
 Downloads and caches go to ../../onedrive-cache/.
 
-usage: python tools/onedrive_import.py [--no-download | --check-only [old-js-dir]]   (--read is internal: step 1 only)
+usage: python tools/onedrive_import.py [--no-download | --check-only [old-js-dir]] [--reread-history]   (--read is internal: step 1 only)
   --no-download  reuse the files already in onedrive-cache/
   --check-only   re-run the checks on the last build (onedrive-cache/out) vs js/
 
@@ -18,7 +18,8 @@ saved to onedrive-cache/check-report.txt.
 
 Reshaping (the only differences from the old "2XL Data" workbook):
   2XL-Stock Report      -> "Raw - Stock Data" as is (same 133 columns)
-  2XL AE/OM sales sheets -> "Sales YYYY": one row per sale line as before; the
+  2XL AE/OM sales sheets -> "Sales YYYY": one row per sale line as before (Live = this
+                           year, PREVIOUS = last year, PRIOR = the year before); the
                            line's Date adds Year Name + Month Name (Date stays,
                            for the weekly sales)
   2XL -GRN Report        -> "GRN Data" as is
@@ -40,8 +41,18 @@ CACHE = os.path.join(REPO, '..', 'onedrive-cache')
 WEB = 'https://2xlhome3333-my.sharepoint.com/personal/it_2xlme_com'
 FOLDER = '/personal/it_2xlme_com/Documents/Purchase_Planning'
 BOOK, LOGI = 'OC_2XL_Purchase_Sales_Stock_Analysis.xlsx', 'PO Logistic Status.xlsx'
-SALES_SHEETS = {'2XL AE Sales 24-25': 'UAE', '2XL AE-Sales Report - Live': 'UAE',
-                '2XL OM Sales 24-25': 'Oman', '2XL OM-Sales Report - Live': 'Oman'}
+# Closed years (user, 1-Dec-2026): PRIOR = the year before last, PREVIOUS = last year. Every
+# January IT moves them on (PREVIOUS -> PRIOR, the old Live year -> PREVIOUS). Until the
+# workbook has them, the old one-sheet "24-25" history is read instead.
+SALES_SHEETS = {'2XL AE Sales PRIOR': 'UAE', '2XL AE Sales PREVIOUS': 'UAE', '2XL AE-Sales Report - Live': 'UAE',
+                '2XL OM Sales PRIOR': 'Oman', '2XL OM Sales PREVIOUS': 'Oman', '2XL OM-Sales Report - Live': 'Oman'}
+OLD_SALES_SHEETS = {'2XL AE Sales 24-25': 'UAE', '2XL AE-Sales Report - Live': 'UAE',
+                    '2XL OM Sales 24-25': 'Oman', '2XL OM-Sales Report - Live': 'Oman'}
+HISTORY_AGE = {'PRIOR': 2, 'PREVIOUS': 1}   # years before this one
+def sheet_named(names, want):
+    """The workbook's own spelling of a sheet, ignoring case and stray spaces."""
+    key = lambda s: re.sub(r'\s+', ' ', s).strip().lower()
+    return next((n for n in names if key(n) == key(want)), None)
 MON = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 DUBAI = datetime.timedelta(hours=4)
 t0 = time.time()
@@ -237,7 +248,7 @@ def main():
     if '--no-download' not in sys.argv: download()
     # three steps, one after the other, so their memory never adds up:
     # read the workbook (own process) -> stock_import.py (own process) -> checks
-    rc = subprocess.run([sys.executable, os.path.abspath(__file__), '--read'] + [a for a in sys.argv if a == '--reread-24-25']).returncode
+    rc = subprocess.run([sys.executable, os.path.abspath(__file__), '--read'] + [a for a in sys.argv if a in ('--reread-history', '--reread-24-25')]).returncode
     if rc: sys.exit(rc)
     b = json.load(open(os.path.join(CACHE, 'build-info.json')))
     sp, ap, out = os.path.join(CACHE, 'stock.pkl'), os.path.join(CACHE, 'sales.pkl'), os.path.join(CACHE, 'out')
@@ -262,51 +273,68 @@ def read():
     zf = zipfile.ZipFile(book)
     wb_xml, rels = zf.read('xl/workbook.xml').decode(), zf.read('xl/_rels/workbook.xml.rels').decode()
     wb = openpyxl.load_workbook(book, read_only=True, data_only=True)
-    need = ['2XL-Stock Report', '2XL -GRN Report', '2XL -PO Data'] + list(SALES_SHEETS)
-    gone = [s for s in need if s not in wb.sheetnames]
+    plan = SALES_SHEETS if all(sheet_named(wb.sheetnames, s) for s in SALES_SHEETS) or not all(sheet_named(wb.sheetnames, s) for s in OLD_SALES_SHEETS) else OLD_SALES_SHEETS
+    if plan is OLD_SALES_SHEETS: log('no PREVIOUS / PRIOR sales sheets yet: reading the old 24-25 ones')
+    need = ['2XL-Stock Report', '2XL -GRN Report', '2XL -PO Data'] + list(plan)
+    gone = [s for s in need if not sheet_named(wb.sheetnames, s)]
     if gone: sys.exit('STOP: sheet(s) missing from the OneDrive workbook: %s' % gone)
+    new_layout = plan is SALES_SHEETS
+    plan = {sheet_named(wb.sheetnames, s): c for s, c in plan.items()}
 
     stock = {'Raw - Stock Data': rows_of(wb['2XL-Stock Report'])}
     log('stock rows', len(stock['Raw - Stock Data']) - 1)
 
     # sales lines go straight to disk, one file per year (derive.Lines), in sheet
-    # order. 2024 and 2025 are closed (the user, 24-Nov-26: IT won't change them),
-    # so the 24-25 sheets are read once and kept in onedrive-cache/lines/; later
-    # runs use that copy even when Excel re-saved the sheet (CRC differs). If IT
-    # ever corrects 24-25, run with --reread-24-25 to read them again.
+    # order. The closed years don't change (the user, 24-Nov-26: IT won't change them),
+    # so each history sheet is read once and kept in onedrive-cache/lines/; later runs
+    # use that copy even when Excel re-saved the sheet (its CRC changes with any save).
+    # A PRIOR / PREVIOUS copy is only used while it holds the year its name stands for,
+    # so January's move-along reads the sheets again by itself. --reread-history (old
+    # name --reread-24-25) reads them again anyway, if IT ever corrects a closed year.
+    today = datetime.date.today()
+    reread = '--reread-history' in sys.argv or '--reread-24-25' in sys.argv
     ld = os.path.join(CACHE, 'lines'); os.makedirs(ld, exist_ok=True)
     hist = os.path.join(ld, 'history.json')
     cached = json.load(open(hist)) if os.path.exists(hist) else {}
     years, months, last_day = {}, collections.defaultdict(set), None
-    for name, country in SALES_SHEETS.items():
+    for name, country in plan.items():
         crc, keep = sheet_crc(zf, wb_xml, rels, name), os.path.join(ld, re.sub(r'\W+', '_', name) + '.lines')
-        if '24-25' in name and name in cached and os.path.exists(keep) and '--reread-24-25' not in sys.argv:
+        age = next((a for k, a in HISTORY_AGE.items() if name.strip().upper().endswith(k)), None)
+        history = age is not None or '24-25' in name
+        want = [today.year - age] if age else None   # the year this sheet should hold
+        c = cached.get(name)
+        fresh = c is not None and os.path.exists(keep) and (want is None or isinstance(c, dict) and c.get('years') == want)
+        if history and fresh and not reread:
             rows, store = iter(Lines(keep, SALES_HEADER, 0, 1)), None
-            log(name, 'from cache' + ('' if cached[name] == crc else ' (sheet re-saved in Excel, contents assumed unchanged)'))
-        else: rows, store = sales_rows(wb, name), (LinesWriter(keep + '.part', SALES_HEADER) if '24-25' in name else None)
-        n, live = 0, 'Live' in name
+            log(name, 'from cache' + ('' if (c.get('crc') if isinstance(c, dict) else c) == crc else ' (sheet re-saved in Excel, contents assumed unchanged)'))
+        else: rows, store = sales_rows(wb, name), (LinesWriter(keep + '.part', SALES_HEADER) if history else None)
+        n, live, seen = 0, 'Live' in name, set()
         for r in rows:
             if r[0] not in years: years[r[0]] = LinesWriter(os.path.join(ld, 'sales-%s.lines' % r[0]), SALES_HEADER)
             years[r[0]].add(r); months[country].add((int(r[0]), MON.index(r[1]))); n += 1
-            if store: store.add(r)
+            if store: store.add(r); seen.add(int(r[0]))
             # the day the sales run to: latest Date on the Live sheets (r[2] is Date, see SALES_HEADER)
             if live and (last_day is None or r[2] > last_day): last_day = r[2]
         if store:
-            store.close(); os.replace(keep + '.part', keep); cached[name] = crc; json.dump(cached, open(hist, 'w'))
+            store.close(); os.replace(keep + '.part', keep)
+            cached[name] = {'crc': crc, 'years': sorted(seen)}; json.dump(cached, open(hist, 'w'))
+            if want and sorted(seen) != want: log('NOTE %s holds %s, expected %s: read again next time' % (name, sorted(seen), want[0]))
         log(name, n, 'lines')
-    # every month from Jan 2024 to the latest one, for both countries. The latest month is the one
-    # still running, so one country may not have it yet (1-Dec-2026: UAE had 1 Dec sales, Oman
-    # none yet); it shows 0 there until that country's first sale of the month comes in.
+    # every month from January two years back (2024 while it's 2026) to the latest one, for both
+    # countries. The latest month is the one still running, so one country may not have it yet
+    # (1-Dec-2026: UAE had 1 Dec sales, Oman none yet); it shows 0 there until that country's
+    # first sale of the month comes in.
     last = max(max(m) for m in months.values())
-    today = datetime.date.today()
+    first = today.year - 2 if new_layout else 2024
     running = last == (today.year, today.month - 1)   # only the calendar month we're in gets this pass
     problems = []
     for country, have in months.items():
-        need = [(y, m) for y in range(2024, last[0] + 1) for m in range(12) if (y, m) < last or (y, m) == last and not running]
+        need = [(y, m) for y in range(first, last[0] + 1) for m in range(12) if (y, m) < last or (y, m) == last and not running]
         miss = [MON[m][:3] + '-' + str(y) for y, m in need if (y, m) not in have]
         if running and last not in have: log('%s has no sales for %s-%d yet (the running month): counted as 0' % (country, MON[last[1]][:3], last[0]))
         if miss: problems.append('%s sales missing for %s' % (country, ', '.join(miss)))
     if problems: sys.exit('STOP: nothing was built.\n  ' + '\n  '.join(problems))
+    if last_day is None: sys.exit('STOP: nothing was built.\n  The Live sales sheets have no sales yet.')
     sales_asof = last_day.strftime('%Y-%m-%d')   # found while reading the Live sheets above (a second pass over them cost ~5 min)
 
     sales = {'Sales ' + y: years[y].close() for y in sorted(years)}
