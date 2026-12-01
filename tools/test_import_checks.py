@@ -41,6 +41,12 @@ out, last, _ = sales_values(D, {'1'})
 assert last == 36 and [r[0] for r in out['1']] == [12, 24, 36], (last, out)   # months still count from Jan 2024
 out, last, _ = sales_values(good(), {'1'})
 assert last == 36 and [r[0] for r in out['1']] == [0, 12, 24, 36], (last, out)   # Jan 2027 is month 36
+D = good(); D['Sales 2027'] = sales_sheet('2027', 'MOMAN')   # Oman sheets are OMR: values x 9.6, qty unchanged
+out, _, _ = sales_values(D, {'1'})
+assert [r for r in out['1'] if r[0] == 36][0][3:7] == [2, 96, 192, 192], out
+from salesval import dept_store_months
+_, stores, rows, _ = dept_store_months(D)
+assert [r[3:] for r in rows if stores[r[1]] == 'MOMAN'] == [[96, 192, 192]], rows
 V = lambda v, c: {'Vendor Code': v, 'Currency Code': c}
 assert vendor_currencies([V('A', ''), V('A', 'USD'), V('A', 'USD'), V('B', ''), V('C', 'USD'), V('C', 'EUR')]) == {'A': 'USD'}   # B has none, C has several
 print('ok')

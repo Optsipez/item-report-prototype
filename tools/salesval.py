@@ -5,6 +5,11 @@ import collections
 from derive import sheet, s, num, MON, sales_years
 from stocklogic import xl_round
 
+# Oman's sales sheets are in OMR: cost, RSP, NET and discount become AED here (user, 01-Dec-2026: 1 OMR = 9.6 AED).
+# Quantities and bands (a ratio) are unchanged. A new Oman store must be added here (derive.check_sources stops on unknown stores).
+OMR_STORES, OMR_TO_AED = {'MOMAN', 'OMNWEB'}, 9.6
+def aed(r, ix): return OMR_TO_AED if s(r[ix['Store No']]) in OMR_STORES else 1
+
 BANDS = ['No Price', '0-10%', '11-20%', '21-30%', '31-40%', '41-50%', '51-60%', '61-70%', '71-80%', 'Above 80%']
 def band(disc, rsp):
     if rsp == 0: return 0
@@ -32,9 +37,9 @@ def sales_values(D, item_codes, ly=None):
             c = s(r[ix['Item No']])
             if not c or c not in item_codes: continue
             ym = (int(s(r[ix['Year Name']])) - 2024) * 12 + MON.index(s(r[ix['Month Name']]))
-            rsp = num(r[ix['Tot RSP']])
+            rsp, k = num(r[ix['Tot RSP']]), aed(r, ix)
             b, cons = band(num(r[ix['Tot Discount Amount']]), rsp), 1 if s(r[ix['Cons. Status']]).lower() == 'yes' else 0
-            f = (num(r[ix['Tot Sold Quantity']]), num(r[ix['Tot Sales Cost']]), rsp, num(r[ix['Tot NET']]), num(r[ix['Tot Discount Amount']]))
+            f = (num(r[ix['Tot Sold Quantity']]), num(r[ix['Tot Sales Cost']]) * k, rsp * k, num(r[ix['Tot NET']]) * k, num(r[ix['Tot Discount Amount']]) * k)
             for a in [agg[(c, ym, b, cons)]] + ([lagg[(c, b, cons)]] if till_day(r, ix, ly) else []):
                 for i, v in enumerate(f): a[i] += v
             last_month = max(last_month, ym)
@@ -56,8 +61,9 @@ def dept_store_months(D, ly=None):
             dk = (s(r[ix['Category Code']]), s(r[ix['Category Desc']]), s(r[ix['Department Code']]), s(r[ix['Department Desc']]))
             d, st = depts.setdefault(dk, len(depts)), stores.setdefault(s(r[ix['Store No']]), len(stores))
             ym = (int(s(r[ix['Year Name']])) - 2024) * 12 + MON.index(s(r[ix['Month Name']]))
+            k = aed(r, ix)
             for a in [agg[(d, st, ym)]] + ([lagg[(d, st)]] if till_day(r, ix, ly) else []):
-                a[0] += num(r[ix['Tot Sales Cost']]); a[1] += num(r[ix['Tot RSP']]); a[2] += num(r[ix['Tot NET']])
-                if s(r[ix['Cons. Status']]).lower() == 'yes': a[3] += num(r[ix['Tot Sales Cost']]); a[4] += num(r[ix['Tot NET']])
+                a[0] += num(r[ix['Tot Sales Cost']]) * k; a[1] += num(r[ix['Tot RSP']]) * k; a[2] += num(r[ix['Tot NET']]) * k
+                if s(r[ix['Cons. Status']]).lower() == 'yes': a[3] += num(r[ix['Tot Sales Cost']]) * k; a[4] += num(r[ix['Tot NET']]) * k
     rnd = lambda a: [xl_round(v, 2) for v in (a if a[3] or a[4] else a[:3])]
     return list(depts), list(stores), [[*k, *rnd(a)] for k, a in agg.items()], [[*k, *rnd(a)] for k, a in lagg.items()]
