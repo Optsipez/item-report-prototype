@@ -3335,7 +3335,10 @@ details[open] > .adm-acc-head .adm-acc-caret{transform:rotate(90deg);}
 @media (min-width:901px){
   /* All Products / Pictures: the filters run in a bar across the top instead of a left panel,
      so the grid gets the full width. --ftop (app.js) is the bar's measured height. */
-  body.filters-top{--rail-w:0px;}
+  /* 24px, not 0: the frozen columns (Photo...) keep a gap from the window edge, lined up with the filter bar;
+     the fixed strip below paints that gap so cells scrolling sideways don't show through it */
+  body.filters-top{--rail-w:var(--sp-6);}
+  body.filters-top .main::before{content:'';position:fixed;left:0;top:0;bottom:0;width:var(--rail-w);background:var(--canvas);z-index:5;}
   body.filters-top .rail{right:0;width:auto;height:auto;z-index:9;overflow:visible;flex-direction:row;
     padding:10px var(--sp-6);border-right:0;border-bottom:2px solid var(--s-400);box-shadow:0 2px 8px -4px rgba(15,23,42,.12);}
   body.filters-top .rail-resizer{display:none;}
@@ -3346,7 +3349,7 @@ details[open] > .adm-acc-head .adm-acc-caret{transform:rotate(90deg);}
   body.filters-top .filter-block{position:relative;min-width:0;}
   body.filters-top .filter-pop{position:absolute;top:100%;left:0;z-index:20;min-width:260px;}
   body.filters-top .filter-block:nth-last-child(-n+3) .filter-pop{left:auto;right:0;}
-  body.filters-top .grid-toolbar{top:calc(56px + var(--ftop,0px));}
+  body.filters-top .grid-toolbar{top:calc(56px + var(--ftop,0px));left:0;}
   body.filters-top .main{margin-top:var(--ftop,0px);}
   body.filters-top .main.flush{margin-left:0;}
   body.filters-top .gal-vtitle span{top:calc(72px + var(--ftop,0px));}
