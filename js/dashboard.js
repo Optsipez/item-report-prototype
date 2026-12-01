@@ -1711,6 +1711,7 @@ function renderSimPim(){
    Benchmark options (Option CDGSP) aren't in yet: Need, Cont %, priority and
    "Bal option to arrange" show once they are. */
 let optScope = null, optVendorAmbiguous = null, optHeaderCollapsed = DASH_PHONE;
+let optCons = 'out';   // Consignment switch under Display Filter: 'out' (default) or 'all' (consItemsFor in app.js)
 const optScopeKey = () => 'optScope:' + (CURRENT_EMPLOYEE_ID || 'anon');
 const OPT_SLOT = {
   get: () => optScope, set: s => { optScope = s; try { localStorage.setItem(optScopeKey(), JSON.stringify(s)); } catch(e){} },
@@ -1756,7 +1757,7 @@ function optCompute(scope, levels = OPT_LEVELS){
   const M = optMonths(), nF = M.list.length + 2;   // Old-PO + months + Later
   const blank = () => ({ items: 0, soh: 0, po: 0, avg: 0, opt: 0, avg3: 0, optB: 0, bp: new Map(), upO: [0, 0, 0, 0], upQ: [0, 0, 0, 0], fuO: Array(nF).fill(0), fuQ: Array(nF).fill(0) });
   const rows = {}, T = blank(), inScope = new Map();
-  ITEMS.forEach(it => {
+  consItemsFor(optCons).forEach(it => {
     if(!(it['Category'] || '').trim() || !dashItemInScope(it, scope)) return;
     const k = keyOf(it) || '', r = rows[k] || (rows[k] = Object.assign({ k, it }, blank()));
     inScope.set(it['Item Code'], r);
@@ -1848,7 +1849,7 @@ function renderOptions(){
       '</div>' +
       '<div class="dash-links"><button type="button" class="dash-btn ghost" id="optHeaderToggle">' + (optHeaderCollapsed ? 'Expand &#9662;' : 'Collapse &#9652;') + '</button></div>' +
     '</div>' +
-    (optHeaderCollapsed ? '' : dashScopeBar(optScope, optVendorAmbiguous, { headless: true, listPrefix: 'opt', vendorBox: true, multi: true, subGroup: true })) +
+    (optHeaderCollapsed ? '' : dashScopeBar(optScope, optVendorAmbiguous, { headless: true, listPrefix: 'opt', vendorBox: true, multi: true, subGroup: true, grpExtra: consSelect('optConsSel', optCons) })) +
     '</div>' +
     '<section class="dash-card wide tone-pos dash-bands"><h3>' + dashEsc(vName) + 'By ' + dashEsc(L ? L[1] : 'Item') +
       ' <span>An item is an option when its SOH is at least 60% of its monthly Avg · CPC N never counts · 3M Avg over ' + dashEsc(per) + ' · each open PO line = 1 option</span></h3>' +
@@ -1858,6 +1859,7 @@ function renderOptions(){
   dashWireScopeBar(root, renderOptions, OPT_SLOT);
   accDropCols(root);   // Page Access columns
   root.querySelector('#optHeaderToggle').addEventListener('click', () => { optHeaderCollapsed = !optHeaderCollapsed; renderOptions(); });
+  const cs = root.querySelector('#optConsSel'); if(cs) cs.addEventListener('change', () => { optCons = cs.value; renderOptions(); });
   root.querySelectorAll('.opt-table th.po-sortable').forEach(th => th.addEventListener('click', () => { optSort = optSort === 1 ? -1 : optSort === -1 ? null : 1; renderOptions(); }));
   root.querySelectorAll('#optSetSeg [data-set]').forEach(b => b.addEventListener('click', () => { optTableSet = b.dataset.set; renderOptions(); }));
 }

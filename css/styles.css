@@ -3460,3 +3460,9 @@ table.grid tbody tr.row-item td.grp-pofut{background:#fffaf0;}
 .lpo-st.hold{background:var(--s-150);color:var(--ink-soft);}
 .lpo-all{display:block;padding:10px 16px;font-size:var(--fs-xs);font-weight:600;color:var(--primary-hover);text-decoration:none;border-top:1px solid var(--line);}
 .lpo-all:hover{background:var(--primary-weak);}
+/* Consignment All / Out dropdown (1-Dec-2026): beside KAF/WOS on All Products, under Display Filter on Option Count */
+.cons-sel{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--ink-soft);white-space:nowrap;}
+.cons-sel select{height:34px;padding:0 28px 0 10px;border:1px solid var(--line-strong);border-radius:var(--r-sm);background:#fff;font:inherit;font-weight:600;color:var(--ink);cursor:pointer;}
+.cons-sel select:focus-visible{outline:2px solid var(--primary);outline-offset:1px;}
+.grid-title > .cons-sel{align-self:center;}
+.dash-scope .dash-grp-field .cons-sel{margin-top:var(--sp-2);align-self:flex-start;}

@@ -36,9 +36,18 @@ function inCatGroup(code, g){ return !g || CAT_GROUPS[g].includes(String(code ||
 const catGroupSeg = (id, g) => '<div class="dash-seg cat-seg" id="' + id + '" role="group" aria-label="Display filter">' +
   [['', 'All'], ['KAF', 'KAF'], ['WOS', 'WOS']].map(([v, l]) => '<button type="button" data-g="' + v + '" class="' + (v === (g || '') ? 'on' : '') + '" title="' + (v === 'KAF' ? 'Kids, Accessory, Furniture' : v === 'WOS' ? 'Wall Paper, Office Furniture, Services' : 'Every category') + '">' + l + '</button>').join('') + '</div>';
 
+/* Consignment items that pass every other keep step (tools/stock_import.py). Not in ITEMS:
+   All Products and Option Count add them when their Consignment switch is All (default Out).
+   They get the same per-item set-up as ITEMS below (STOCK_ITEMS_ALL). */
+const CONS_STOCK = typeof CONS_STOCK_ITEMS !== 'undefined' ? CONS_STOCK_ITEMS : [];
+const STOCK_ITEMS_ALL = ITEMS.concat(CONS_STOCK);
+const consItemsFor = mode => mode === 'all' ? STOCK_ITEMS_ALL : ITEMS;
+const consSelect = (id, mode) => '<label class="cons-sel" title="Consignment items (stock Cons. Status = Yes): Out leaves them out, All adds them">Consignment ' +
+  '<select id="' + id + '"><option value="out"' + (mode === 'all' ? '' : ' selected') + '>Out</option><option value="all"' + (mode === 'all' ? ' selected' : '') + '>All</option></select></label>';
+
 /* Size Master / Fabric / Price Point come from js/item-attrs.js (Stock Data sheet);
    copy them onto each item so they behave like any other field. */
-ITEMS.forEach(it => {
+STOCK_ITEMS_ALL.forEach(it => {
   const a = (typeof ITEM_ATTRS !== 'undefined' && ITEM_ATTRS[it['Item Code']]) || [];
   it['Size Master'] = a[0] || '';
   it['Fabric'] = a[1] || '';
@@ -623,7 +632,7 @@ function gridShown(it, field){
 // Products without a new data.js
 const poQtyByItem = {};
 PO_LINES.forEach(l => { if((PO_SHIP[l[0]] || [])[2] !== 'Cancelled') poQtyByItem[l[1]] = (poQtyByItem[l[1]] || 0) + l[3]; });
-ITEMS.forEach(it => {
+STOCK_ITEMS_ALL.forEach(it => {
   it['PO-Qty'] = poQtyByItem[it['Item Code']] || 0;
   it['PO Unit Cost'] = poUnitCost(it);
   it['__estPrices'] = estPrices(it);
@@ -655,7 +664,7 @@ const lrcvTip = it => 'Not from GRN — date from ' + (it['Lrcv Src'] === 'Defau
 const lrcvCls = it => lrcvEstimated(it) ? ' lrcv-est' : '';
 const lrcvTitle = it => lrcvEstimated(it) ? ' title="' + escHtml(lrcvTip(it)) + '"' : '';
 function refreshSohDependents(){
-  ITEMS.forEach(it => {
+  STOCK_ITEMS_ALL.forEach(it => {
     it['SOH'] = sohValue(it);
     if(lrcvEstimated(it)) it['Lrcv Qty'] = it['SOH'];
     it['SM'] = monthsOfCover(Number(it['SOH']) || 0, it['AVG']);
@@ -667,7 +676,7 @@ function refreshSohDependents(){
    #statsWindowSelect changes. Total Received Qty isn't cached (computed
    fresh on every read via totalReceivedQty()), so it needs nothing here. */
 function refreshStatsWindowDependents(){
-  ITEMS.forEach(it => {
+  STOCK_ITEMS_ALL.forEach(it => {
     it['AVG'] = itemAvg(it);
     it['SM'] = monthsOfCover(Number(it['SOH']) || 0, it['AVG']);
     it['PM'] = monthsOfCover(Number(it['PO-Qty']) || 0, it['AVG']);
@@ -3997,6 +4006,7 @@ function clearGridFocus(){
   renderGrid();
 }
 let gridCatGroup = '';   // All Products' own All / KAF / WOS switch
+let gridCons = 'out';     // All Products' Consignment switch: 'out' (default) or 'all'
 function setGridCatGroup(g){
   gridCatGroup = g;
   document.querySelectorAll('#gridCatSeg button').forEach(x => x.classList.toggle('on', x.dataset.g === g));
@@ -4005,12 +4015,13 @@ function setGridCatGroup(g){
 (() => {
   const box = document.getElementById('gridCatSeg');
   if(!box) return;
-  box.outerHTML = catGroupSeg('gridCatSeg', gridCatGroup);
+  box.outerHTML = catGroupSeg('gridCatSeg', gridCatGroup) + consSelect('gridConsSel', gridCons);
   document.getElementById('gridCatSeg').addEventListener('click', e => {
     const b = e.target.closest('button[data-g]'); if(!b) return;
     setGridCatGroup(b.dataset.g);
     renderGrid();
   });
+  document.getElementById('gridConsSel').addEventListener('change', e => { gridCons = e.target.value; gridPage = 0; renderGrid(); });
 })();
 // All Products' Excel export: every column, collapsed or not, for every row the
 // filters leave (all pages, in the grid's order). The 13-mo Trend chart is left
@@ -4043,7 +4054,7 @@ function gridExportRows(items){
 function gridExport(){
   const items = sortGridItems(getFilteredItems()), T = gridExportRows(items);
   return downloadXlsx('All Products.xlsx', 'All Products', { title: 'All Products',
-    subtitle: 'ALL PRODUCTS   ·   ' + fmtInt(items.length) + (items.length !== ITEMS.length ? ' of ' + fmtInt(ITEMS.length) : '') + ' items   ·   SR Qty ' + (srQtyInclOman ? 'with' : 'without') + ' Oman   ·   ' + dashAsOfText(),
+    subtitle: 'ALL PRODUCTS   ·   ' + fmtInt(items.length) + (items.length !== consItemsFor(gridCons).length ? ' of ' + fmtInt(consItemsFor(gridCons).length) : '') + ' items   ·   Consignment ' + (gridCons === 'all' ? 'All' : 'Out') + '   ·   SR Qty ' + (srQtyInclOman ? 'with' : 'without') + ' Oman   ·   ' + dashAsOfText(),
     header: T.header, rows: T.rows, widths: T.widths, types: T.types });
 }
 document.getElementById('gridExportBtn').addEventListener('click', e => withExportPassword(() => {
@@ -4053,7 +4064,7 @@ document.getElementById('gridExportBtn').addEventListener('click', e => withExpo
   setTimeout(() => { try { gridExport(); } finally { btn.disabled = false; btn.textContent = 'Export to Excel'; } }, 30);
 }, 'all.export'));
 function getFilteredItems(ignoreCatGroup){
-  return ITEMS.filter(item => {
+  return consItemsFor(gridCons).filter(item => {
     if(gridFocus && !gridFocus.codes.has(item['Item Code'])) return false;
     if(!ignoreCatGroup && !inCatGroup(item['Catg Code'], gridCatGroup)) return false;
     for(const key of Object.keys(activeFilters)){
@@ -4128,8 +4139,8 @@ function renderGrid(){
   const rangeEnd = Math.min(items.length, pageStart + pageItems.length);
   gridTotalPages = totalPages;
   document.getElementById('gridRowCount').textContent = items.length === 0
-    ? '0 of ' + ITEMS.length + ' items' + (gridCatGroup && getFilteredItems(true).length ? ' · ' + fmtInt(getFilteredItems(true).length) + ' hidden by ' + gridCatGroup + ', press All' : '')
-    : (pageStart + 1) + '–' + rangeEnd + ' of ' + items.length + (items.length !== ITEMS.length ? ' (of ' + ITEMS.length + ')' : '');
+    ? '0 of ' + consItemsFor(gridCons).length + ' items' + (gridCatGroup && getFilteredItems(true).length ? ' · ' + fmtInt(getFilteredItems(true).length) + ' hidden by ' + gridCatGroup + ', press All' : '')
+    : (pageStart + 1) + '–' + rangeEnd + ' of ' + items.length + (items.length !== consItemsFor(gridCons).length ? ' (of ' + consItemsFor(gridCons).length + ')' : '');
   const jumpEl = document.getElementById('gridPageJump');
   jumpEl.max = String(totalPages);
   jumpEl.placeholder = (gridPage + 1) + '/' + totalPages;

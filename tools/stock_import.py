@@ -15,7 +15,7 @@ usage: stock_import.py <stock.pkl> <stock sheet> <sales.pkl> <js dir> <out dir>
   current js/po-data.js. See README.md."""
 import sys, os, json, pickle, re, datetime, collections
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from stocklogic import evaluate, t, n, xl_round, vendor_currencies
+from stocklogic import evaluate, actions, t, n, xl_round, vendor_currencies
 from derive import derive, MON, sheet, qty_col, sales_years, check_sources
 from pologic import status_map, status_sort, logistics, po_line, iso
 from salesval import sales_values, dept_store_months
@@ -137,11 +137,16 @@ TEXT = {'Vendor Code': 'Vendor Code', 'Range Name': 'Range Name', 'Catg Code': '
         'Sub Group Code': 'Subgroup Code', 'Sub Group Desc': 'Subgroup Desc', 'PUDA Code': 'PUDA Code', 'PUDA Desc': 'PUDA Desc'}
 
 items, branch, nav, sroman, attrs, dropped, outcomes = [], {}, {}, {}, {}, {}, collections.Counter()
+cons_list = []   # consignment items the keep rule would keep but for Cons. Status = Yes (user, 01-Dec-2026)
 vendor_cur = vendor_currencies(raw)
 for r in raw:
     code = t(r['Item Code']); E = evals[code]; outcomes[E['action3']] += 1
+    # Out-Consgn items that pass every other keep step: built like ITEMS but shipped apart (CONS_STOCK_ITEMS),
+    # for the Consignment All / Out switch on All Products and Option Count. They stay dropped (and sales-only) everywhere else.
+    cons_keep = E['action3'] == 'Out-Consgn' and actions(dict(r, **{'Cons. Status': ''}), E, E['cpc'])[3] == 'Keep-Fnl'
     if E['final'] != 'Keep-Fnl':
-        dropped[code] = r; continue
+        dropped[code] = r
+        if not cons_keep: continue
     lc, was, now = n(r.get('U-Landede Unit Cost (Aed)')), n(r.get('U-WAS Unit Price (Aed)')), n(r.get('U-Now Unit Price (Aed)'))
     ld, lq, lsrc = last_receipt(code, r, E['cpc'])
     it = {k: t(r.get(c)) for k, c in TEXT.items()}
@@ -158,7 +163,7 @@ for r in raw:
         'Lrcv Date': ld, 'Lrcv Qty': lq, 'Lrcv Src': lsrc,
     })
     if not it['Currency Code'] and it['Vendor Code'] in vendor_cur: it['Vendor Currency'] = vendor_cur[it['Vendor Code']]
-    items.append(it)
+    (cons_list if cons_keep else items).append(it)
     branch[code] = {b: xl_round(r.get(b)) for b in BR}
     nav[code] = {'u': xl_round(r.get('U-SOH')), 'm': xl_round(r.get('M-SOH'))}
     sroman[code] = {'pend': xl_round(r.get('M-Tot Pending Order Qty')), 'moman': xl_round(r.get('M-MOMAN')), 'whomn': xl_round(r.get('M-WHOMN'))}
@@ -166,6 +171,8 @@ for r in raw:
     if any(a): attrs[code] = a
 
 kept = {it['Item Code'] for it in items}
+cons_codes = {it['Item Code'] for it in cons_list}
+stock_codes = kept | cons_codes   # every item built with full stock + history
 # ---- sales: kept items get full history; every other item that ever sold becomes sales-only ----
 sales_codes = set()
 sales_attr = {}
@@ -184,8 +191,8 @@ for y in sales_years(SA):
 only_codes = sales_codes - kept
 vend_all = {t(r['Item Code']): t(r.get('Vendor Code')) for r in raw}   # lead times use every item's receipts
 retail = {'ALNML', 'BRSHA', 'DALMA', 'GALER', 'JUMRA', 'MARIN', 'PARKC', 'RAKMA', 'REGUS', 'ZAHIA'}
-R = derive(SA, kept | only_codes, vend_all, retail)
-for it in items:
+R = derive(SA, stock_codes | only_codes, vend_all, retail)
+for it in items + cons_list:
     ys = R['years'][it['Item Code']]; it['years'] = ys
     last = None
     for y in sorted(ys):
@@ -229,8 +236,11 @@ w('data.js', '/* ============================================================\n'
   '   ============================================================ */\n\n'
   "const STOCK_AS_OF = '" + ASOF + "';\n\n"
   'const ITEMS = ' + dump(items) + ';\n\n'
+  '/* Consignment items (stock Cons. Status = Yes) that pass every other keep step. Not in ITEMS:\n'
+  '   only All Products and Option Count add them, when their Consignment switch is All. */\n'
+  'const CONS_STOCK_ITEMS = ' + dump(cons_list) + ';\n\n'
   'const BRANCH_BY_ITEM = ' + dump(branch) + ';\n\n'
-  'const BRANCH_SOLD_BY_ITEM = ' + dump({c: b for c, b in R['branch_sold'].items() if c in kept}) + ';\n\n'
+  'const BRANCH_SOLD_BY_ITEM = ' + dump({c: b for c, b in R['branch_sold'].items() if c in stock_codes}) + ';\n\n'
   'const NAV_STK_BY_ITEM = ' + dump(nav) + ';\n\n'
   'const SR_QTY_OMAN_BY_ITEM = ' + dump(sroman) + ';\n')
 w('item-attrs.js', '/* ============================================================\n'
@@ -244,7 +254,7 @@ w('branch-monthly.js', '/* =====================================================
   '   per item x branch x year as a 12-slot Jan..Dec array (same shape as an\n'
   '   item\'s years[year].sales). Covers ITEMS only. See branchMonthlySold() in app.js.\n'
   '   ============================================================ */\n'
-  'const BRANCH_MONTHLY_SOLD_BY_ITEM = ' + dump({c: b for c, b in R['branch_monthly'].items() if c in kept}) + ';\n')
+  'const BRANCH_MONTHLY_SOLD_BY_ITEM = ' + dump({c: b for c, b in R['branch_monthly'].items() if c in stock_codes}) + ';\n')
 if R['weekly']:   # only sales sheets with a Date column (OneDrive) have it
     w('sales-weekly.js', '/* ============================================================\n'
       '   REAL WEEKLY SOLD -- from each sales line\'s Date in "' + SALES_NAME + '".\n'
@@ -253,8 +263,8 @@ if R['weekly']:   # only sales sheets with a Date column (OneDrive) have it
       '   WEEKLY_SOLD_BY_ITEM: all stores. BRANCH_WEEKLY_SOLD_BY_ITEM: per store.\n'
       '   Covers ITEMS only. Sales run to SALES_AS_OF. See weeklyBreakdown() in app.js.\n'
       '   ============================================================ */\n'
-      'const WEEKLY_SOLD_BY_ITEM = ' + dump({c: v for c, v in R['weekly'].items() if c in kept and v}) + ';\n'
-      'const BRANCH_WEEKLY_SOLD_BY_ITEM = ' + dump({c: {st: v for st, v in b.items() if v} for c, b in R['branch_weekly'].items() if c in kept}) + ';\n')
+      'const WEEKLY_SOLD_BY_ITEM = ' + dump({c: v for c, v in R['weekly'].items() if c in stock_codes and v}) + ';\n'
+      'const BRANCH_WEEKLY_SOLD_BY_ITEM = ' + dump({c: {st: v for st, v in b.items() if v} for c, b in R['branch_weekly'].items() if c in stock_codes}) + ';\n')
 w('sales-only.js', '/* ============================================================\n'
   '   SALES-ONLY ITEMS -- items that sold but are not in ITEMS (dropped by the\n'
   '   Stock SetUp keep/drop logic, or not in the stock sheet at all). The keep/\n'
@@ -338,5 +348,5 @@ w('lead-times.js', '/* =========================================================
   'const LEAD_TIMES = { overall: ' + str(lt['overall']) + ', MIN_LEAD_RECEIPTS: 3, vendors: ' + dump(lt['vendors']) + ' };\n')
 print('lead-time vendors', len(lt['vendors']), 'overall', lt['overall'])
 print('raw items', len(raw), '| kept', len(items), '| dropped', len(dropped), '| sales-only', len(sales_only),
-      '| Action-3', dict(outcomes.most_common()), '| sales last month', last_month)
+      '| Action-3', dict(outcomes.most_common()), '| consignment kept apart', len(cons_list), '| sales last month', last_month)
 print('CPC stock vs sale changes', dict(cpc_changes.most_common()))
