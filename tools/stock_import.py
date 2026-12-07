@@ -153,7 +153,7 @@ for r in raw:
     it = {k: t(r.get(c)) for k, c in TEXT.items()}
     it.update({
         'Current Plan Code': E['cpc'],                       # the 2XL CPC correction (shown as "CPC")
-        'L-Cost (Aed)': xl_round(lc, 2), 'Was (Aed)': xl_round(was, 2), 'Now (Aed)': xl_round(now, 2),
+        'L-Cost (Aed)': as_num(round(lc, 6)), 'Was (Aed)': xl_round(was, 2), 'Now (Aed)': xl_round(now, 2),
         'Disct%': round((was - now) / was, 4) if was else 0, 'MRG Factor': round(now / lc, 4) if lc else 0,
         'PO-Qty': as_num(round(n(r.get('U-Tot Pending Order Qty')), 6)),   # stock sheet's pending order qty (user, 7-Dec-2026); PO lines only where a PO No is shown
         'Item Code': code, 'Description': t(r.get('Description')), 'Item Color Name': t(r.get('Item Color Name')),

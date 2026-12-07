@@ -1,7 +1,7 @@
 // All Products' PO Unit Cost rule, from the real app.js: node tools/test_po_unit_cost.js
 const fs = require('fs'), path = require('path'), assert = require('assert');
 const src = fs.readFileSync(path.join(__dirname, '../js/app.js'), 'utf8');
-const code = src.slice(src.indexOf('const FX_TO_AED'), src.indexOf('// PO Qty from the PO lines'));
+const code = src.slice(src.indexOf('const FX_TO_AED'), src.indexOf('const PO_PENDING_BY_ITEM'));
 const { poUnitCost, round2, lcostEstimated, estPrices } = new Function(code + 'return { poUnitCost, round2, lcostEstimated, estPrices };')();
 const it = (lc, latest, prev, first, cur, vendorCur) => ({ 'L-Cost (Aed)': lc, 'Latest FOB Cost': latest, 'Previous FOB Cost': prev, 'First FOB': first, 'Currency Code': cur, 'Vendor Currency': vendorCur });
 assert.strictEqual(poUnitCost(it(50, 9, 9, 9, 'USD')), 50);              // landed wins, no factor

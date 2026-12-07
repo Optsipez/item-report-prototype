@@ -195,7 +195,7 @@ def check(stock, sales, new, old):
     ix, rs = D.sheet(stock, 'Raw - Stock Data')
     byc = {D.s(r[ix['Item Code']]): r for r in rs}
     copied = {'Vendor Code': ('Vendor Code', D.s), 'Description': ('Description', D.s),
-              'L-Cost (Aed)': ('U-Landede Unit Cost (Aed)', lambda v: xl_round(D.num(v), 2)),
+              'L-Cost (Aed)': ('U-Landede Unit Cost (Aed)', lambda v: round(D.num(v), 6)),   # decimals kept (user, 7-Dec-2026)
               'Was (Aed)': ('U-WAS Unit Price (Aed)', lambda v: xl_round(D.num(v), 2)),
               'Now (Aed)': ('U-Now Unit Price (Aed)', lambda v: xl_round(D.num(v), 2)),
               'Latest FOB Cost': ('Latest FOB Cost', lambda v: xl_round(D.num(v), 2)),
