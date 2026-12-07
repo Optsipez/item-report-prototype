@@ -1857,7 +1857,8 @@ function renderOptions(){
     '</div>' +
     '<section class="dash-card wide tone-pos dash-bands"><h3>' + dashEsc(vName) + 'By ' + dashEsc(L ? L[1] : 'Item') +
       ' <span>An item is an option when its SOH is at least 60% of its monthly Avg · CPC N never counts · 3M Avg over ' + dashEsc(per) + ' · each open PO line = 1 option</span></h3>' +
-      '<div class="band-period"><div class="dash-seg" id="optSetSeg">' + SIM_CHART_LEVELS.map(([k, l]) => '<button type="button" data-set="' + k + '"' + (optTableSet === k ? ' class="on"' : '') + '>By ' + dashEsc(l) + '</button>').join('') + '</div></div>' +
+      '<div class="band-period"><div class="dash-seg" id="optSetSeg">' + SIM_CHART_LEVELS.map(([k, l]) => '<button type="button" data-set="' + k + '"' + (optTableSet === k ? ' class="on"' : '') + '>By ' + dashEsc(l) + '</button>').join('') + '</div>' +
+        '<label class="sales-freeze opt-freeze"><input type="checkbox" id="optFreeze"' + (optFrozen ? ' checked' : '') + '> Freeze on this table: scrolling moves only the table, not the page</label></div>' +
       (optBench.code.size ? '' : '<p class="band-period-note opt-note">Benchmark, Need and Bal to arrange fill in once the admin uploads the Option CDGSP sheet.</p>') +
       (C.list.length ? optTableHtml(C) : '<p class="dash-empty">Nothing matches these filters.</p>') + '</section>';
   dashWireScopeBar(root, renderOptions, OPT_SLOT);
@@ -1866,6 +1867,8 @@ function renderOptions(){
   const cs = root.querySelector('#optConsSel'); if(cs) cs.addEventListener('change', () => { optCons = cs.value; renderOptions(); });
   root.querySelectorAll('.opt-table th.po-sortable').forEach(th => th.addEventListener('click', () => { optSort = optSort === 1 ? -1 : optSort === -1 ? null : 1; renderOptions(); }));
   root.querySelectorAll('#optSetSeg [data-set]').forEach(b => b.addEventListener('click', () => { optTableSet = b.dataset.set; renderOptions(); }));
+  root.querySelector('#optFreeze').addEventListener('change', e => { optFrozen = e.target.checked; salesApplyFreeze(); });
+  salesApplyFreeze();
 }
 /* ---------- Sales Dashboard: department sales, K+A+F, W+O+S or ALL ----------
    From sales-dept.js. Summary: Jan to the chosen complete month, this year vs
@@ -2806,20 +2809,34 @@ const salesIsClear = () => !salesFrozen && salesScope === 'KAF' && salesSummaryV
 /* Freeze: the table's card is brought up under the top bar, the table fills the rest
    of the screen, the page stops moving, and scrolling anywhere moves the table (its
    headers are already held in place). Let go when leaving this page or unticking. */
-let salesFrozen = false;
-const salesFrozenWrap = () => document.getElementById('viewSales').classList.contains('active') ? document.querySelector('#salesRoot .sales-vtable > .band-wrap') : null;
+let salesFrozen = false, optFrozen = false;   // Option Count has the same Freeze (user, 7-Dec-2026)
+const viewOn = id => document.getElementById(id).classList.contains('active');
+const salesFrozenWrap = () => salesFrozen && viewOn('viewSales') ? document.querySelector('#salesRoot .sales-vtable > .band-wrap')
+  : optFrozen && viewOn('viewOpt') ? document.querySelector('#optRoot .opt-wrap') : null;
+// Option Count's table scrolls in its own box, sized to fit under the sticky filters,
+// so its headers stay in view when the page is scrolled down to it.
+function optFitWrap(){
+  const w = document.querySelector('#optRoot .opt-wrap'), s = document.querySelector('#optRoot .dash-sticky');
+  if(!w || !viewOn('viewOpt')) return;
+  // the page's own space under the table, so at the page's end the box's top is still clear of the filters
+  const below = document.documentElement.scrollHeight - (w.getBoundingClientRect().bottom + window.scrollY);
+  w.style.maxHeight = Math.max(240, window.innerHeight - 56 - (s ? s.offsetHeight : 0) - below - 8) + 'px';
+}
 function salesApplyFreeze(){
-  const html = document.documentElement, wrap = salesFrozen ? salesFrozenWrap() : null;
+  const html = document.documentElement, wrap = salesFrozenWrap();
   if(!wrap){
     html.classList.remove('sales-frozen');
     document.querySelectorAll('#salesRoot .sales-vtable > .band-wrap').forEach(w => { w.style.maxHeight = ''; });
+    optFitWrap();
     if(typeof syncTopbarWidth === 'function') syncTopbarWidth();
     return;
   }
-  // into place first: a locked page can't be moved
+  // into place first: a locked page can't be moved. A sticky filter bar (Option Count)
+  // stays on screen, so the table's card goes just under it.
   html.classList.remove('sales-frozen');
   wrap.style.maxHeight = '';
-  window.scrollTo({ top: window.scrollY + wrap.closest('section').getBoundingClientRect().top - 64, behavior: 'instant' });   // the page scrolls smoothly otherwise
+  const sticky = wrap.closest('.dash').querySelector('.dash-sticky');
+  window.scrollTo({ top: window.scrollY + wrap.closest('section').getBoundingClientRect().top - (sticky ? 56 + sticky.offsetHeight + 8 : 64), behavior: 'instant' });   // the page scrolls smoothly otherwise
   html.classList.add('sales-frozen');
   if(typeof syncTopbarWidth === 'function') syncTopbarWidth();
   wrap.style.maxHeight = Math.max(240, window.innerHeight - wrap.getBoundingClientRect().top - 14) + 'px';
@@ -2827,7 +2844,7 @@ function salesApplyFreeze(){
 window.addEventListener('hashchange', salesApplyFreeze);
 window.addEventListener('resize', salesApplyFreeze);
 window.addEventListener('wheel', e => {
-  if(!salesFrozen || !document.documentElement.classList.contains('sales-frozen') || !e.target.closest || e.target.closest('.primary-overlay,.login-overlay,.band-wrap,.sales-sum-split > .sales-charts')) return;
+  if(!document.documentElement.classList.contains('sales-frozen') || !e.target.closest || e.target.closest('.primary-overlay,.login-overlay,.band-wrap,.dash-sticky,.sales-sum-split > .sales-charts')) return;
   const wrap = salesFrozenWrap(), unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1;
   if(!wrap) return;
   e.preventDefault();
