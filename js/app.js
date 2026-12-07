@@ -599,7 +599,7 @@ function stkAgeFor(it){
    logistics gave (the bank's actual EUR rate varies). A FOB with no
    currency takes its vendor's (Vendor Currency, tools/stock_import.py); with none
    there either, or one not listed, it gives no cost (blank) rather than a wrong one. */
-const FX_TO_AED = { AED: 1, USD: 3.674, EUR: 4.2 };
+const FX_TO_AED = { AED: 1, USD: 3.674, EUR: 4.2, GBP: 4.2 };   // GBP 4.2: user, 7-Dec-2026
 const FOB_LANDED_FACTOR = 1.25;
 const round2 = v => Math.round(v * 100 + 1e-6) / 100;   // 1e-6: 1001.165 can sit just under its .5 in binary
 function poUnitCost(it){
