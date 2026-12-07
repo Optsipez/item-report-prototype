@@ -5,6 +5,8 @@
    loads before this file.
    ============================================================ */
 
+const NUM0 = { maximumFractionDigits: 0 };   // quantities show as whole numbers; stock keeps IT's decimals underneath (user, 7-Dec-2026)
+const q0 = v => Number.isInteger(v) ? v : Math.round(v);   // a decimal stock qty shown whole, integers untouched
 const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 
 /* Lifestyle codes expand to their full names on display; anything not in this
@@ -143,7 +145,7 @@ function trendMiniBar(item){
   const soldTotal = ytdSold(item);
   const clickHint = ' — click for the full ' + n + '-month breakdown';
   const pctText = sellThroughText(sellThroughPct(soldTotal, sohTotal));
-  const title = 'SOH ' + sohTotal.toLocaleString('en-US') + '  ·  ' + ytdSoldLabel() + ' ' + soldTotal.toLocaleString('en-US') +
+  const title = 'SOH ' + sohTotal.toLocaleString('en-US', NUM0) + '  ·  ' + ytdSoldLabel() + ' ' + soldTotal.toLocaleString('en-US', NUM0) +
     '  ·  ' + pctText + ' (Sold ÷ (Sold + SOH))' + clickHint;
   return miniVBar(sohTotal, soldTotal, title, 'No stock or sales activity' + clickHint);
 }
@@ -215,7 +217,7 @@ function buildTrendChart(item){
     : monthColLabel(b.from) + '–' + monthColLabel(b.to);
 
   const legend = '<div class="tr-legend">' +
-    '<span class="tr-legend-item"><span class="tr-legend-dot tr-legend-dot-sale"></span>Sold ÷ (Sold + SOH now, ' + sohNow.toLocaleString('en-US') + ')</span>' +
+    '<span class="tr-legend-item"><span class="tr-legend-dot tr-legend-dot-sale"></span>Sold ÷ (Sold + SOH now, ' + sohNow.toLocaleString('en-US', NUM0) + ')</span>' +
     '</div>';
 
   const cols = bars.map(b => {
@@ -223,9 +225,9 @@ function buildTrendChart(item){
     const isEmpty = pct == null;
     const fillPct = isEmpty ? 0 : pct.toFixed(1);
     const pctText = sellThroughText(pct);
-    const title = bLabel(b) + ': Sold ' + b.soldTotal.toLocaleString('en-US') +
-      '  ·  Received ' + b.stockTotal.toLocaleString('en-US') +
-      '  ·  SOH now ' + sohNow.toLocaleString('en-US') +
+    const title = bLabel(b) + ': Sold ' + b.soldTotal.toLocaleString('en-US', NUM0) +
+      '  ·  Received ' + b.stockTotal.toLocaleString('en-US', NUM0) +
+      '  ·  SOH now ' + sohNow.toLocaleString('en-US', NUM0) +
       (isEmpty ? '' : '  ·  ' + pctText);
     // Nothing sold that period and nothing on hand now — nothing to
     // compare, so a neutral empty bar rather than a meaningless 0/0 result.
@@ -238,9 +240,9 @@ function buildTrendChart(item){
         bar +
         '<div class="tr-col-label">' + bLabel(b) + '</div>' +
         '<div class="tr-col-vals">' +
-          '<span class="tr-col-stock">' + (b.stockTotal === 0 ? '—' : b.stockTotal.toLocaleString('en-US')) + '</span>' +
+          '<span class="tr-col-stock">' + (b.stockTotal === 0 ? '—' : b.stockTotal.toLocaleString('en-US', NUM0)) + '</span>' +
           ' / ' +
-          '<span class="tr-col-sale">' + (b.soldTotal === 0 ? '—' : b.soldTotal.toLocaleString('en-US')) + '</span>' +
+          '<span class="tr-col-sale">' + (b.soldTotal === 0 ? '—' : b.soldTotal.toLocaleString('en-US', NUM0)) + '</span>' +
         '</div>' +
         '<div class="tr-col-pct">' + (isEmpty
           ? '—'
@@ -977,7 +979,7 @@ function fmtMoney(n, decimals){
 }
 function fmtInt(n){
   if(n === undefined || n === null) return '—';
-  return Number(n).toLocaleString('en-US');
+  return Number(n).toLocaleString('en-US', NUM0);
 }
 function fmtPct(n){
   if(n === undefined || n === null) return '—';
@@ -1347,7 +1349,7 @@ function openWeekModal(item, monthCtx){
   document.getElementById('wkBody').innerHTML =
     legend +
     '<div class="wk-strip">' + cols + '</div>' +
-    '<div class="wk-total">' + weeks.length + '-week total <strong>' + total.toLocaleString('en-US') + '</strong> units</div>';
+    '<div class="wk-total">' + weeks.length + '-week total <strong>' + total.toLocaleString('en-US', NUM0) + '</strong> units</div>';
 
   const modal = document.getElementById('weekModal');
   modal.hidden = false;
@@ -1502,7 +1504,7 @@ function buildBranchTable(wrapEl, item){
     html += '<tr class="' + branchColorClass(c) + (isFirst ? ' branch-first' : '') + (isLast ? ' branch-last' : '') + '">';
     html += '<td class="branch-sno">' + sno + '</td>';
     html += '<td>' + branchDisplayLabel(c) + '</td>';
-    html += '<td class="' + (soh === 0 ? 'zero' : (soh < 0 ? 'neg' : '')) + '">' + soh + '</td>';
+    html += '<td class="' + (soh === 0 ? 'zero' : (soh < 0 ? 'neg' : '')) + '">' + q0(soh) + '</td>';
     html += soldV == null
       ? '<td class="zero" title="No branch-level sales history for this item">—</td>'
       : '<td class="' + (soldV === 0 ? 'zero' : (soldV < 0 ? 'neg' : '')) + '">' + soldV + '</td>';
@@ -1536,7 +1538,7 @@ function buildBranchTable(wrapEl, item){
     html += '<tr class="branch-oman' + (oi === 0 ? ' branch-first' : '') + (oi === omanRows.length - 1 ? ' branch-last' : '') + '">';
     html += '<td class="branch-sno">' + sno + '</td>';
     html += '<td>' + r.label + '</td>';
-    html += '<td class="' + (r.v === 0 ? 'zero' : (r.v < 0 ? 'neg' : '')) + '">' + r.v + '</td>';
+    html += '<td class="' + (r.v === 0 ? 'zero' : (r.v < 0 ? 'neg' : '')) + '">' + q0(r.v) + '</td>';
     html += '<td class="zero" title="Oman quantity — no monthly sales history">—</td>';
     html += '<td class="branch-month zero" title="Oman quantity — no monthly sales history">—</td>'.repeat(monthLabels.length);
     html += '</tr>';
@@ -1545,7 +1547,7 @@ function buildBranchTable(wrapEl, item){
   const sohTotal = codes.reduce((a, c) => a + branch[c], 0);
   const hasSold = !!BRANCH_MONTHLY_SOLD_BY_ITEM[item['Item Code']];
   html += '<tr class="branch-total"><td></td><td><strong>Total</strong></td>' +
-    '<td><strong>' + sohTotal + '</strong></td>' +
+    '<td><strong>' + q0(sohTotal) + '</strong></td>' +
     '<td><strong>' + (hasSold ? soldTotal : '—') + '</strong></td>' +
     '<td class="branch-month"></td>'.repeat(monthLabels.length) +
     '</tr>';
@@ -2917,7 +2919,7 @@ function buildGridBody(items, cols, pageStart){
           td.textContent = fmtInt(navStockValue(item));
         } else {
           const v = cellValueForItem(item, col.field);
-          td.textContent = (v === undefined || v === null || v === '') ? '—' : col.fmt ? fmtCell(v, col.fmt) : v;
+          td.textContent = (v === undefined || v === null || v === '') ? '—' : col.fmt ? fmtCell(v, col.fmt) : typeof v === 'number' && !Number.isInteger(v) ? Math.round(v) : v;   // IT's decimal stock shows whole
           if(col.cls) td.className = col.cls;
           if(col.fz) td.classList.add(col.fz);
           if(col.left) td.classList.add('left');
@@ -3440,7 +3442,7 @@ function buildDateRangeTable(){
   const rowsHtml = rows.map((row, i) => {
     const { it, s3, r3, age } = row;
     const sohNow = sohValue(it);
-    const trendTitle = 'SOH ' + sohNow.toLocaleString('en-US') + '  ·  Sold ' + s3.toLocaleString('en-US') + ' over this range';
+    const trendTitle = 'SOH ' + sohNow.toLocaleString('en-US', NUM0) + '  ·  Sold ' + s3.toLocaleString('en-US', NUM0) + ' over this range';
     // The Sold/LRCV/Rcvd box's bottom edge only belongs on the actual last
     // row -- a border on every row would just be a rule under each one.
     const last = i === rows.length - 1 ? ' dr-main3-bottom' : '';
@@ -3669,8 +3671,8 @@ function renderTripTable(rows){
     const hidden = tripHidden.has(code);
     const lrcvQty = Number(it['Lrcv Qty']) || 0;
     const recTitle = pct == null ? 'No Lrcv Date or Lrcv Qty on record'
-      : soh >= lrcvQty ? 'SOH ' + soh.toLocaleString('en-US') + ' ≥ Lrcv Qty ' + lrcvQty.toLocaleString('en-US') + ', so 0%'
-      : 'Sold ' + sold.toLocaleString('en-US') + ' since last received ÷ Lrcv Qty ' + lrcvQty.toLocaleString('en-US');
+      : soh >= lrcvQty ? 'SOH ' + soh.toLocaleString('en-US', NUM0) + ' ≥ Lrcv Qty ' + lrcvQty.toLocaleString('en-US', NUM0) + ', so 0%'
+      : 'Sold ' + sold.toLocaleString('en-US', NUM0) + ' since last received ÷ Lrcv Qty ' + lrcvQty.toLocaleString('en-US', NUM0);
     const recovery = pctBar(pct, recTitle, recTitle);
     const rem = mrgRem(mrgCur);
     return '<tr class="' + (hidden ? 'trip-row-hidden' : '') + '">' +

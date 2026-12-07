@@ -38,7 +38,7 @@ const ADMIN_SECTIONS = [
 const ADMIN_PANELS = ['accessOverlay', 'poUpOverlay', 'picsOverlay'];
 let adminSection = 'overview', adminState = null, adminLoading = null, adminSigninFilter = 'all';
 const admEsc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const admN = v => Number(v || 0).toLocaleString('en-US');
+const admN = v => Number(v || 0).toLocaleString('en-US', { maximumFractionDigits: 0 });
 const admRoleName = r => r === 'ceo' ? 'CEO' : r === 'manager' ? 'Manager' : r === 'admin' ? 'Admin' : 'Buyer';
 const admRole = e => e.title ? e.title + ' · ' + admRoleName(e.role) + ' access' : admRoleName(e.role);
 const admDataLoaded = () => typeof ITEMS !== 'undefined' && typeof STOCK_AS_OF !== 'undefined';

@@ -195,7 +195,8 @@ if missing: sys.exit('Stock ledger: the raw sheet has no ' + ', '.join(sorted(mi
 ledger_items, ledger = [], []
 for r in raw:
     code = t(r['Item Code']); E = evals[code]
-    qs = [(i, xl_round(n(r.get(c)))) for i, c in enumerate(ledger_locs)]
+    qs = [(i, round(n(r.get(c)), 6)) for i, c in enumerate(ledger_locs)]   # IT's own qty, decimals kept (user, 7-Dec-2026)
+    qs = [(i, int(q) if q == int(q) else q) for i, q in qs]
     qs = [(i, q) for i, q in qs if q]
     status = 'Keep' if code in kept else 'Consignment' if code in cons_codes else E['action3']
     if not qs and status not in ('Keep', 'Consignment'): continue
@@ -274,7 +275,7 @@ w('data.js', '/* ============================================================\n'
 w('stock-ledger.js', '/* ============================================================\n'
   '   STOCK LEDGER -- the one source of stock (user, 7-Dec-2026). From "' + STOCK_NAME + '":\n'
   '   every raw item with stock anywhere (and every kept item) x every stock column,\n'
-  '   raw qty with negatives. Built by tools/stock_import.py; app.js reads stock\n'
+  '   raw qty as IT gives it, negatives and decimals kept. Built by tools/stock_import.py; app.js reads stock\n'
   '   only from here (BRANCH_BY_ITEM etc. are built from it).\n'
   '   LEDGER_LOCS:  [location, type, in app SOH 1/0]\n'
   '   LEDGER_ITEMS: [item code, status, category code, department, description, U-SOH, M-SOH]\n'
