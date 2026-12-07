@@ -723,7 +723,7 @@ function renderPOPage(poNo){
     return '<tr>' + (i === 0 ? shipCells : '') + dashItemCell({ 'Item Code': code, Description: desc }) +
       poCell('cat', '<td class="l">' + dashEsc(cat) + '</td>') + poCell('dept', '<td class="l">' + dashEsc(dept) + '</td>') + poCell('puda', '<td class="l puda">' + dashEsc(puda || '—') + '</td>') +
       poCell('cpc', '<td class="plan-cell dash-cpc">' + dashEsc(plan || '—') + '</td>') + poCell('qty', '<td>' + dashInt(qty) + '</td>') + (i === 0 ? poContainerCell(poInfo, lines.length) : '') +
-      poCell('currency', '<td class="c">' + dashEsc(cur || '—') + '</td>') + poCell('total', '<td>' + (fob && cur ? dashFmtMoney(value) : '—') + '</td>') + '</tr>';
+      poCell('currency', '<td class="c">' + dashEsc(cur || '—') + '</td>') + poUnitCell(l, cur) + poCell('total', '<td>' + (fob && cur ? dashFmtMoney(value) : '—') + '</td>') + '</tr>';
   }).join('');
   root.innerHTML =
     '<div class="item-header">' +
@@ -734,10 +734,10 @@ function renderPOPage(poNo){
     '<div class="dash-detail-head"><h3>Items on this PO <span>' + dashInt(lines.length) + ' lines</span></h3>' +
       '<button type="button" class="dash-btn" id="poOpenAll">Open in All Products &rarr;</button></div>' +
     '<div class="po-table-wrap"><table class="dash-table po-sheet"><thead>' +
-      '<tr class="po-grp">' + poGrp(PO_SHIP_KEYS, 'Shipment', 'po-ship-end') + poGrp(['item', 'cat', 'dept', 'puda', 'cpc'], 'Product') + poGrp(['qty', 'container', 'currency', 'total'], 'Order') + '</tr><tr>' +
+      '<tr class="po-grp">' + poGrp(PO_SHIP_KEYS, 'Shipment', 'po-ship-end') + poGrp(['item', 'cat', 'dept', 'puda', 'cpc'], 'Product') + poGrp(PO_ORDER_KEYS, 'Order') + '</tr><tr>' +
       poCell('etd', '<th class="c">Fnl ETD</th>') + poCell('eta', '<th class="c">Fnl ETA</th>') + poCell('status', '<th class="c">Status</th>') + poCell('origin', '<th class="c">Port Of Origin</th>') + poCell('discharge', '<th class="c po-ship-end">Discharge Port</th>') +
       '<th class="l item">Item</th>' + poCell('cat', '<th class="l">Category</th>') + poCell('dept', '<th class="l">Department</th>') + poCell('puda', '<th class="l">PUDA</th>') + poCell('cpc', '<th>CPC</th>') +
-      poCell('qty', '<th>Order Qty</th>') + poCell('container', '<th>Container Size</th>') + poCell('currency', '<th class="c">Currency</th>') + poCell('total', '<th title="Order Qty × Latest FOB Cost">Total</th>') +
+      poCell('qty', '<th>Order Qty</th>') + poCell('container', '<th>Container Size</th>') + poCell('currency', '<th class="c">Currency</th>') + poCell('unit', '<th title="FOB Cost on the PO line, PO Data sheet">Unit Cost</th>') + poCell('total', '<th title="Order Qty × Latest FOB Cost">Total</th>') +
     '</tr></thead><tbody>' +
       rowsHtml +
     '</tbody><tfoot><tr class="po-total-row"><td class="l" colspan="' + poSpan(PO_SHIP_KEYS.concat(['item', 'cat', 'dept', 'puda', 'cpc'])) + '"><b>' + dashEsc(poNo) + ' Total</b></td>' + poCell('qty', '<td><b>' + dashInt(totalQty) + '</b></td>') + poCell('container', '<td></td>') + poMoneyCells(totalMoney) + '</tr></tfoot></table></div>';
@@ -899,7 +899,11 @@ function poShipInfo(po){
 // PO page included; PO No and Item always show. 'podata.c.vendorname' = vendor names on
 // the vendor total rows and the PO page (replaced the old Vendor names switch there).
 const PO_COLS = [['terr', 'Territory'], ['vendor', 'Vendor'], ['created', 'PO Create Date'], ['po', 'PO No'], ['etd', 'Fnl ETD'], ['eta', 'Fnl ETA'], ['status', 'Status'], ['origin', 'Port Of Origin'], ['discharge', 'Discharge Port'],
-  ['photo', 'Photo'], ['item', 'Item'], ['cat', 'Category'], ['dept', 'Department'], ['puda', 'PUDA'], ['range', 'Range Name'], ['cpc', 'CPC'], ['qty', 'Order Qty'], ['container', 'Container Size'], ['currency', 'Currency'], ['total', 'Total']];
+  ['photo', 'Photo'], ['item', 'Item'], ['cat', 'Category'], ['dept', 'Department'], ['puda', 'PUDA'], ['range', 'Range Name'], ['cpc', 'CPC'], ['qty', 'Order Qty'], ['container', 'Container Size'], ['currency', 'Currency'], ['unit', 'Unit Cost'], ['total', 'Total']];
+// Unit Cost: the PO line's own FOB Cost (PO Data sheet, PO_LINES [10]), in the PO's
+// currency [11] -- that currency is written in front when it isn't the Currency column's.
+const poUnitCell = (l, cur) => poCell('unit', '<td>' + (l[10] ? (l[11] && l[11] !== cur ? dashEsc(l[11]) + ' ' : '') + dashFmtMoney(l[10]) : '—') + '</td>');
+const PO_ORDER_KEYS = ['qty', 'container', 'currency', 'unit', 'total'];
 const poV = k => k === 'po' || k === 'item' || canSeeAcc('podata.c.' + k);
 const poCell = (k, html) => poV(k) ? html : '';
 const poSpan = keys => keys.filter(poV).length;   // how many of these columns show
@@ -908,7 +912,7 @@ function poMoneyCells(acc){
   const curs = Object.keys(acc).sort();
   const c = !curs.length ? '<td>—</td>' : '<td class="c"><b>' + (curs.length === 1 ? dashEsc(curs[0]) : 'Mixed') + '</b></td>';
   const t = !curs.length ? '<td>—</td>' : '<td><b>' + (curs.length === 1 ? dashFmtMoney(acc[curs[0]]) : curs.map(k => dashEsc(k) + ' ' + dashFmtMoney(acc[k])).join(' · ')) + '</b></td>';
-  return poCell('currency', c) + poCell('total', t);
+  return poCell('currency', c) + poCell('unit', '<td></td>') + poCell('total', t);
 }
 // The merged shipment cells, shared by the PO detail and PO Data pages.
 function poShipCells(g, rowspan){
@@ -1019,7 +1023,7 @@ function renderPOData(){
         row += poCell('photo', '<td class="c po-photo">' + itemThumb(code) + '</td>') + dashItemCell({ 'Item Code': code, Description: desc }) +
           poCell('cat', '<td class="l">' + dashEsc(cat) + '</td>') + poCell('dept', '<td class="l">' + dashEsc(dept) + '</td>') + poCell('puda', '<td class="l">' + dashEsc(puda || '—') + '</td>') + poCell('range', '<td class="l">' + dashEsc(range || '—') + '</td>') +
           poCell('cpc', '<td class="plan-cell dash-cpc">' + dashEsc(plan || '—') + '</td>') + poCell('qty', '<td>' + dashInt(qty) + '</td>') + (i === 0 ? poContainerCell(group, poRowSpan) : '') +
-          poCell('currency', '<td class="c">' + dashEsc(cur || '—') + '</td>') + poCell('total', '<td>' + (fob && cur ? dashFmtMoney(value) : '—') + '</td>') + '</tr>';
+          poCell('currency', '<td class="c">' + dashEsc(cur || '—') + '</td>') + poUnitCell(l, cur) + poCell('total', '<td>' + (fob && cur ? dashFmtMoney(value) : '—') + '</td>') + '</tr>';
         bodyHtml += row;
       });
       vendorQty += poQty;
@@ -1058,12 +1062,12 @@ function renderPOData(){
     '</div>' +
     (lines.length ? '' : '<p class="dash-empty">' + (poDataItem ? 'No open PO lines for this item.' : 'No open PO lines match these filters and dates.') + '</p>') +
     (!lines.length ? '' : '<div class="dash-table-scroll podata-scroll"><table class="dash-table po-sheet"><thead>' +
-      '<tr class="po-grp">' + poGrp(['terr', 'vendor', 'created', 'po'], 'Purchase Order') + poGrp(PO_SHIP_KEYS, 'Shipment', 'po-ship-end') + poGrp(PROD_KEYS, 'Product') + poGrp(['qty', 'container', 'currency', 'total'], 'Order') + '</tr><tr>' +
+      '<tr class="po-grp">' + poGrp(['terr', 'vendor', 'created', 'po'], 'Purchase Order') + poGrp(PO_SHIP_KEYS, 'Shipment', 'po-ship-end') + poGrp(PROD_KEYS, 'Product') + poGrp(PO_ORDER_KEYS, 'Order') + '</tr><tr>' +
       poCell('terr', '<th class="c terr">Territory</th>') + poCell('vendor', '<th class="l">Vendor</th>') + poCell('created', sortTh('created', 'PO Create Date', 'PO creation date')) + '<th class="l">PO No</th>' +
       poCell('etd', sortTh('etd', 'Fnl ETD', 'Logistics New ETD, else Revised Ship Date, else Ship Date')) + poCell('eta', sortTh('eta', 'Fnl ETA', 'Logistics New ETA, else Arrival Date')) +
       poCell('status', sortTh('status', 'Status', 'In order: ' + PO_STATUS_ORDER.join(', '))) + poCell('origin', '<th class="c">Port Of Origin</th>') + poCell('discharge', '<th class="c po-ship-end">Discharge Port</th>') +
       poCell('photo', '<th class="c">Photo</th>') + '<th class="l item">Item</th>' + poCell('cat', '<th class="l">Category</th>') + poCell('dept', '<th class="l">Department</th>') + poCell('puda', '<th class="l">PUDA</th>') + poCell('range', '<th class="l">Range Name</th>') + poCell('cpc', '<th>CPC</th>') +
-      poCell('qty', '<th>Order Qty</th>') + poCell('container', '<th>Container Size</th>') + poCell('currency', '<th class="c">Currency</th>') + poCell('total', '<th title="Order Qty × Latest FOB Cost">Total</th>') +
+      poCell('qty', '<th>Order Qty</th>') + poCell('container', '<th>Container Size</th>') + poCell('currency', '<th class="c">Currency</th>') + poCell('unit', '<th title="FOB Cost on the PO line, PO Data sheet">Unit Cost</th>') + poCell('total', '<th title="Order Qty × Latest FOB Cost">Total</th>') +
     '</tr></thead><tbody>' + bodyHtml + grandTotalRow + '</tbody></table></div>');
   if(poDataItem) root.querySelector('#poDataAll').addEventListener('click', () => navigate('podata'));
   else if(!poDataHeaderCollapsed){ poWireDateBar(root); dashWireScopeBar(root, renderPOData, PODATA_SLOT); }

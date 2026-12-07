@@ -80,7 +80,8 @@ if po_built:
         o = po_line(r, log, smap, cpc_of, ssort)
         q = n(r.get('PO Qty'))
         po_lines.append([po, t(r['Item Code']), ' '.join(t(r.get('Description')).split()), xl_round(q), iso(o['fnl_eta']),
-                         t(r.get('Vendor Code')), t(r.get('Department Desc')), t(r.get('Category Desc')), o['cpc'], xl_round(o['cost_aed'], 2)])
+                         t(r.get('Vendor Code')), t(r.get('Department Desc')), t(r.get('Category Desc')), o['cpc'], xl_round(o['cost_aed'], 2),
+                         xl_round(n(r.get(' FOB Cost', r.get('FOB Cost'))), 2), t(r.get('Currency Code'))])   # [10] PO unit cost, [11] its currency
         if iso(r.get('PO Creation Date')): po_created[po].add(iso(r.get('PO Creation Date')))
         if po not in po_ship:
             po_ship[po] = [iso(o['fnl_etd']), None, o['status'], t(r.get('Territorry')), t(r.get('Container Size')), t(r.get('Port Origin')), t(r.get('Port Of Discharge')).upper(),
