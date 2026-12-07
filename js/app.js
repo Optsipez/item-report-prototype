@@ -654,12 +654,14 @@ function gridShown(it, field){
   if(e && field in e) return { v: e[field], est: 'CPC N, no price yet: Was = L-Cost x ' + EST_WAS_FACTOR + ', Now = L-Cost x ' + EST_NOW_FACTOR };
   return { v: it[field], est: false };
 }
-// PO Qty from the PO lines (open POs only), so an uploaded PO file reaches All
-// Products without a new data.js
-const poQtyByItem = {};
-PO_LINES.forEach(l => { if((PO_SHIP[l[0]] || [])[2] !== 'Cancelled') poQtyByItem[l[1]] = (poQtyByItem[l[1]] || 0) + l[3]; });
+/* PO Qty (user, 7-Dec-2026): the stock sheet's U-Tot Pending Order Qty, from the stock
+   ledger -- All Products, PIM, SIM PIM, Sales Dashboard, Trip, Rising/Falling, the CPC N
+   avg. Only where a PO No is shown with its item qty (PO Data, the PO page, Item Lookup's
+   open POs, All Products' PO Upcoming/Future, Option Count's order blocks, the Stock
+   Dashboard's PO lists) do the PO file's lines (PO_LINES) give the qty. */
+const PO_PENDING_BY_ITEM = Object.fromEntries(LEDGER_ITEMS.map(it => [it[0], it[7] || 0]));
 STOCK_ITEMS_ALL.forEach(it => {
-  it['PO-Qty'] = poQtyByItem[it['Item Code']] || 0;
+  it['PO-Qty'] = PO_PENDING_BY_ITEM[it['Item Code']] || 0;
   it['PO Unit Cost'] = poUnitCost(it);
   it['__estPrices'] = estPrices(it);
   it['SOH'] = sohValue(it);

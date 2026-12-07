@@ -562,8 +562,8 @@ function ledgerExport(lines, by){
       lines.map(({ it, loc, raw, counted }) => desc(it).concat([loc[0], loc[1], loc[2] ? 'Yes' : 'No', raw, counted])), [12, 44, 6, 9, 22, 12, 12, 18, 8, 10, 14]);
     const per = new Map(LEDGER_ITEMS.map(it => [it, [0, 0, 0]]));
     lines.forEach(({ it, loc, raw, counted }) => { const p = per.get(it); p[0] += counted; if(loc[2]) p[1] += raw; p[2] += raw; });
-    sheet('Items', ['Item Code', 'Description', 'Catg', 'KAF/WOS', 'Department', 'Status', 'SOH (counted)', 'Raw, In-SOH locations', 'Raw, every location', 'Navision U-SOH', 'Navision M-SOH', 'Navision total', 'Navision - raw every location'],
-      [...per].map(([it, p]) => desc(it).concat([p[0], p[1], p[2], it[5], it[6], it[5] + it[6], it[5] + it[6] - p[2]])), [12, 44, 6, 9, 22, 12, 13, 13, 13, 12, 12, 12, 14]);
+    sheet('Items', ['Item Code', 'Description', 'Catg', 'KAF/WOS', 'Department', 'Status', 'SOH (counted)', 'Raw, In-SOH locations', 'Raw, every location', 'Navision U-SOH', 'Navision M-SOH', 'Navision total', 'Navision - raw every location', 'PO Qty (U-Tot Pending Order Qty)'],
+      [...per].map(([it, p]) => desc(it).concat([p[0], p[1], p[2], it[5], it[6], it[5] + it[6], it[5] + it[6] - p[2], it[7] || 0])), [12, 44, 6, 9, 22, 12, 13, 13, 13, 12, 12, 12, 14, 16]);
     sheet('Locations', ['Location', 'Type', 'In SOH', 'KAF counted', 'WOS counted', 'Counted', 'Raw, Keep items', 'Raw, every item'],
       [...by].map(([l, r]) => [l[0], l[1], l[2] ? 'Yes' : 'No'].concat(r)), [14, 18, 8, 12, 12, 12, 14, 14]);
     XLSX.writeFile(wb, 'Stock Ledger ' + STOCK_AS_OF + '.xlsx', { compression: true });

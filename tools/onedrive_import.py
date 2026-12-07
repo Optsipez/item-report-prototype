@@ -198,7 +198,8 @@ def check(stock, sales, new, old):
               'L-Cost (Aed)': ('U-Landede Unit Cost (Aed)', lambda v: xl_round(D.num(v), 2)),
               'Was (Aed)': ('U-WAS Unit Price (Aed)', lambda v: xl_round(D.num(v), 2)),
               'Now (Aed)': ('U-Now Unit Price (Aed)', lambda v: xl_round(D.num(v), 2)),
-              'Latest FOB Cost': ('Latest FOB Cost', lambda v: xl_round(D.num(v), 2))}
+              'Latest FOB Cost': ('Latest FOB Cost', lambda v: xl_round(D.num(v), 2)),
+              'PO-Qty': ('U-Tot Pending Order Qty', lambda v: round(D.num(v), 6))}   # PO Qty = the stock sheet's pending order qty (user, 7-Dec-2026)
     bad = collections.Counter()
     for it in items:
         r = byc.get(it['Item Code'])
@@ -213,10 +214,11 @@ def check(stock, sales, new, old):
     if len(codes) != len(set(codes)): err.append('%d duplicate item codes in ITEMS' % (len(codes) - len(set(codes))))
     both = set(codes) & {it['Item Code'] for it in only}
     if both: err.append('%d items are in both ITEMS and SALES_ONLY_ITEMS' % len(both))
+    # PO-Qty no longer has to equal the PO lines (the stock sheet gives it); the gap is reported, not an error
     poq = collections.Counter()
     for l in po: poq[l[1]] += l[3]
     off = [it['Item Code'] for it in items if abs(poq.get(it['Item Code'], 0) - (it['PO-Qty'] or 0)) > 0.5]
-    if off: err.append('PO-Qty differs from the open PO lines for %d items (e.g. %s)' % (len(off), off[:5]))
+    note.append('PO Qty (stock sheet) %s vs open PO lines %s, %d items differ' % (round(sum(it['PO-Qty'] or 0 for it in items)), round(sum(poq.values())), len(off)))
 
     # run-to-run vs the previous data
     if os.path.exists(os.path.join(old, 'data.js')):

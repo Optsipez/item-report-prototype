@@ -155,7 +155,7 @@ for r in raw:
         'Current Plan Code': E['cpc'],                       # the 2XL CPC correction (shown as "CPC")
         'L-Cost (Aed)': xl_round(lc, 2), 'Was (Aed)': xl_round(was, 2), 'Now (Aed)': xl_round(now, 2),
         'Disct%': round((was - now) / was, 4) if was else 0, 'MRG Factor': round(now / lc, 4) if lc else 0,
-        'PO-Qty': as_num(po_qty.get(code, 0)),
+        'PO-Qty': as_num(round(n(r.get('U-Tot Pending Order Qty')), 6)),   # stock sheet's pending order qty (user, 7-Dec-2026); PO lines only where a PO No is shown
         'Item Code': code, 'Description': t(r.get('Description')), 'Item Color Name': t(r.get('Item Color Name')),
         'Lifestyle': t(r.get('Lifestyle')), 'Event': t(r.get('Event')).upper(),   # IT mixes 'Common'/'COMMON'
         'Vendor Name': t(r.get('Vendor Name')), 'Country Of Origin': t(r.get('Country Of Origin')),
@@ -199,10 +199,11 @@ for r in raw:
     qs = [(i, int(q) if q == int(q) else q) for i, q in qs]
     qs = [(i, q) for i, q in qs if q]
     status = 'Keep' if code in kept else 'Consignment' if code in cons_codes else E['action3']
-    if not qs and status not in ('Keep', 'Consignment'): continue
+    pend = round(n(r.get('U-Tot Pending Order Qty')), 6); pend = int(pend) if pend == int(pend) else pend
+    if not qs and not pend and status not in ('Keep', 'Consignment'): continue
     k = len(ledger_items)
     ledger_items.append([code, status, t(r.get('Category Code')), t(r.get('Department Desc')), ' '.join(t(r.get('Description')).split()),
-                         xl_round(n(r.get('U-SOH'))), xl_round(n(r.get('M-SOH')))])
+                         xl_round(n(r.get('U-SOH'))), xl_round(n(r.get('M-SOH'))), pend])
     for i, q in qs: ledger += [k, i, q]
 stock_codes = kept | cons_codes   # every item built with full stock + history
 # ---- sales: kept items get full history; every other item that ever sold becomes sales-only ----
@@ -278,7 +279,8 @@ w('stock-ledger.js', '/* =======================================================
   '   raw qty as IT gives it, negatives and decimals kept. Built by tools/stock_import.py; app.js reads stock\n'
   '   only from here (BRANCH_BY_ITEM etc. are built from it).\n'
   '   LEDGER_LOCS:  [location, type, in app SOH 1/0]\n'
-  '   LEDGER_ITEMS: [item code, status, category code, department, description, U-SOH, M-SOH]\n'
+  '   LEDGER_ITEMS: [item code, status, category code, department, description, U-SOH, M-SOH,\n'
+  '                 U-Tot Pending Order Qty = PO Qty wherever no PO No is shown]\n'
   '                 status: Keep | Consignment (All Products / Option Count switch) | the\n'
   '                 Action-3 that dropped it (Out-Code, Out-N-0, Out-MR, Out-BU-0, Out-BDU-0, Out-WOS, Out-Consgn)\n'
   '   LEDGER:       flat [item index, location index, raw qty, ...], zero qty left out\n'
