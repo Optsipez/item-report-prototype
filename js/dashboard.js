@@ -1344,8 +1344,8 @@ function dashBandTables(){
    the same with Event, Lifestyle, Price Point.
    Rows don't click through: drilling is done in the filters.
      Stock    SOH units, and at L-Cost
-     On order open PO qty and PO Cost (Tot Order Cost AED from the PO file;
-              cancelled POs left out)
+     On order open PO qty and PO Cost (PO Qty x All Products' L-Cost unit
+              cost, see simPO; cancelled POs left out)
      Avg      units and COGS sold per month over the last 3/6/9/12 complete
               months (a month still in progress would drag the average down)
      SIM      stock / avg (Qty: units, Value: cost / COGS), in months
@@ -1374,7 +1374,11 @@ function simPO(){
   PO_LINES.forEach(l => {
     if(poCancelled(l[0])) return;
     const r = simPoByItem[l[1]] || (simPoByItem[l[1]] = { qty: 0, cost: 0 });
-    r.qty += l[3]; r.cost += l[9] || 0;
+    // PO Cost = PO Qty x All Products' L-Cost unit cost (landed, else FOB to AED x 1.25;
+    // poUnitCost in app.js), user 7-Dec-2026 -- no longer the PO file's Tot Order Cost AED.
+    // SIM PIM and the Sales Dashboard; PO Data keeps its own Total.
+    const it = DASH_ITEM_BY_CODE[l[1]];
+    r.qty += l[3]; r.cost += round2(l[3] * ((it && it['PO Unit Cost']) || 0));
   });
   return simPoByItem;
 }
