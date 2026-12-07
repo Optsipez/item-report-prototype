@@ -137,7 +137,7 @@ TEXT = {'Vendor Code': 'Vendor Code', 'Range Name': 'Range Name', 'Catg Code': '
         'Department Code': 'Department Code', 'Department Desc': 'Department Desc', 'Group Code': 'Group Code', 'Group Desc': 'Group Desc',
         'Sub Group Code': 'Subgroup Code', 'Sub Group Desc': 'Subgroup Desc', 'PUDA Code': 'PUDA Code', 'PUDA Desc': 'PUDA Desc'}
 
-items, branch, nav, sroman, attrs, dropped, outcomes = [], {}, {}, {}, {}, {}, collections.Counter()
+items, attrs, dropped, outcomes = [], {}, {}, collections.Counter()
 cons_list = []   # consignment items the keep rule would keep but for Cons. Status = Yes (user, 01-Dec-2026)
 vendor_cur = vendor_currencies(raw)
 for r in raw:
@@ -165,14 +165,44 @@ for r in raw:
     })
     if not it['Currency Code'] and it['Vendor Code'] in vendor_cur: it['Vendor Currency'] = vendor_cur[it['Vendor Code']]
     (cons_list if cons_keep else items).append(it)
-    branch[code] = {b: xl_round(r.get(b)) for b in BR}
-    nav[code] = {'u': xl_round(r.get('U-SOH')), 'm': xl_round(r.get('M-SOH'))}
-    sroman[code] = {'pend': xl_round(r.get('M-Tot Pending Order Qty')), 'moman': xl_round(r.get('M-MOMAN')), 'whomn': xl_round(r.get('M-WHOMN'))}
     a = [t(r.get('Size Master')), t(r.get('Fabric')), t(r.get('Price Point'))]
     if any(a): attrs[code] = a
 
 kept = {it['Item Code'] for it in items}
 cons_codes = {it['Item Code'] for it in cons_list}
+
+# ---- the stock ledger (user, 7-Dec-2026): the one place stock comes from ----
+# Every raw item x every stock column of the raw sheet, its raw qty (negatives
+# kept). Each location is marked in or out of the app's SOH; app.js builds
+# BRANCH_BY_ITEM / SR_QTY_OMAN_BY_ITEM / NAV_STK_BY_ITEM from it, so every page
+# and every answer adds up the same lines. Items carry why they are in or out.
+SOH_IN = set(BR) | {'M-MOMAN', 'M-WHOMN', 'M-Tot Pending Order Qty'}
+def loc_type(c):
+    if c in ('SAJWH', 'DCSHJ'): return 'Warehouse'
+    if c in retail_stores: return 'Store'
+    if c.endswith('-DM'): return 'Display'
+    if c in ('CLRNC', 'WEBSTR') or c.startswith('CL-'): return 'Clearance / Web'
+    if c == 'M-Tot Pending Order Qty': return 'Oman pending order'
+    if 'DG' in c or 'DMG' in c: return 'Damaged'
+    if c.startswith('M-'): return 'Oman'
+    if c.startswith('WRKSH'): return 'Workshop'
+    if 'RESRV' in c: return 'Reserve'
+    return 'Other'
+retail_stores = {'ALNML', 'BRSHA', 'DALMA', 'GALER', 'JUMRA', 'MARIN', 'PARKC', 'RAKMA', 'REGUS', 'ZAHIA'}
+ledger_locs = [c for c in hdr[hdr.index('M-MOMAN'):hdr.index('BRSHA-DM') + 1] if c and c != 'U-B1G1 No.'] + ['M-Tot Pending Order Qty']
+missing = SOH_IN - set(ledger_locs)
+if missing: sys.exit('Stock ledger: the raw sheet has no ' + ', '.join(sorted(missing)))
+ledger_items, ledger = [], []
+for r in raw:
+    code = t(r['Item Code']); E = evals[code]
+    qs = [(i, xl_round(n(r.get(c)))) for i, c in enumerate(ledger_locs)]
+    qs = [(i, q) for i, q in qs if q]
+    status = 'Keep' if code in kept else 'Consignment' if code in cons_codes else E['action3']
+    if not qs and status not in ('Keep', 'Consignment'): continue
+    k = len(ledger_items)
+    ledger_items.append([code, status, t(r.get('Category Code')), t(r.get('Department Desc')), ' '.join(t(r.get('Description')).split()),
+                         xl_round(n(r.get('U-SOH'))), xl_round(n(r.get('M-SOH')))])
+    for i, q in qs: ledger += [k, i, q]
 stock_codes = kept | cons_codes   # every item built with full stock + history
 # ---- sales: kept items get full history; every other item that ever sold becomes sales-only ----
 sales_codes = set()
@@ -232,18 +262,29 @@ w('data.js', '/* ============================================================\n'
   '   Stock SetUp logic in tools/stocklogic.py: only Keep-Fnl items, plan code =\n'
   '   2XL CPC correction, Lrcv Date = U-Lrcv); sales and GRN history from\n'
   '   "' + SALES_NAME + '". Built by tools/stock_import.py.\n'
-  '   Globals: ITEMS, BRANCH_BY_ITEM, BRANCH_SOLD_BY_ITEM, NAV_STK_BY_ITEM,\n'
-  '   SR_QTY_OMAN_BY_ITEM, STOCK_AS_OF.\n'
+  '   Globals: ITEMS, CONS_STOCK_ITEMS, BRANCH_SOLD_BY_ITEM, STOCK_AS_OF.\n'
+  '   Stock per location is in stock-ledger.js.\n'
   '   ============================================================ */\n\n'
   "const STOCK_AS_OF = '" + ASOF + "';\n\n"
   'const ITEMS = ' + dump(items) + ';\n\n'
   '/* Consignment items (stock Cons. Status = Yes) that pass every other keep step. Not in ITEMS:\n'
   '   only All Products and Option Count add them, when their Consignment switch is All. */\n'
   'const CONS_STOCK_ITEMS = ' + dump(cons_list) + ';\n\n'
-  'const BRANCH_BY_ITEM = ' + dump(branch) + ';\n\n'
-  'const BRANCH_SOLD_BY_ITEM = ' + dump({c: b for c, b in R['branch_sold'].items() if c in stock_codes}) + ';\n\n'
-  'const NAV_STK_BY_ITEM = ' + dump(nav) + ';\n\n'
-  'const SR_QTY_OMAN_BY_ITEM = ' + dump(sroman) + ';\n')
+  'const BRANCH_SOLD_BY_ITEM = ' + dump({c: b for c, b in R['branch_sold'].items() if c in stock_codes}) + ';\n')
+w('stock-ledger.js', '/* ============================================================\n'
+  '   STOCK LEDGER -- the one source of stock (user, 7-Dec-2026). From "' + STOCK_NAME + '":\n'
+  '   every raw item with stock anywhere (and every kept item) x every stock column,\n'
+  '   raw qty with negatives. Built by tools/stock_import.py; app.js reads stock\n'
+  '   only from here (BRANCH_BY_ITEM etc. are built from it).\n'
+  '   LEDGER_LOCS:  [location, type, in app SOH 1/0]\n'
+  '   LEDGER_ITEMS: [item code, status, category code, department, description, U-SOH, M-SOH]\n'
+  '                 status: Keep | Consignment (All Products / Option Count switch) | the\n'
+  '                 Action-3 that dropped it (Out-Code, Out-N-0, Out-MR, Out-BU-0, Out-BDU-0, Out-WOS, Out-Consgn)\n'
+  '   LEDGER:       flat [item index, location index, raw qty, ...], zero qty left out\n'
+  '   ============================================================ */\n'
+  'const LEDGER_LOCS = ' + dump([[c, loc_type(c), int(c in SOH_IN)] for c in ledger_locs]) + ';\n'
+  'const LEDGER_ITEMS = ' + dump(ledger_items) + ';\n'
+  'const LEDGER = ' + dump(ledger) + ';\n')
 w('item-attrs.js', '/* ============================================================\n'
   '   ITEM ATTRIBUTES -- Size Master, Fabric, Price Point per item, from the raw\n'
   '   stock of "' + STOCK_NAME + '". Shape: { itemCode: [sizeMaster, fabric, pricePoint] }.\n'

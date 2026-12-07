@@ -32,7 +32,7 @@ STATUS = os.path.join(O.CACHE, 'refresh-status.json')   # local copy of what the
 SERVER, WEBDIR = 'cpanel-2xl', 'public_html/2xlpurchase'
 WINDOWS = ((7 * 60 + 30, 9 * 60), (13 * 60, 14 * 60))   # minutes of the day, both ends included
 REQUEST = '2xlpurchase-data/refresh-request.json'        # on the server, written by access.php
-DATA_JS = ('data', 'branch-monthly', 'sales-weekly', 'po-data', 'lead-times', 'sales-values', 'sales-dept', 'sales-only', 'item-attrs', 'img-index')
+DATA_JS = ('data', 'stock-ledger', 'branch-monthly', 'sales-weekly', 'po-data', 'lead-times', 'sales-values', 'sales-dept', 'sales-only', 'item-attrs', 'img-index')
 
 def log(*a):
     with open(LOG, 'a', encoding='utf8') as f: print(datetime.datetime.now().strftime('%Y-%m-%d %H:%M'), *a, file=f)

@@ -473,6 +473,29 @@ function mSohValue(item){
   const r = NAV_STK_BY_ITEM[item['Item Code']];
   return r ? r.m : 0;
 }
+/* Stock comes only from the stock ledger (stock-ledger.js, user 7-Dec-2026): every
+   raw item x every stock column, raw qty. The maps the rest of the app reads are
+   built from it here, for the items the app shows (Keep + Consignment):
+   BRANCH_BY_ITEM the UAE locations in SOH, SR_QTY_OMAN_BY_ITEM the Oman ones,
+   NAV_STK_BY_ITEM IT's own U-SOH / M-SOH totals. Locations out of SOH (damaged,
+   workshop, reserve, ...) stay in the ledger only, for the export. */
+const BRANCH_BY_ITEM = {}, SR_QTY_OMAN_BY_ITEM = {}, NAV_STK_BY_ITEM = {};
+(() => {
+  const OMAN = { 'M-Tot Pending Order Qty': 'pend', 'M-MOMAN': 'moman', 'M-WHOMN': 'whomn' };
+  const uae = LEDGER_LOCS.filter(l => l[2] && !OMAN[l[0]]).map(l => l[0]);
+  const shown = LEDGER_ITEMS.map(it => it[1] === 'Keep' || it[1] === 'Consignment');
+  LEDGER_ITEMS.forEach((it, k) => { if(!shown[k]) return;
+    BRANCH_BY_ITEM[it[0]] = Object.fromEntries(uae.map(c => [c, 0]));
+    SR_QTY_OMAN_BY_ITEM[it[0]] = { pend: 0, moman: 0, whomn: 0 };
+    NAV_STK_BY_ITEM[it[0]] = { u: it[5], m: it[6] }; });
+  for(let i = 0; i < LEDGER.length; i += 3){
+    const k = LEDGER[i], loc = LEDGER_LOCS[LEDGER[i + 1]];
+    if(!shown[k] || !loc[2]) continue;
+    const code = LEDGER_ITEMS[k][0];
+    if(OMAN[loc[0]]) SR_QTY_OMAN_BY_ITEM[code][OMAN[loc[0]]] = LEDGER[i + 2];
+    else BRANCH_BY_ITEM[code][loc[0]] = LEDGER[i + 2];
+  }
+})();
 /* UAE retail stores (from the branch data / Stk Data). Excludes the Sharjah
    warehouse + DC (SAJWH, DCSHJ) and the Oman market (M-SOH). "Displayed in a
    store" = holds positive stock there. */

@@ -17,6 +17,7 @@ const ADMIN_ICON = {
   refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4.5V11h-6.5"/>',
   changes: '<path d="M4 6.5h9M4 12h9M4 17.5h6"/><path d="M18 4v6M15 7h6M15 17.5h6"/>',
   activity: '<path d="M4 5h16M4 10h16M4 15h10M4 20h7"/><circle cx="18.5" cy="18.5" r="3"/><path d="M18.5 17v1.6l1 .9"/>',
+  ledger: '<path d="M5 4h11l3 3v13H5z"/><path d="M8 10h8M8 13.5h8M8 17h5"/>',
   pageacc: '<rect x="4" y="10.5" width="16" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15.5" r="1.4"/>',
 };
 const admIcon = k => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ADMIN_ICON[k] + '</svg>';
@@ -31,6 +32,7 @@ const ADMIN_SECTIONS = [
   { k: 'cdgsp', label: 'Option CDGSP', group: 'Data', title: 'Upload Option CDGSP', sub: 'Benchmark options per PUDA, for the Option Count page', panel: 'poUpOverlay', open: 'openOptUpload', needsData: true },
   { k: 'refresh', label: 'Refresh Data', group: 'Data', title: 'Refresh data now', sub: 'Bring in a corrected workbook or logistics file from SharePoint outside the automatic windows' },
   { k: 'changes', label: 'Data Changes', group: 'Data', title: 'Data Changes', sub: 'What each data refresh added to and removed from the app: items and pictures' },
+  { k: 'ledger', label: 'Stock Ledger', group: 'Data', title: 'Stock Ledger', sub: 'Every item × every stock location, raw and as counted in SOH: the one source all stock figures come from' },
   { k: 'pics', label: 'Missing Pictures', group: 'Data', title: 'Missing Pictures', sub: 'Items with no product picture yet; the list empties as pictures are added', panel: 'picsOverlay', open: 'openMissingPics', needsData: true },
 ];
 const ADMIN_PANELS = ['accessOverlay', 'poUpOverlay', 'picsOverlay'];
@@ -134,6 +136,7 @@ function adminGo(k){
   delete host.dataset.k;
   page.innerHTML = '<div class="adm-card adm-wait">Loading…</div>';
   if(S.k === 'refresh'){ adminRefreshPage(); return; }
+  if(S.k === 'ledger'){ adminLedgerPage(); return; }
   if(S.k === 'activity'){ adminActivityPage(); return; }
   if(S.k === 'pageacc'){ adminLoad().then(st => { if(adminSection === 'pageacc') adminPageAccess(st); }); return; }
   if(S.k === 'changes'){
@@ -147,7 +150,7 @@ function adminGo(k){
 function adminDataReady(){
   if(!document.getElementById('adminConsole') || document.getElementById('adminConsole').hidden) return;
   const S = ADMIN_SECTIONS.find(s => s.k === adminSection);
-  if(adminSection === 'overview' || adminSection === 'pageacc' || (S && S.panel && !document.getElementById('admHost').dataset.k)) adminGo(adminSection);
+  if(adminSection === 'overview' || adminSection === 'pageacc' || adminSection === 'ledger' || (S && S.panel && !document.getElementById('admHost').dataset.k)) adminGo(adminSection);
 }
 window.addEventListener('load', adminDataReady);
 // Phase 3 (27-Nov-2026), on whatever a page draws: an error box gets "Try again"; sortable headings
@@ -511,6 +514,64 @@ function adminChangesPage(log){
     downloadXlsx('Data Changes.xlsx', 'Data Changes', { title: 'Data Changes', subtitle: 'DATA REFRESHES   ·   ' + admN(runs.length) + ' refreshes · ' + admN(rows.length) + ' changes' + (F.from || F.to ? '   ·   ' + (F.from || '…') + ' to ' + (F.to || '…') : '') + (q ? '   ·   search “' + F.q + '”' : ''),
       header: ['Refresh', 'Source', 'Change', 'Code', 'Description', 'CPC', 'Department'], rows, widths: [20, 40, 18, 12, 46, 6, 22], types: ['text', 'text', 'text', 'center', 'text', 'center', 'text'] });
   };
+}
+
+/* Stock Ledger (user, 7-Dec-2026): stock-ledger.js, the one source of stock, as totals by
+   location and as Excel. Counted = what the app's SOH adds up: an item the app shows (Keep,
+   Consignment), a location in SOH, a negative counted as 0, Oman in (the Oman switch's default). */
+const ledgerGroup = c => CAT_GROUPS.KAF.includes(c) ? 'KAF' : CAT_GROUPS.WOS.includes(c) ? 'WOS' : c || '—';
+function ledgerLines(){
+  const out = [];
+  for(let i = 0; i < LEDGER.length; i += 3){
+    const it = LEDGER_ITEMS[LEDGER[i]], loc = LEDGER_LOCS[LEDGER[i + 1]], raw = LEDGER[i + 2];
+    out.push({ it, loc, raw, counted: (it[1] === 'Keep' || it[1] === 'Consignment') && loc[2] ? Math.max(0, raw) : 0 });
+  }
+  return out;
+}
+// per location: [KAF counted, WOS counted, counted, raw of Keep items, raw of every item], Keep items (= All Products)
+function ledgerByLoc(lines){
+  const by = new Map(LEDGER_LOCS.map(l => [l, [0, 0, 0, 0, 0]]));
+  lines.forEach(({ it, loc, raw, counted }) => { const r = by.get(loc), keep = it[1] === 'Keep';
+    if(keep){ r[ledgerGroup(it[2]) === 'WOS' ? 1 : 0] += counted; r[2] += counted; r[3] += raw; } r[4] += raw; });
+  return by;
+}
+function adminLedgerPage(){
+  const page = document.getElementById('admPage');
+  if(typeof LEDGER === 'undefined' || !admDataLoaded()){ page.innerHTML = '<div class="adm-card adm-wait">Loading the item data…</div>'; return; }
+  const lines = ledgerLines(), by = ledgerByLoc(lines), st = {};
+  LEDGER_ITEMS.forEach(it => { st[it[1]] = (st[it[1]] || 0) + 1; });
+  const T = [0, 0, 0, 0, 0]; by.forEach(r => r.forEach((v, i) => { T[i] += v; }));
+  const nav = LEDGER_ITEMS.reduce((a, it) => it[1] === 'Keep' ? a + it[5] + it[6] : a, 0);
+  const n = v => v ? admN(v) : '<span class="adm-muted">–</span>';
+  page.innerHTML = '<div class="adm-card"><div class="adm-card-h"><div><h3>Stock as of ' + admDate(STOCK_AS_OF) + '</h3><small>' + admN(lines.length) + ' lines · ' + admN(LEDGER_ITEMS.length) + ' items: ' +
+      Object.entries(st).sort((a, b) => b[1] - a[1]).map(([k, v]) => admEsc(k) + ' ' + admN(v)).join(' · ') + '</small></div>' +
+      '<button type="button" class="adm-btn sm" id="admLedgerXl">Download Excel</button></div>' +
+      '<p class="adm-chg-sum">The app\'s SOH counts the Keep items at the locations marked “In SOH”, a negative counted as 0. ' +
+      'Counted, Keep items: <b>' + admN(T[2]) + '</b> (= All Products SOH) · Raw, Keep items, every location: <b>' + admN(T[3]) + '</b> · Navision U-SOH + M-SOH, Keep items: <b>' + admN(nav) + '</b></p></div>' +
+    '<div class="adm-card"><div class="adm-table-wrap"><table class="adm-table"><thead><tr><th class="l">Location</th><th class="l">Type</th><th>In SOH</th><th>KAF counted</th><th>WOS counted</th><th>Counted</th><th>Raw, Keep items</th><th>Raw, every item</th></tr></thead><tbody>' +
+      [...by].map(([l, r]) => '<tr><td class="l mono"><b>' + admEsc(l[0]) + '</b></td><td class="l">' + admEsc(l[1]) + '</td><td>' + (l[2] ? 'Yes' : 'No') + '</td>' + r.map(n).map(v => '<td>' + v + '</td>').join('') + '</tr>').join('') +
+      '<tr class="adm-total"><td class="l"><b>Total</b></td><td></td><td></td>' + T.map(v => '<td><b>' + admN(v) + '</b></td>').join('') + '</tr></tbody></table></div></div>';
+  document.getElementById('admLedgerXl').onclick = () => ledgerExport(lines, by);
+}
+function ledgerExport(lines, by){
+  const go = () => {
+    const wb = XLSX.utils.book_new();
+    const sheet = (name, head, rows, widths) => { const ws = XLSX.utils.aoa_to_sheet([head].concat(rows)); ws['!cols'] = widths.map(w => ({ wch: w })); ws['!autofilter'] = { ref: ws['!ref'] }; XLSX.utils.book_append_sheet(wb, ws, name); };
+    const desc = it => [it[0], it[4], it[2], ledgerGroup(it[2]), it[3], it[1]];
+    sheet('Lines', ['Item Code', 'Description', 'Catg', 'KAF/WOS', 'Department', 'Status', 'Location', 'Location type', 'In SOH', 'Raw qty', 'Counted in SOH'],
+      lines.map(({ it, loc, raw, counted }) => desc(it).concat([loc[0], loc[1], loc[2] ? 'Yes' : 'No', raw, counted])), [12, 44, 6, 9, 22, 12, 12, 18, 8, 10, 14]);
+    const per = new Map(LEDGER_ITEMS.map(it => [it, [0, 0, 0]]));
+    lines.forEach(({ it, loc, raw, counted }) => { const p = per.get(it); p[0] += counted; if(loc[2]) p[1] += raw; p[2] += raw; });
+    sheet('Items', ['Item Code', 'Description', 'Catg', 'KAF/WOS', 'Department', 'Status', 'SOH (counted)', 'Raw, In-SOH locations', 'Raw, every location', 'Navision U-SOH', 'Navision M-SOH', 'Navision total', 'Navision - raw every location'],
+      [...per].map(([it, p]) => desc(it).concat([p[0], p[1], p[2], it[5], it[6], it[5] + it[6], it[5] + it[6] - p[2]])), [12, 44, 6, 9, 22, 12, 13, 13, 13, 12, 12, 12, 14]);
+    sheet('Locations', ['Location', 'Type', 'In SOH', 'KAF counted', 'WOS counted', 'Counted', 'Raw, Keep items', 'Raw, every item'],
+      [...by].map(([l, r]) => [l[0], l[1], l[2] ? 'Yes' : 'No'].concat(r)), [14, 18, 8, 12, 12, 12, 14, 14]);
+    XLSX.writeFile(wb, 'Stock Ledger ' + STOCK_AS_OF + '.xlsx', { compression: true });
+  };
+  if(typeof XLSX !== 'undefined') return go();
+  const s = document.createElement('script'); s.src = 'js/vendor/xlsx.full.min.js';
+  s.onload = go; s.onerror = () => uiToast('Could not load the spreadsheet writer.', 'bad');
+  document.head.appendChild(s);
 }
 
 /* ---------- Sign-ins ---------- */

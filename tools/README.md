@@ -53,6 +53,8 @@ The report is saved to `onedrive-cache/check-report.txt`. `--check-only [old-js-
 
 ## Stock (raw IT stock → app), `stock_import.py` + `stocklogic.py`
 
+**Stock ledger (7-Dec-2026): the one source of stock.** `stock_import.py` writes `js/stock-ledger.js`: every raw item with stock anywhere (plus every kept item) × every stock column of the raw sheet (58 locations + M-Tot Pending Order Qty), raw qty with negatives, each location marked in or out of the app's SOH, each item with its status (Keep, Consignment, or the Action-3 that dropped it) and IT's U-SOH / M-SOH. `app.js` builds `BRANCH_BY_ITEM`, `SR_QTY_OMAN_BY_ITEM` and `NAV_STK_BY_ITEM` from it; they are no longer in `data.js`. Out of SOH: damaged (-DG), workshop, reserve, project, transit, SPA. The admin console's **Stock Ledger** page shows it by location and downloads it as Excel (Lines, Items, Locations). Any stock figure, on a page or in an answer, is a sum over these lines.
+
 `stocklogic.py` is the workbook's **Stock SetUp** sheet done in code. From one raw IT stock row (the "Raw - Stock Data" layout) it works out:
 - the stock rollups: U-WH Stk, U-Stores, U-PO, U-WH (Prj+Rvs+Exta), display, SOH TOT and Stock+PO Total
 - **U-Lrcv**
