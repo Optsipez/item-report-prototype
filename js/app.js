@@ -624,7 +624,7 @@ function stkAgeFor(it){
    logistics gave (the bank's actual EUR rate varies). A FOB with no
    currency takes its vendor's (Vendor Currency, tools/stock_import.py); with none
    there either, or one not listed, it gives no cost (blank) rather than a wrong one. */
-const FX_TO_AED = { AED: 1, USD: 3.674, EUR: 4.2, GBP: 4.2 };   // GBP 4.2: user, 7-Dec-2026
+const FX_TO_AED = { AED: 1, USD: 3.67, EUR: 4.2, GBP: 4.2 };   // USD 3.67, GBP 4.2: user, 7-Dec-2026
 const FOB_LANDED_FACTOR = 1.25;
 const round2 = v => Math.round(v * 100 + 1e-6) / 100;   // 1e-6: 1001.165 can sit just under its .5 in binary
 // FOB (Latest, else Previous, else First) in AED, unrounded, 0 with no FOB or rate.
@@ -1933,7 +1933,7 @@ const COLUMN_LAYOUT = [
   { type:'core', field:'Current Plan Code', label:'CPC', sortable:true },
   { type:'group', key:'price', title:'Pricing', short:'Pricing', cols:[
       { field:'L-Cost (Aed)', label:'L-Cost', fmt:'money2',
-        tip:'Landed cost. Amber = no landed cost yet: latest, previous, then first FOB, converted to AED x 1.25.\nRates: USD 3.674, EUR 4.2.' },
+        tip:'Landed cost. Amber = no landed cost yet: latest, previous, then first FOB, converted to AED x 1.25.\nRates: USD 3.67, EUR 4.2, GBP 4.2.' },
       { field:'Was (Aed)', label:'Was', fmt:'money0' },
       { field:'Now (Aed)', label:'Now', fmt:'money0' },
       { field:'Disct%', label:'Disct%', fmt:'pct' },

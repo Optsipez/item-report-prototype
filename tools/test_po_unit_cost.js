@@ -5,7 +5,7 @@ const code = src.slice(src.indexOf('const FX_TO_AED'), src.indexOf('const PO_PEN
 const { poUnitCost, round2, lcostEstimated, estPrices } = new Function(code + 'return { poUnitCost, round2, lcostEstimated, estPrices };')();
 const it = (lc, latest, prev, first, cur, vendorCur) => ({ 'L-Cost (Aed)': lc, 'Latest FOB Cost': latest, 'Previous FOB Cost': prev, 'First FOB': first, 'Currency Code': cur, 'Vendor Currency': vendorCur });
 assert.strictEqual(poUnitCost(it(50, 9, 9, 9, 'USD')), 50);              // landed wins, no factor
-assert.strictEqual(poUnitCost(it(0, 218, 9, 9, 'USD')), 1001.17);        // 218 x 3.674 x 1.25 = 1001.165
+assert.strictEqual(poUnitCost(it(0, 218, 9, 9, 'USD')), 1000.08);        // 218 x 3.67 x 1.25 = 1000.075
 assert.strictEqual(poUnitCost(it(0, 0, 10, 9, 'EUR')), 52.5);            // previous
 assert.strictEqual(poUnitCost(it(0, 0, 0, 8, 'AED')), 10);               // first
 assert.strictEqual(poUnitCost(it(0, 0, 0, 0, 'USD')), 0);                // all 0
