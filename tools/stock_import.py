@@ -159,8 +159,8 @@ for r in raw:
         'Item Code': code, 'Description': t(r.get('Description')), 'Item Color Name': t(r.get('Item Color Name')),
         'Lifestyle': t(r.get('Lifestyle')), 'Event': t(r.get('Event')).upper(),   # IT mixes 'Common'/'COMMON'
         'Vendor Name': t(r.get('Vendor Name')), 'Country Of Origin': t(r.get('Country Of Origin')),
-        'Currency Code': t(r.get('Currency Code')), 'First FOB': xl_round(r.get('First FOB'), 2), 'Previous FOB Cost': xl_round(r.get('Previous FOB Cost'), 2),
-        'Latest FOB Cost': xl_round(r.get('Latest FOB Cost'), 2),
+        'Currency Code': t(r.get('Currency Code')), 'First FOB': as_num(round(n(r.get('First FOB')), 6)), 'Previous FOB Cost': as_num(round(n(r.get('Previous FOB Cost')), 6)),
+        'Latest FOB Cost': as_num(round(n(r.get('Latest FOB Cost')), 6)),   # FOB decimals kept (user, 7-Dec-2026)
         'Lrcv Date': ld, 'Lrcv Qty': lq, 'Lrcv Src': lsrc,
     })
     if not it['Currency Code'] and it['Vendor Code'] in vendor_cur: it['Vendor Currency'] = vendor_cur[it['Vendor Code']]

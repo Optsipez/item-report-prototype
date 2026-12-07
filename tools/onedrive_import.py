@@ -198,7 +198,7 @@ def check(stock, sales, new, old):
               'L-Cost (Aed)': ('U-Landede Unit Cost (Aed)', lambda v: round(D.num(v), 6)),   # decimals kept (user, 7-Dec-2026)
               'Was (Aed)': ('U-WAS Unit Price (Aed)', lambda v: xl_round(D.num(v), 2)),
               'Now (Aed)': ('U-Now Unit Price (Aed)', lambda v: xl_round(D.num(v), 2)),
-              'Latest FOB Cost': ('Latest FOB Cost', lambda v: xl_round(D.num(v), 2)),
+              'Latest FOB Cost': ('Latest FOB Cost', lambda v: round(D.num(v), 6)),
               'PO-Qty': ('U-Tot Pending Order Qty', lambda v: round(D.num(v), 6))}   # PO Qty = the stock sheet's pending order qty (user, 7-Dec-2026)
     bad = collections.Counter()
     for it in items:
