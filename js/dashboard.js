@@ -1372,11 +1372,11 @@ function simPO(){
   if(simPoByItem) return simPoByItem;
   simPoByItem = {};
   // On order = the item's PO Qty (the stock sheet's pending order qty, app.js); PO Cost =
-  // that x unit cost: landed, else FOB to AED with NO x 1.25 (poUnitCost), user 7-Dec-2026.
+  // that x FOB to AED (fobAed): always FOB, never landed, no x 1.25, decimals kept (user, 7-Dec-2026).
   // SIM PIM and the Sales Dashboard; PO Data keeps its own Total from the PO lines.
   ITEMS.forEach(it => {
     const qty = Number(it['PO-Qty']) || 0;
-    if(qty) simPoByItem[it['Item Code']] = { qty, cost: round2(qty * (poUnitCost(it, 1) || 0)) };
+    if(qty) simPoByItem[it['Item Code']] = { qty, cost: qty * fobAed(it) };
   });
   return simPoByItem;
 }

@@ -627,14 +627,20 @@ function stkAgeFor(it){
 const FX_TO_AED = { AED: 1, USD: 3.674, EUR: 4.2, GBP: 4.2 };   // GBP 4.2: user, 7-Dec-2026
 const FOB_LANDED_FACTOR = 1.25;
 const round2 = v => Math.round(v * 100 + 1e-6) / 100;   // 1e-6: 1001.165 can sit just under its .5 in binary
-// factor: 1.25 for All Products' L-Cost; PO Cost (SIM PIM, Sales Dashboard) passes 1 (user, 7-Dec-2026)
-function poUnitCost(it, factor = FOB_LANDED_FACTOR){
+// FOB (Latest, else Previous, else First) in AED, unrounded, 0 with no FOB or rate.
+// PO Cost on SIM PIM and the Sales Dashboard = PO Qty x this (user, 7-Dec-2026: FOB only, never landed)
+function fobAed(it){
+  const fob = Number(it['Latest FOB Cost']) || Number(it['Previous FOB Cost']) || Number(it['First FOB']) || 0;
+  return fob * (FX_TO_AED[it['Currency Code'] || it['Vendor Currency']] || 0);
+}
+// All Products' L-Cost: landed, else FOB to AED x 1.25
+function poUnitCost(it){
   const landed = Number(it['L-Cost (Aed)']) || 0;
   if(landed) return landed;
   const fob = Number(it['Latest FOB Cost']) || Number(it['Previous FOB Cost']) || Number(it['First FOB']) || 0;
   if(!fob) return 0;
   const rate = FX_TO_AED[it['Currency Code'] || it['Vendor Currency']];
-  return rate ? round2(fob * rate * factor) : null;
+  return rate ? round2(fob * rate * FOB_LANDED_FACTOR) : null;
 }
 // All Products' L-Cost column shows PO Unit Cost; amber when it is the FOB estimate
 const lcostEstimated = it => !(Number(it['L-Cost (Aed)']) || 0) && !!it['PO Unit Cost'];
