@@ -1378,7 +1378,7 @@ function simPO(){
   // On order = the item's PO Qty (the stock sheet's pending order qty, app.js); PO Cost =
   // that x FOB to AED (fobAed): always FOB, never landed, no x 1.25, decimals kept (user, 7-Dec-2026).
   // SIM PIM and the Sales Dashboard; PO Data keeps its own Total from the PO lines.
-  ITEMS.forEach(it => {
+  STOCK_ITEMS_ALL.forEach(it => {   // consignment items too, for the Consignment + Mattress dropdown's All
     const qty = Number(it['PO-Qty']) || 0;
     if(qty) simPoByItem[it['Item Code']] = { qty, cost: qty * fobAed(it) };
   });
@@ -1394,10 +1394,12 @@ const dashMonthEnd = i => new Date(Date.UTC(2024 + Math.floor(i / 12), i % 12 + 
    The month still in progress never counts. simProRata then scales whichever
    average is picked (1 = as is, 0.9 = 10% down, 1.1 = 10% up), units and COGS alike. */
 let simProRata = 1;
-// On KAF, consignment items (Cons. Status = Yes, and consignment sales lines) and the
-// Mattress department are left out unless this is ticked
-let simInclConsMat = false;
-const simDropConsMat = scope => scope.grp === 'KAF' && !simInclConsMat;
+// Consignment + Mattress dropdown under Display Filter, for All, KAF and WOS (user, 8-Dec-2026; was a
+// KAF-only tick box). 'out' (default): consignment items (Cons. Status = Yes, kept apart as CONS_STOCK_ITEMS),
+// consignment sales lines and the Mattress department are left out of stock, orders and sales; 'all' counts them.
+let simCons = 'out';
+const simDropConsMat = () => simCons === 'out';
+const SIM_CONS_CODES = new Set((typeof CONS_STOCK_ITEMS === 'undefined' ? [] : CONS_STOCK_ITEMS).map(it => it['Item Code']));
 const SIM_BEST_N = [3, 6, 9, 12];
 function simMonthRange(){
   const done = SALES_AS_OF >= dashMonthEnd(SALES_LAST_MONTH) ? SALES_LAST_MONTH : SALES_LAST_MONTH - 1;
@@ -1414,13 +1416,13 @@ function simCompute(scope, levels = SIM_LEVELS){
   // cmNet: consignment + Mattress net sales; nNet / nCogs: everything else, for its margin
   const blank = () => ({ units: 0, cost: 0, poQty: 0, poCost: 0, sUnits: 0, cogs: 0, cmNet: 0, nNet: 0, nCogs: 0 });
   const rows = {}, lines = {}, T = blank();
-  const dropCM = simDropConsMat(scope);
-  ITEMS.concat(SALES_ONLY_ITEMS).forEach(it => {
+  const dropCM = simDropConsMat();
+  consItemsFor(simCons).concat(SALES_ONLY_ITEMS).forEach(it => {
     // items with no category in the master (e.g. VAR23-2) are left out
     if(!(it['Category'] || '').trim() || !dashItemInScope(it, scope)) return;
     // consignment + Mattress: out of stock, orders and sales when dropped, but their
     // net sales still feed the Calculated COGS column
-    const itemCM = CONS_ITEMS.has(it['Item Code']) || it['Department Desc'] === 'Mattress', gone = dropCM && itemCM;
+    const itemCM = CONS_ITEMS.has(it['Item Code']) || SIM_CONS_CODES.has(it['Item Code']) || it['Department Desc'] === 'Mattress', gone = dropCM && itemCM;
     const k = keyOf(it) || '', r = rows[k] || (rows[k] = Object.assign({ k, it }, blank()));
     if(!it._salesOnly && !gone){
       const soh = Math.max(0, Number(it['SOH']) || 0), p = po[it['Item Code']];
@@ -1656,7 +1658,7 @@ function renderSimPim(){
       '<div class="dash-links"><button type="button" class="dash-btn ghost" id="simHeaderToggle">' + (simHeaderCollapsed ? 'Expand &#9662;' : 'Collapse &#9652;') + '</button></div>' +
     '</div>' +
     (simHeaderCollapsed ? '' : dashScopeBar({ ...simScope, event: '', life: '', pp: '' }, simVendorAmbiguous, { headless: true, listPrefix: 'sim', vendorBox: true, multi: true, noAttr: true, subGroup: true,
-      grpExtra: '<div class="dash-seg sim-basis" id="simBasisSeg" role="group" aria-label="Quantity or value">' + [['qty', 'Quantity', 'Graphs in units'], ['value', 'Value', 'Graphs at cost and COGS']].map(([v, l, t]) => '<button type="button" data-b="' + v + '" title="' + t + '" class="' + (simBasis === v ? 'on' : '') + '">' + l + '</button>').join('') + '</div>' + (simScope.grp === 'KAF' ? '<label class="sim-consmat" title="Ticked: consignment items and Mattress count. Unticked: both are left out of stock, orders and sales."><input type="checkbox" id="simConsMat"' + (simInclConsMat ? ' checked' : '') + '> Consignment + Mattress</label>' : '') })) +
+      grpExtra: '<div class="dash-seg sim-basis" id="simBasisSeg" role="group" aria-label="Quantity or value">' + [['qty', 'Quantity', 'Graphs in units'], ['value', 'Value', 'Graphs at cost and COGS']].map(([v, l, t]) => '<button type="button" data-b="' + v + '" title="' + t + '" class="' + (simBasis === v ? 'on' : '') + '">' + l + '</button>').join('') + '</div>' + consSelect('simConsSel', simCons, 'Consignment + Mattress', 'Out (default): consignment items and the Mattress department are left out of stock, orders and sales. All: both count.') })) +
     '</div>' +
     '<div class="sim-stack">' + accTag('simpim.chart', simChartHtml(CG, simFilterLine(simScope))) + accTag('simpim.main', card) + '</div>';
   accDropCols(root);   // Page Access columns
@@ -1694,8 +1696,8 @@ function renderSimPim(){
   if(root._simRO) root._simRO.disconnect();
   if(simPanels && window.ResizeObserver){ let last = ''; root._simRO = new ResizeObserver(([e]) => { const k = Math.round(e.contentRect.width) + 'x' + Math.round(e.contentRect.height); if(k !== last){ last = k; simStickTop(); } }); root._simRO.observe(simPanels); }
   if(!root.dataset.simStick){ root.dataset.simStick = '1'; window.addEventListener('resize', simStickTop); }
-  const cm = root.querySelector('#simConsMat');
-  if(cm) cm.addEventListener('change', () => { simInclConsMat = cm.checked; renderSimPim(); });
+  const cm = root.querySelector('#simConsSel');
+  if(cm) cm.addEventListener('change', () => { simCons = cm.value; renderSimPim(); });
   root.querySelector('#simAvgSel').addEventListener('change', e => { simMonths = e.target.value === 'best' ? 'best' : Number(e.target.value); renderSimPim(); });
   const pr = root.querySelector('#simProRata');
   const commitPr = () => { const v = Number(pr.value), next = v > 0 ? Math.round(v * 1000) / 1000 : 1; if(next !== simProRata){ simProRata = next; renderSimPim(); } else pr.value = simProRata; };

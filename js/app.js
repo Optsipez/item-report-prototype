@@ -44,7 +44,7 @@ const catGroupSeg = (id, g) => '<div class="dash-seg cat-seg" id="' + id + '" ro
 const CONS_STOCK = typeof CONS_STOCK_ITEMS !== 'undefined' ? CONS_STOCK_ITEMS : [];
 const STOCK_ITEMS_ALL = ITEMS.concat(CONS_STOCK);
 const consItemsFor = mode => mode === 'all' ? STOCK_ITEMS_ALL : ITEMS;
-const consSelect = (id, mode) => '<label class="cons-sel" title="Consignment items (stock Cons. Status = Yes): Out leaves them out, All adds them">Consignment ' +
+const consSelect = (id, mode, label = 'Consignment', tip = 'Consignment items (stock Cons. Status = Yes): Out leaves them out, All adds them') => '<label class="cons-sel" title="' + tip + '">' + label + ' ' +
   '<select id="' + id + '"><option value="out"' + (mode === 'all' ? '' : ' selected') + '>Out</option><option value="all"' + (mode === 'all' ? ' selected' : '') + '>All</option></select></label>';
 
 /* Size Master / Fabric / Price Point come from js/item-attrs.js (Stock Data sheet);
