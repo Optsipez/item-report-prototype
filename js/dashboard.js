@@ -1657,7 +1657,7 @@ function renderSimPim(){
     '<div class="sim-stack">' + accTag('simpim.chart', simChartHtml(CG, simFilterLine(simScope))) + accTag('simpim.main', card) + '</div>';
   accDropCols(root);   // Page Access columns
   if(!root.dataset.tips){ root.dataset.tips = '1'; salesWireTips(root); }
-  dashWireScopeBar(root, renderSimPim, SIM_SLOT);   // the top filters
+  if(!simHeaderCollapsed) dashWireScopeBar(root, renderSimPim, SIM_SLOT);   // the top filters (none to wire when collapsed)
   root.querySelector('#simHeaderToggle').addEventListener('click', () => { simHeaderCollapsed = !simHeaderCollapsed; renderSimPim(); });
   root.querySelectorAll('.simv-card [data-set]').forEach(b => b.addEventListener('click', () => { simChartSet = b.dataset.set; simChartSel = null; renderSimPim(); }));
   // a row clicked (or hovered) in one graph is marked in the other too
@@ -1863,7 +1863,7 @@ function renderOptions(){
         '<label class="sales-freeze opt-freeze"><input type="checkbox" id="optFreeze"' + (optFrozen ? ' checked' : '') + '> Freeze on this table: scrolling moves only the table, not the page</label></div>' +
       (optBench.code.size ? '' : '<p class="band-period-note opt-note">Benchmark, Need and Bal to arrange fill in once the admin uploads the Option CDGSP sheet.</p>') +
       (C.list.length ? optTableHtml(C) : '<p class="dash-empty">Nothing matches these filters.</p>') + '</section>';
-  dashWireScopeBar(root, renderOptions, OPT_SLOT);
+  if(!optHeaderCollapsed) dashWireScopeBar(root, renderOptions, OPT_SLOT);   // collapsed: no filter bar to wire (wiring it threw and left every button dead)
   accDropCols(root);   // Page Access columns
   root.querySelector('#optHeaderToggle').addEventListener('click', () => { optHeaderCollapsed = !optHeaderCollapsed; renderOptions(); });
   const cs = root.querySelector('#optConsSel'); if(cs) cs.addEventListener('change', () => { optCons = cs.value; renderOptions(); });
