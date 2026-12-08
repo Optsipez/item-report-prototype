@@ -118,6 +118,8 @@ const dashPOLink = po => 'href="#po=' + encodeURIComponent(po) + '"';
 /* Page Access, Stock Dashboard columns (stage 2): a table tagged data-cols="dashboard.<t>" loses
    each column whose 'dashboard.<t>.c.<key>' is No; key = th[data-k] or its heading's first text,
    letters and digits only. Only for tables without merged cells. The exports drop the same. */
+// Vendors never reordered, left out of Reorder now only (user, 8-Dec-2026): V2286 SAPSA BEDS
+const DASH_NO_REORDER_VENDORS = ['V2286'];
 const DASH_ACC_COLS = [
   ['reorder', 'Reorder now table', [['cpc', 'CPC'], ['vendor', 'Vendor'], ['cover', 'Cover / Recovery%'], ['salesatriskmo', 'Sales at risk / mo']]],
   ['oos', 'Out of stock, no PO table', [['cpc', 'CPC'], ['vendor', 'Vendor'], ['soldmo', 'Sold / mo'], ['sold3mo', 'Sold (3 mo)'], ['leadtime', 'Lead time']]],
@@ -448,7 +450,7 @@ function dashCompute(){
       const qualifies = dashReorderMode === 'recovery'
         ? (recovery != null && recovery > dashReorderRecoveryPct)
         : (avg > 0 && [sm, pm, sm + pm].every((v, i) => { const lim = dashReorderLim[DASH_REORDER_LIM_NAMES[i][0]]; return lim == null || v < lim; }));
-      if(qualifies){
+      if(qualifies && !DASH_NO_REORDER_VENDORS.includes(it['Vendor Code'])){
         R.reorder.push({ it, soh, po, avg, sm, pm, recovery, atRisk: rate * price });
       }
     }
