@@ -1900,9 +1900,26 @@ function renderOptions(){
   const cs = root.querySelector('#optConsSel'); if(cs) cs.addEventListener('change', () => { optCons = cs.value; renderOptions(); });
   root.querySelectorAll('.opt-table th.po-sortable').forEach(th => th.addEventListener('click', () => { optSort = optSort === 1 ? -1 : optSort === -1 ? null : 1; renderOptions(); }));
   root.querySelectorAll('#optSetSeg [data-set]').forEach(b => b.addEventListener('click', () => { optTableSet = b.dataset.set; renderOptions(); }));
-  root.querySelector('#optFreeze').addEventListener('change', e => { optFrozen = e.target.checked; salesApplyFreeze(); });
+  root.querySelector('#optFreeze').addEventListener('change', e => { optFrozen = e.target.checked; salesApplyFreeze(); optBrFollow(); });
   salesApplyFreeze();
+  optBrFollow();
 }
+// Bracket names follow the page scroll, as on the SIM PIM graphs (user, 8-Dec-2026): each name stays just
+// under the sticky filters while its bracket is on screen. Not frozen, the table box scrolls sideways, so CSS
+// sticky can't follow the page; frozen, the box scrolls itself and the CSS sticky does it.
+function optBrFollow(){
+  const root = document.getElementById('optRoot');
+  if(!root || !viewOn('viewOpt')) return;
+  const frozen = document.documentElement.classList.contains('sales-frozen'), s = root.querySelector('.dash-sticky');
+  const top = 56 + (s ? s.offsetHeight : 0) + 8, th = root.querySelector('.opt-table thead');
+  if(th) root.style.setProperty('--opt-head-h', th.offsetHeight + 6 + 'px');   // frozen: names stick just under the table's headers
+  root.querySelectorAll('#optRoot td.opt-br span').forEach(sp => {
+    const r = sp.closest('td').getBoundingClientRect(), y = frozen ? 0 : Math.max(0, Math.min(r.height - sp.offsetHeight - 8, top - r.top));
+    sp.style.transform = y ? 'translateY(' + Math.round(y) + 'px) rotate(180deg)' : '';
+  });
+}
+let optBrRaf = 0;
+window.addEventListener('scroll', () => { if(!optBrRaf) optBrRaf = requestAnimationFrame(() => { optBrRaf = 0; optBrFollow(); }); }, { passive: true });
 /* ---------- Sales Dashboard: department sales, K+A+F, W+O+S or ALL ----------
    From sales-dept.js. Summary: Jan to the chosen complete month, this year vs
    last, like for like (the same months, every store), then last full year. The
