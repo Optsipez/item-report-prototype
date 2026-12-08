@@ -1739,22 +1739,22 @@ const optIsOption = (it, soh, avg) => {
   const p = dashPlan(it);
   return p !== 'N' && soh > 0 && soh >= excelRound(avg * OPT_MIN_SHARE) ? 1 : 0;
 };
-// Benchmark options per PUDA, from the admin's Option CDGSP upload (option-upload.php).
-// Matched on PUDA Code, else on PUDA Desc (ignoring case and spaces) while IT's new codes
-// aren't in the stock data yet; the name match skips the category letter in front
-// ("A.Home Decor / Vase" old, "H.Home Decor / Vase" new). null = not fetched; no server (local) = none.
+// Option CDGSP (user, 8-Dec-2026): the 2XL-CDGSP sheet in the OneDrive folder, built into js/cdgsp.js by
+// the import (was the admin's upload). It decides the table: an item whose PUDA isn't in it is left out,
+// and a PUDA in it with no item gets its own row with Need "Not AVBL". Matched on PUDA Code, else on
+// PUDA Desc without the category letter. Benchmark null (the sheet's "WOS"): in CDGSP, no benchmark.
+// No cdgsp.js (local copy without it): every item shows, no benchmarks.
 let optBench = null;
 const optBenchName = s => String(s || '').trim().replace(/^[a-z]\.\s*/i, '').replace(/\s+/g, ' ').toLowerCase();
 function optLoadBench(){
-  optBench = { code: new Map(), name: new Map() };
-  fetch('option-upload.php?data=1', { cache: 'no-store' }).then(r => r.json()).then(rows => {
-    if(!Array.isArray(rows) || !rows.length) return;
-    rows.forEach(([c, d, b]) => { if(!optBench.code.has(c)) optBench.code.set(c, b); const n = optBenchName(d); if(n && !optBench.name.has(n)) optBench.name.set(n, b); });
-    if(document.getElementById('viewOpt') && document.getElementById('viewOpt').classList.contains('active')) renderOptions();
-  }).catch(() => {});
+  optBench = { code: new Map(), name: new Map(), rows: typeof CDGSP === 'undefined' ? [] : CDGSP };
+  optBench.rows.forEach(r => { if(!optBench.code.has(r[8])) optBench.code.set(r[8], r); const n = optBenchName(r[9]); if(n && !optBench.name.has(n)) optBench.name.set(n, r); });
 }
-const optBenchOf = it => { const c = String(it['PUDA Code'] || '').trim(), n = optBenchName(it['PUDA Desc']);
-  return optBench.code.has(c) ? optBench.code.get(c) : optBench.name.has(n) ? optBench.name.get(n) : null; };
+const optCdOf = it => { const c = String(it['PUDA Code'] || '').trim();
+  return optBench.code.get(c) || optBench.name.get(optBenchName(it['PUDA Desc'])); };
+// a CDGSP PUDA with no item, as an item-like row so the filters, levels and brackets work on it
+const optCdItem = r => ({ 'Catg Code': r[0], 'Category': r[1], 'Department Code': r[2], 'Department Desc': r[3], 'Group Code': r[4], 'Group Desc': r[5],
+  'Sub Group Code': r[6], 'Sub Group Desc': r[7], 'PUDA Code': r[8], 'PUDA Desc': r[9], 'Item Code': '' });
 // Future buckets: Old-PO, this month and the next 5, Later
 const optMonths = poFutureMonths;   // app.js
 // By Category / Department / Group / Sub Group / PUDA (30-Nov-2026, as on SIM PIM): the table
@@ -1768,15 +1768,19 @@ function optCompute(scope, levels = OPT_LEVELS){
   const done = SALES_AS_OF >= dashMonthEnd(SALES_LAST_MONTH) ? SALES_LAST_MONTH : SALES_LAST_MONTH - 1, from3 = done - 2;
   const M = optMonths(), nF = M.list.length + 2;   // Old-PO + months + Later
   const blank = () => ({ items: 0, soh: 0, po: 0, avg: 0, opt: 0, avg3: 0, optB: 0, bp: new Map(), upO: [0, 0, 0, 0], upQ: [0, 0, 0, 0], fuO: Array(nF).fill(0), fuQ: Array(nF).fill(0) });
-  const rows = {}, T = blank(), inScope = new Map();
+  const rows = {}, T = blank(), inScope = new Map(), useCd = optBench.rows.length > 0, hit = new Set();
   consItemsFor(optCons).forEach(it => {
-    if(!(it['Category'] || '').trim() || !dashItemInScope(it, scope)) return;
+    if(!(it['Category'] || '').trim()) return;
+    const cd = useCd ? optCdOf(it) : null;
+    if(useCd && !cd) return;   // not in CDGSP: left out
+    if(cd) hit.add(cd);
+    if(!dashItemInScope(it, scope)) return;
     const k = keyOf(it) || '', r = rows[k] || (rows[k] = Object.assign({ k, it }, blank()));
     inScope.set(it['Item Code'], r);
     const soh = Math.max(0, Number(it['SOH']) || 0), avg = optAvg(it);
     let u3 = 0;
     (SALES_VALUES[it['Item Code']] || []).forEach(s => { if(s[0] >= from3 && s[0] <= done) u3 += s[3]; });
-    const o = optIsOption(it, soh, avg), b = optBenchOf(it);
+    const o = optIsOption(it, soh, avg), b = cd ? cd[10] : null;
     r.items++; r.soh += soh; r.avg += avg; r.avg3 += u3 / 3; r.opt += o;
     // benchmark: once per PUDA; Need and Cont % only count options in PUDAs that have one
     if(b != null){ const pk = it['PUDA Code'] || it['PUDA Desc']; r.bp.set(pk, b); T.bp.set(pk, b); r.optB += o; T.optB += o; }
@@ -1791,11 +1795,20 @@ function optCompute(scope, levels = OPT_LEVELS){
     const mk = String(l[4] || '').slice(0, 7), i = !mk || mk < M.first ? 0 : M.list.findIndex(x => x.k === mk) + 1 || nF - 1;
     r.fuO[i]++; r.fuQ[i] += l[3];
   });
-  const list = Object.values(rows).filter(r => r.soh || r.po || r.avg || r.opt).sort((a, b) => b.soh - a.soh || String(a.k).localeCompare(String(b.k)));
+  // CDGSP PUDAs no item matched: a row each at their level (merged into a row that has items, they add nothing)
+  if(level) optBench.rows.forEach(cr => { if(hit.has(cr)) return;
+    const it = optCdItem(cr);
+    if(!dashItemInScope(it, scope)) return;
+    const k = keyOf(it) || '', r = rows[k] || (rows[k] = Object.assign({ k, it }, blank()));
+    if(cr[10] != null) (r.naB || (r.naB = new Map())).set(cr[8], cr[10]);
+  });
+  const list = Object.values(rows).filter(r => r.soh || r.po || r.avg || r.opt || !r.items).sort((a, b) => b.soh - a.soh || String(a.k).localeCompare(String(b.k)));
   list.forEach(r => { ['items', 'soh', 'po', 'avg', 'opt', 'avg3'].forEach(f => { T[f] += r[f]; });
     ['upO', 'upQ', 'fuO', 'fuQ'].forEach(f => r[f].forEach((v, i) => { T[f][i] += v; })); });
   // item rows share their PUDA's benchmark, so only the total carries it there
   [...(level ? list : []), T].forEach(r => { r.bench = r.bp.size ? [...r.bp.values()].reduce((a, b) => a + b, 0) : null; });
+  // a row made only of unmatched CDGSP PUDAs: Need "Not AVBL", its benchmark still shown
+  list.forEach(r => { if(!r.items){ r.na = true; r.bench = r.naB ? [...r.naB.values()].reduce((a, b) => a + b, 0) : null; } });
   return { level, list, T, M, from3, done };
 }
 function optTableHtml(C){
@@ -1808,10 +1821,10 @@ function optTableHtml(C){
   // else what is still short
   const has = r => r.bench != null;
   // whole columns tinted, not just the headers (user, 1-Dec-2026)
-  const bmCells = r => !has(r) ? '<td class="opt-bm opt-bh">—</td><td class="opt-bm opt-nd">—</td>' :
+  const bmCells = r => r.na ? '<td class="opt-bh' + (has(r) ? '' : ' opt-bm') + '">' + (has(r) ? dashInt(r.bench) : '—') + '</td><td class="opt-nd opt-na">Not AVBL</td>' : !has(r) ? '<td class="opt-bm opt-bh">—</td><td class="opt-bm opt-nd">—</td>' :
     '<td class="opt-bh">' + dashInt(r.bench) + '</td><td class="opt-nd ' + (r.optB < r.bench ? 'bad' : 'good') + '">' + dashInt(r.optB - r.bench) + '</td>';
   const balCell = r => {
-    if(!has(r)) return '<td class="opt-bm opt-bal">—</td>';
+    if(r.na || !has(r)) return '<td class="opt-bm opt-bal">—</td>';
     const need = r.optB - r.bench, up = r.upO.reduce((a, b) => a + b, 0);
     return need < 0 && up >= -need ? '<td class="opt-bal">Up-Come</td>' : up + need > 0 ? '<td class="opt-bal">Ok</td>' : '<td class="opt-bal bad">' + dashInt(up + need) + '</td>';
   };
@@ -1859,7 +1872,7 @@ function optTableHtml(C){
       '<th colspan="4" class="band-split opt-up">Upcoming order options</th><th colspan="' + fut.length + '" class="band-split opt-fu">Future order options (Pending, by ETA)</th>' +
       '<th colspan="4" class="band-split opt-up">Upcoming order qty</th><th colspan="' + fut.length + '" class="band-split opt-fu">Future order qty (Pending, by ETA)</th></tr>' +
     '<tr>' + brHead + '<th class="l"' + nameLeft + '>' + dashEsc(L ? L[1] : 'Item') + '</th>' + th('Items') + th('SOH') + th('On order', 'Open PO qty, cancelled POs left out') + th('Avg sold', 'All Products AVG (13 months); CPC N: on-order qty × 30%') + th('3M Avg', 'Units a month, last 3 complete months') +
-      th('Avbl options', 'Items with SOH at least 60% of their Avg; CPC N never counts', 'band-split opt-av') + th('Bench&shy;mark', 'Benchmark options per PUDA (Option CDGSP upload); summed for the levels above', 'opt-bh') + needTh +
+      th('Avbl options', 'Items with SOH at least 60% of their Avg; CPC N never counts', 'band-split opt-av') + th('Bench&shy;mark', 'Benchmark options per PUDA (2XL-CDGSP sheet, OneDrive); summed for the levels above', 'opt-bh') + needTh +
       th('SIM@3M', 'SOH ÷ 3M Avg', 'band-split') + th('SIM', 'SOH ÷ Avg sold') + th('PIM', 'On order ÷ Avg sold') + '<th data-k="baltoarrange" class="opt-bal" title="Options still to find locally, after upcoming orders">Bal Options 2 arrange</th>' +
       heads(OPT_UPCOMING, 'opt-up') + heads(fut, 'opt-fu') + heads(OPT_UPCOMING, 'opt-up') + heads(fut, 'opt-fu') + '</tr></thead><tbody>' +
     list.map((r, i) => '<tr>' + brCells(i) + '<td class="l"' + nameLeft + '>' + name(r) + '</td>' + cells(r) + '</tr>').join('') +
@@ -1875,7 +1888,7 @@ function renderOptions(){
   }
   if(!optBench) optLoadBench();
   const C = optCompute(optScope, OPT_LEVELS.slice(Math.max(0, OPT_LEVELS.findIndex(([k]) => k === optTableSet)))), L = C.level;
-  if(optSort){ const need = r => r.bench == null ? null : r.optB - r.bench;
+  if(optSort){ const need = r => r.na || r.bench == null ? null : r.optB - r.bench;
     C.list.sort((a, b) => (need(a) == null) - (need(b) == null) || optSort * (need(a) - need(b))); }
   const vs = [].concat(optScope.vendor || []).filter(Boolean);
   const vName = vs.length > 1 ? vs.length + ' vendors · ' : vs.length && canSeeVendorName() && VENDOR_CODE_TO_NAME[vs[0]] ? vs[0] + ' — ' + VENDOR_CODE_TO_NAME[vs[0]] + ' · ' : vs.length ? vs[0] + ' · ' : '';
@@ -1896,7 +1909,7 @@ function renderOptions(){
       ' <span>An item is an option when its SOH is at least 60% of its monthly Avg · CPC N never counts · 3M Avg over ' + dashEsc(per) + ' · each open PO line = 1 option</span></h3>' +
       '<div class="band-period"><div class="dash-seg" id="optSetSeg">' + SIM_CHART_LEVELS.map(([k, l]) => '<button type="button" data-set="' + k + '"' + (optTableSet === k ? ' class="on"' : '') + '>By ' + dashEsc(l) + '</button>').join('') + '</div>' +
         '<label class="sales-freeze opt-freeze"><input type="checkbox" id="optFreeze"' + (optFrozen ? ' checked' : '') + '> Freeze on this table: scrolling moves only the table, not the page</label></div>' +
-      (optBench.code.size ? '' : '<p class="band-period-note opt-note">Benchmark, Need and Bal Options 2 arrange fill in once the admin uploads the Option CDGSP sheet.</p>') +
+      (optBench.code.size ? '' : '<p class="band-period-note opt-note">Benchmark, Need and Bal Options 2 arrange fill in once the 2XL-CDGSP sheet is in the OneDrive folder (read at the next data refresh).</p>') +
       (C.list.length ? optTableHtml(C) : '<p class="dash-empty">Nothing matches these filters.</p>') + '</section>';
   if(!optHeaderCollapsed) dashWireScopeBar(root, renderOptions, OPT_SLOT);   // collapsed: no filter bar to wire (wiring it threw and left every button dead)
   accDropCols(root);   // Page Access columns

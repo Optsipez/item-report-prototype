@@ -3508,3 +3508,4 @@ table.grid tbody tr.row-item td.grp-pofut{background:#fffaf0;}
 #optRoot .opt-table td.opt-br.lv0 > div::after{border-color:var(--ink);}
 #optRoot .opt-table td.opt-br.lv0 span{color:var(--ink);font-weight:700;font-size:12.5px;}
 #optRoot .opt-table td.opt-br.lv1 > div::after{border-color:#64748b;}
+#optRoot .dash-table tbody td.opt-na{color:var(--ink-faint);font-weight:600;font-size:var(--fs-xs);white-space:nowrap;}

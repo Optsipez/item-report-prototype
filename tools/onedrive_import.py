@@ -41,6 +41,11 @@ CACHE = os.path.join(REPO, '..', 'onedrive-cache')
 WEB = 'https://2xlhome3333-my.sharepoint.com/personal/it_2xlme_com'
 FOLDER = '/personal/it_2xlme_com/Documents/Purchase_Planning'
 BOOK, LOGI = 'OC_2XL_Purchase_Sales_Stock_Analysis.xlsx', 'PO Logistic Status.xlsx'
+# Option CDGSP (user, 8-Dec-2026: the sheet lives in this folder, no more admin upload): optional, the last
+# copy is kept when it isn't there. Option Count takes its rows and benchmarks from js/cdgsp.js.
+CDGSP = '2XL-CDGSP.xlsx'
+CDGSP_COLS = ('Catg Code', 'Category', 'Department Code', 'Department Desc', 'Group Code', 'Group Desc',
+              'Sub Group Code', 'Sub Group Desc', 'PUDA Code', 'PUDA Desc', 'Benchmark Options')
 # Closed years (user, 1-Dec-2026): PRIOR = the year before last, PREVIOUS = last year. Every
 # January IT moves them on (PREVIOUS -> PRIOR, the old Live year -> PREVIOUS). Until the
 # workbook has them, the old one-sheet "24-25" history is read instead.
@@ -81,7 +86,33 @@ def download():
         if os.path.getsize(tmp) != int(f['Length']): sys.exit('STOP: %s downloaded incomplete' % name)
         os.replace(tmp, os.path.join(CACHE, name))
         meta[name] = f['TimeLastModified']
+    if CDGSP in files:
+        with op.open(WEB + '/_layouts/15/download.aspx?UniqueId=' + files[CDGSP]['UniqueId']) as r, open(os.path.join(CACHE, CDGSP + '.part'), 'wb') as out:
+            shutil.copyfileobj(r, out)
+        os.replace(os.path.join(CACHE, CDGSP + '.part'), os.path.join(CACHE, CDGSP))
+        meta[CDGSP] = files[CDGSP]['TimeLastModified']
+    else: log('note: %s is not in the OneDrive folder, keeping the last copy' % CDGSP)
     json.dump(meta, open(os.path.join(CACHE, 'meta.json'), 'w'))
+
+def cdgsp_js(out):
+    """onedrive-cache/2XL-CDGSP.xlsx -> out/cdgsp.js: CDGSP = [[catg code, category, dept code, dept,
+    group code, group, sub group code, sub group, PUDA code, PUDA desc, benchmark or null], ...]. Header row found
+    by name (within the first 30 rows); no file, or a column missing: skipped, js/cdgsp.js stays as it was."""
+    src = os.path.join(CACHE, CDGSP)
+    if not os.path.exists(src): return log('note: no %s yet, cdgsp.js not built' % CDGSP)
+    import openpyxl
+    rows = list(openpyxl.load_workbook(src, read_only=True, data_only=True).worksheets[0].iter_rows(values_only=True))
+    txt = lambda v: '' if v is None else str(v).strip()
+    hi = next((i for i, r in enumerate(rows[:30]) if 'PUDA Code' in [txt(v) for v in r]), None)
+    h = [txt(v) for v in rows[hi]] if hi is not None else []
+    gone = [c for c in CDGSP_COLS if c not in h]
+    if gone: return log('note: %s is missing column(s) %s, cdgsp.js not rebuilt' % (CDGSP, gone))
+    ix = [h.index(c) for c in CDGSP_COLS]
+    # a benchmark that isn't a number (the sheet writes "WOS" for Office, Wall Paper and Services) -> null: in CDGSP, no benchmark
+    bench = lambda v: round(v) if isinstance(v, (int, float)) else None
+    data = [[txt(r[i]) for i in ix[:-1]] + [bench(r[ix[-1]])] for r in rows[hi + 1:] if txt(r[ix[8]])]
+    open(os.path.join(out, 'cdgsp.js'), 'w', encoding='utf8').write('const CDGSP = ' + json.dumps(data, ensure_ascii=False, separators=(',', ':')) + ';\n')
+    log('cdgsp.js', len(data), 'PUDAs')
 
 # ---- read ----
 # Memory (the server has ~1.7 GB free): openpyxl hands back a new str object for
@@ -256,6 +287,7 @@ def main():
     sp, ap, out = os.path.join(CACHE, 'stock.pkl'), os.path.join(CACHE, 'sales.pkl'), os.path.join(CACHE, 'out')
     subprocess.run([sys.executable, os.path.join(TOOLS, 'stock_import.py'), sp, 'Raw - Stock Data', ap, os.path.join(REPO, 'js'), out,
                     b['asof'], b['src'], b['src'], b['sales_asof'], b['asof'], b.get('logistics', '')], check=True)
+    cdgsp_js(out)
     stock, sales = pickle.load(open(sp, 'rb')), pickle.load(open(ap, 'rb'))
     err, note = check(stock, sales, out, os.path.join(REPO, 'js'))
     report = '\n'.join(['CHECK ' + n for n in note] + ['ERROR ' + e for e in err])
