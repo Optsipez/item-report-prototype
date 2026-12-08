@@ -921,6 +921,7 @@ function applyRoute(route){
   } else if(route.view === 'options'){
     if(typeof renderOptions === 'function') renderOptions();
     setView('options');
+    if(typeof salesApplyFreeze === 'function') salesApplyFreeze();   // sizes the table box, now that the page is showing
     window.scrollTo({ top: 0, left: 0 });
   } else if(route.view === 'sales'){
     if(typeof renderSales === 'function') renderSales();

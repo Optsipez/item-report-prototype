@@ -2843,6 +2843,14 @@ function salesApplyFreeze(){
   if(typeof syncTopbarWidth === 'function') syncTopbarWidth();
   wrap.style.maxHeight = Math.max(240, window.innerHeight - wrap.getBoundingClientRect().top - 14) + 'px';
 }
+// Option Count, not frozen: the wheel over the table moves the page first until the whole table box
+// (its last rows and side scrollbar) is on screen, then the table itself
+window.addEventListener('wheel', e => {
+  const w = e.target.closest && e.target.closest('#optRoot .opt-wrap');
+  if(!w || document.documentElement.classList.contains('sales-frozen') || e.deltaY <= 0) return;
+  const hidden = w.getBoundingClientRect().bottom - window.innerHeight;
+  if(hidden > 1 && window.scrollY + window.innerHeight < document.documentElement.scrollHeight - 1){ e.preventDefault(); window.scrollBy({ top: Math.min(e.deltaY, hidden + 8), behavior: 'instant' }); }
+}, { passive: false });
 window.addEventListener('hashchange', salesApplyFreeze);
 window.addEventListener('resize', salesApplyFreeze);
 window.addEventListener('wheel', e => {
