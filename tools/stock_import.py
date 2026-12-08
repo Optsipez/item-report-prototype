@@ -208,17 +208,22 @@ for r in raw:
 # ---- CPC Corrections page (user, 8-Dec-2026): every raw item but service codes (Out-Code), IT's own CPC,
 # SOH = the app's SOH (in-SOH locations, a negative counted as 0), PO = U-Tot Pending Order Qty.
 #   N and SOH > 0 -> A;  B and SOH > 0 -> U;  D/H/U and SOH <= 0 -> B, or '?' when PO > 0.
+#   H/D with SOH 1 to the category's limit -> U (user, 8-Dec-2026: little stock left, made active to sell
+#   through): Furniture / Kids Furniture 6, Accessory / other Kids 14, the rest (Mattress) 4 -- the
+#   GRN minimums (grn_min) less one.
+#   WOS (category W, O, S) and SAPSA (vendor V2286) items are left off the list entirely (same day).
 # Only changed items are written. A report: the data's own CPC is not touched here.
 soh_ix = [i for i, c in enumerate(ledger_locs) if c in SOH_IN]
 cpc_fix_rows = []
 for r in raw:
     code = t(r['Item Code'])
     if evals[code]['action3'] == 'Out-Code': continue
+    if t(r.get('Category Code')).upper() in ('W', 'O', 'S') or t(r.get('Vendor Code')).upper() == 'V2286': continue
     cpc = t(r.get('Current Plan Code')).upper()
     if cpc not in ('N', 'B', 'D', 'H', 'U'): continue
     soh = round(sum(max(0.0, n(r.get(ledger_locs[i]))) for i in soh_ix), 6)
     po = round(n(r.get('U-Tot Pending Order Qty')), 6)
-    to = ('A' if cpc == 'N' else 'U' if cpc == 'B' else None) if soh > 0 else (('?' if po > 0 else 'B') if cpc in ('D', 'H', 'U') else None)
+    to = ('A' if cpc == 'N' else 'U' if cpc == 'B' or (cpc in ('H', 'D') and soh <= grn_min(r) - 1) else None) if soh > 0         else (('?' if po > 0 else 'B') if cpc in ('D', 'H', 'U') else None)
     if not to: continue
     num = lambda v: int(v) if v == int(v) else v
     cpc_fix_rows.append([code, t(r.get('Category Desc')), t(r.get('Department Desc')), ' '.join(t(r.get('Description')).split()),

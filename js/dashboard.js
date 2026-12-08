@@ -3339,12 +3339,14 @@ function dashWireScopeBar(root, rerender, slot){
 /* ---------- CPC Corrections (user, 8-Dec-2026; only CPC_FIX_IDS, auth.js) ----------
    CPC_FIX (js/cpc-fix.js, built by the import): every raw item but service codes whose CPC
    should change. N and SOH > 0 -> A; B and SOH > 0 -> U; D/H/U and SOH <= 0 -> B, or ? when
-   PO Qty > 0 (a PO is open, so it can't be blocked: check it). Exported daily for updating. */
-const CPC_FIX_KINDS = [['', 'All'], ['N>A', 'N to A'], ['B>U', 'B to U'], ['>B', 'D / H / U to B'], ['?', '? (no stock, PO open)']];
-const cpcKind = r => r[8] === '?' ? '?' : r[8] === 'B' ? '>B' : r[7] + '>' + r[8];
+   PO Qty > 0 (a PO is open, so it can't be blocked: check it). H/D with SOH 1 to the category's limit
+   (Furniture / Kids Furniture 6, Accessory / other Kids 14, Mattress 4) -> U. WOS and SAPSA (V2286) are
+   left off (user, 8-Dec-2026). Exported daily for updating. */
+const CPC_FIX_KINDS = [['', 'All'], ['N>A', 'N to A'], ['B>U', 'B to U'], ['HD>U', 'H / D low stock to U'], ['>B', 'D / H / U to B'], ['?', '? (no stock, PO open)']];
+const cpcKind = r => r[8] === '?' ? '?' : r[8] === 'B' ? '>B' : r[8] === 'U' && r[7] !== 'B' ? 'HD>U' : r[7] + '>' + r[8];
 let cpcPick = '', cpcSearch = '';
 function cpcRows(){
-  const q = cpcSearch.trim().toLowerCase(), order = { 'N>A': 0, 'B>U': 1, '>B': 2, '?': 3 };
+  const q = cpcSearch.trim().toLowerCase(), order = { 'N>A': 0, 'B>U': 1, 'HD>U': 2, '>B': 3, '?': 4 };
   return (typeof CPC_FIX === 'undefined' ? [] : CPC_FIX)
     .filter(r => (!cpcPick || cpcKind(r) === cpcPick) && (!q || r[0].toLowerCase().includes(q) || r[3].toLowerCase().includes(q)))
     .sort((a, b) => order[cpcKind(a)] - order[cpcKind(b)] || a[1].localeCompare(b[1]) || a[2].localeCompare(b[2]) || a[0].localeCompare(b[0], undefined, { numeric: true }));
@@ -3366,7 +3368,7 @@ function renderCpcFix(){
     '<div class="dash-hero"><div class="dash-hero-line">' +
       '<span class="dash-date">CPC Corrections</span>' +
       '<h1 class="dash-greet">Items whose CPC should change</h1>' +
-      '<p class="dash-sub">N with stock becomes A · B with stock becomes U · D, H or U with no stock becomes B, or ? when a PO is still open (check it). ' +
+      '<p class="dash-sub">N with stock becomes A · B with stock becomes U · H or D with low stock (1 to 6 Furniture / Kids Furniture, 1 to 14 Accessory / other Kids, 1 to 4 Mattress) becomes U · D, H or U with no stock becomes B, or ? when a PO is still open (check it). WOS and SAPSA are left out. ' +
         'SOH is the app\'s SOH, a negative location counted as 0; PO Qty is IT\'s pending order qty. <span class="dash-asof">' + dashEsc(dashAsOfText()) + '.</span></p>' +
     '</div></div>' +
     '<section class="dash-card wide cpc-card"><div class="band-period">' +
