@@ -3474,3 +3474,13 @@ table.grid tbody tr.row-item td.grp-pofut{background:#fffaf0;}
 .cons-sel select:focus-visible{outline:2px solid var(--primary);outline-offset:1px;}
 .grid-title > .cons-sel{align-self:center;}
 .dash-scope .dash-grp-field .cons-sel{margin-top:var(--sp-2);align-self:flex-start;}
+
+/* CPC Corrections page (renderCpcFix in dashboard.js) */
+#cpcRoot .band-period{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:12px;}
+#cpcRoot .cpc-search{flex:1;min-width:200px;max-width:320px;padding:6px 10px;border:1px solid var(--line-strong);border-radius:6px;font:inherit;font-size:var(--fs-sm);}
+#cpcRoot .cpc-n{opacity:.65;font-variant-numeric:tabular-nums;}
+#cpcRoot .cpc-scroll{max-height:calc(100vh - 300px);}
+#cpcRoot .cpc-table th.c,#cpcRoot .cpc-table td.c{text-align:center;}
+#cpcRoot .cpc-table td.l{max-width:none;overflow:visible;white-space:nowrap;}
+#cpcRoot .cpc-table td.cpc-to b{color:var(--accent, #1f4e79);}
+#cpcRoot .cpc-table td.cpc-q b{color:#b45309;}

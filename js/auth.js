@@ -154,7 +154,7 @@ function accSheet(){
   if(h === '' || h === 'dashboard') return 'dashboard';
   if(h.indexOf('item=') === 0 || h === 'lookup') return 'lookup';
   if(h.indexOf('po=') === 0 || h.indexOf('podata') === 0) return 'podata';
-  return { pictures: 'gallery', simpim: 'simpim', options: 'options', sales: 'sales', compare: 'compare', trip: 'trip' }[h] || 'all';
+  return { pictures: 'gallery', simpim: 'simpim', options: 'options', sales: 'sales', compare: 'compare', trip: 'trip', cpcfix: 'cpcfix' }[h] || 'all';
 }
 const ACC_VENDOR_KEY = { all: 'all.c.vendorname', podata: 'podata.c.vendorname', lookup: 'lookup.f.vendorname' };
 function canSeeVendorName(){ const s = accSheet(); return CURRENT_ROLE === 'admin' || canSeeAcc(ACC_VENDOR_KEY[s] || s + '.vendorname'); }
@@ -244,6 +244,9 @@ function uiConfirm(title, body, { ok = 'Yes, go ahead', danger = false } = {}){
   });
 }
 function canSeeAcc(k){ return CURRENT_ROLE === 'admin' || !(CURRENT_PERMS.off || []).includes(k); }
+// CPC Corrections page (user, 8-Dec-2026): only these people, by employee ID (3111 Javaid, 2122 Test). A gate, not real security.
+const CPC_FIX_IDS = ['3111', '2122'];
+const canSeeCpcFix = () => CPC_FIX_IDS.includes(String(CURRENT_EMPLOYEE_ID || ''));
 // html's first tag gets data-acc="k", so the style sheet below can hide it
 const accTag = (k, html) => String(html || '').replace(/^(\s*<[a-zA-Z0-9]+)/, '$1 data-acc="' + k + '"');
 function accApplyStyle(){
@@ -315,6 +318,7 @@ const PRIMARY_VIEWS = [
   { label: 'Trip Requirement', desc: 'Plan the next order with a vendor',            hash: 'trip',      roles: ['buyer', 'manager', 'ceo'] },
   { label: 'Item Lookup',      desc: 'Everything about a single item',               hash: 'lookup',    roles: ['buyer', 'manager', 'ceo'] },
   { label: 'PO Data',          desc: 'Every open purchase order, by vendor',         hash: 'podata',    roles: ['buyer', 'manager', 'ceo'] },
+  { label: 'CPC Corrections',  desc: 'Items whose CPC should change, for updating',  hash: 'cpcfix',    roles: ['buyer', 'manager', 'ceo'], only: () => canSeeCpcFix() },
 ];   // the admin gets the admin console instead (js/admin.js)
 // Home-screen greeting: a random line from a pool that changes with the time
 // of day and the day of the week (UAE weekend = Sat/Sun), never the same
@@ -343,7 +347,7 @@ function renderPrimaryOverlay(){
   const grid = document.getElementById('primaryGrid');
   if(!grid) return;
   const accOf = { products: 'all', pictures: 'gallery' };
-  grid.innerHTML = PRIMARY_VIEWS.filter(v => v.roles.includes(CURRENT_ROLE) && canSeeAcc(accOf[v.hash] || v.hash)).map(v =>
+  grid.innerHTML = PRIMARY_VIEWS.filter(v => v.roles.includes(CURRENT_ROLE) && (!v.only || v.only()) && canSeeAcc(accOf[v.hash] || v.hash)).map(v =>
     '<button type="button" class="primary-row" data-hash="' + v.hash + '">' +
       '<span class="primary-row-name">' + (v.hash === 'sales' && canSeeCogs() ? 'Sales Dashboard (Management)' : v.label) + '</span>' +
       '<span class="primary-row-desc">' + v.desc + '</span>' +

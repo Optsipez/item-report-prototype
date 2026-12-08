@@ -205,6 +205,25 @@ for r in raw:
     ledger_items.append([code, status, t(r.get('Category Code')), t(r.get('Department Desc')), ' '.join(t(r.get('Description')).split()),
                          xl_round(n(r.get('U-SOH'))), xl_round(n(r.get('M-SOH'))), pend])
     for i, q in qs: ledger += [k, i, q]
+# ---- CPC Corrections page (user, 8-Dec-2026): every raw item but service codes (Out-Code), IT's own CPC,
+# SOH = the app's SOH (in-SOH locations, a negative counted as 0), PO = U-Tot Pending Order Qty.
+#   N and SOH > 0 -> A;  B and SOH > 0 -> U;  D/H/U and SOH <= 0 -> B, or '?' when PO > 0.
+# Only changed items are written. A report: the data's own CPC is not touched here.
+soh_ix = [i for i, c in enumerate(ledger_locs) if c in SOH_IN]
+cpc_fix_rows = []
+for r in raw:
+    code = t(r['Item Code'])
+    if evals[code]['action3'] == 'Out-Code': continue
+    cpc = t(r.get('Current Plan Code')).upper()
+    if cpc not in ('N', 'B', 'D', 'H', 'U'): continue
+    soh = round(sum(max(0.0, n(r.get(ledger_locs[i]))) for i in soh_ix), 6)
+    po = round(n(r.get('U-Tot Pending Order Qty')), 6)
+    to = ('A' if cpc == 'N' else 'U' if cpc == 'B' else None) if soh > 0 else (('?' if po > 0 else 'B') if cpc in ('D', 'H', 'U') else None)
+    if not to: continue
+    num = lambda v: int(v) if v == int(v) else v
+    cpc_fix_rows.append([code, t(r.get('Category Desc')), t(r.get('Department Desc')), ' '.join(t(r.get('Description')).split()),
+                         num(round(n(r.get('U-SOH')) + n(r.get('M-SOH')), 6)), num(soh), num(po), cpc, to])
+print('CPC corrections', dict(collections.Counter(x[7] + '->' + x[8] for x in cpc_fix_rows)))
 stock_codes = kept | cons_codes   # every item built with full stock + history
 # ---- sales: kept items get full history; every other item that ever sold becomes sales-only ----
 sales_codes = set()
@@ -288,6 +307,12 @@ w('stock-ledger.js', '/* =======================================================
   'const LEDGER_LOCS = ' + dump([[c, loc_type(c), int(c in SOH_IN)] for c in ledger_locs]) + ';\n'
   'const LEDGER_ITEMS = ' + dump(ledger_items) + ';\n'
   'const LEDGER = ' + dump(ledger) + ';\n')
+w('cpc-fix.js', '/* CPC CORRECTIONS (user, 8-Dec-2026), from "' + STOCK_NAME + '", built by tools/stock_import.py.\n'
+  '   Every raw item but service codes; only the ones whose CPC should change:\n'
+  '   N and SOH > 0 -> A; B and SOH > 0 -> U; D/H/U and SOH <= 0 -> B, or ? when PO Qty > 0.\n'
+  '   SOH = the app\'s SOH (negatives counted as 0); PO = U-Tot Pending Order Qty.\n'
+  '   CPC_FIX: [item code, category, department, description, Navision qty (U-SOH + M-SOH), SOH, PO Qty, CPC, corrected CPC] */\n'
+  'const CPC_FIX = ' + dump(cpc_fix_rows) + ';\n')
 w('item-attrs.js', '/* ============================================================\n'
   '   ITEM ATTRIBUTES -- Size Master, Fabric, Price Point per item, from the raw\n'
   '   stock of "' + STOCK_NAME + '". Shape: { itemCode: [sizeMaster, fabric, pricePoint] }.\n'

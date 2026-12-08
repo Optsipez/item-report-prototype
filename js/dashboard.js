@@ -3283,6 +3283,58 @@ function dashWireScopeBar(root, rerender, slot){
     rerender();
   }));
 }
+/* ---------- CPC Corrections (user, 8-Dec-2026; only CPC_FIX_IDS, auth.js) ----------
+   CPC_FIX (js/cpc-fix.js, built by the import): every raw item but service codes whose CPC
+   should change. N and SOH > 0 -> A; B and SOH > 0 -> U; D/H/U and SOH <= 0 -> B, or ? when
+   PO Qty > 0 (a PO is open, so it can't be blocked: check it). Exported daily for updating. */
+const CPC_FIX_KINDS = [['', 'All'], ['N>A', 'N to A'], ['B>U', 'B to U'], ['>B', 'D / H / U to B'], ['?', '? (no stock, PO open)']];
+const cpcKind = r => r[8] === '?' ? '?' : r[8] === 'B' ? '>B' : r[7] + '>' + r[8];
+let cpcPick = '', cpcSearch = '';
+function cpcRows(){
+  const q = cpcSearch.trim().toLowerCase(), order = { 'N>A': 0, 'B>U': 1, '>B': 2, '?': 3 };
+  return (typeof CPC_FIX === 'undefined' ? [] : CPC_FIX)
+    .filter(r => (!cpcPick || cpcKind(r) === cpcPick) && (!q || r[0].toLowerCase().includes(q) || r[3].toLowerCase().includes(q)))
+    .sort((a, b) => order[cpcKind(a)] - order[cpcKind(b)] || a[1].localeCompare(b[1]) || a[2].localeCompare(b[2]) || a[0].localeCompare(b[0], undefined, { numeric: true }));
+}
+function cpcBodyHtml(rows){
+  if(!rows.length) return '<tr><td colspan="9" class="dash-empty">Nothing to correct here.</td></tr>';
+  const n = v => v ? dashInt(v) : '0';
+  return rows.map(r => '<tr><td class="l">' + dashEsc(r[1]) + '</td><td class="l">' + dashEsc(r[2]) + '</td><td class="l mono">' + dashEsc(r[0]) + '</td><td class="l">' + dashEsc(r[3]) + '</td>' +
+    '<td>' + n(r[4]) + '</td><td>' + n(r[5]) + '</td><td>' + n(r[6]) + '</td>' +
+    '<td class="c"><b>' + dashEsc(r[7]) + '</b></td><td class="c cpc-to' + (r[8] === '?' ? ' cpc-q' : '') + '"><b>' + dashEsc(r[8]) + '</b></td></tr>').join('');
+}
+function renderCpcFix(){
+  const root = document.getElementById('cpcRoot');
+  if(!root) return;
+  const all = typeof CPC_FIX === 'undefined' ? [] : CPC_FIX, cnt = {};
+  all.forEach(r => { const k = cpcKind(r); cnt[k] = (cnt[k] || 0) + 1; });
+  const rows = cpcRows();
+  root.innerHTML =
+    '<div class="dash-hero"><div class="dash-hero-line">' +
+      '<span class="dash-date">CPC Corrections</span>' +
+      '<h1 class="dash-greet">Items whose CPC should change</h1>' +
+      '<p class="dash-sub">N with stock becomes A · B with stock becomes U · D, H or U with no stock becomes B, or ? when a PO is still open (check it). ' +
+        'SOH is the app\'s SOH, a negative location counted as 0; PO Qty is IT\'s pending order qty. <span class="dash-asof">' + dashEsc(dashAsOfText()) + '.</span></p>' +
+    '</div></div>' +
+    '<section class="dash-card wide cpc-card"><div class="band-period">' +
+      '<div class="dash-seg" id="cpcSeg">' + CPC_FIX_KINDS.map(([k, l]) => '<button type="button" data-k="' + k + '"' + (cpcPick === k ? ' class="on"' : '') + '>' + dashEsc(l) + ' <span class="cpc-n">' + dashInt(k ? cnt[k] || 0 : all.length) + '</span></button>').join('') + '</div>' +
+      '<input type="search" id="cpcSearch" class="cpc-search" placeholder="Item code or description…" autocomplete="off" value="' + dashEsc(cpcSearch) + '">' +
+      '<button type="button" class="dash-btn" id="cpcExport">Export to Excel</button></div>' +
+      '<div class="dash-table-scroll cpc-scroll"><table class="dash-table cpc-table"><thead><tr><th class="l">Category</th><th class="l">Department</th><th class="l">SKU</th><th class="l">Description</th>' +
+        '<th>Navision Qty</th><th>SOH</th><th>PO Qty</th><th class="c">CPC</th><th class="c">Corrected CPC</th></tr></thead>' +
+        '<tbody id="cpcBody">' + cpcBodyHtml(rows) + '</tbody></table></div></section>';
+  root.querySelectorAll('#cpcSeg [data-k]').forEach(b => b.addEventListener('click', () => { cpcPick = b.dataset.k; renderCpcFix(); }));
+  root.querySelector('#cpcSearch').addEventListener('input', e => { cpcSearch = e.target.value; root.querySelector('#cpcBody').innerHTML = cpcBodyHtml(cpcRows()); });
+  root.querySelector('#cpcExport').addEventListener('click', () => withExportPassword(() => {
+    const list = cpcRows(), label = (CPC_FIX_KINDS.find(k => k[0] === cpcPick) || CPC_FIX_KINDS[0])[1];
+    downloadXlsx('CPC Corrections ' + STOCK_AS_OF + '.xlsx', 'CPC Corrections', { title: 'CPC Corrections',
+      subtitle: dashInt(list.length) + ' items   ·   ' + label + (cpcSearch.trim() ? '   ·   Search: ' + cpcSearch.trim() : '') + '   ·   ' + dashAsOfText(),
+      header: ['Category', 'Department', 'SKU', 'Description', 'Navision Qty', 'SOH', 'PO Qty', 'CPC', 'Corrected CPC'],
+      types: ['text', 'text', 'center', 'text', 'int', 'int', 'int', 'center', 'center'], widths: [18, 24, 11, 46, 12, 10, 10, 7, 13],
+      rows: list.map(r => [r[1], r[2], r[0], r[3], r[4], r[5], r[6], r[7], r[8]]) });
+  }));
+}
+
 // Restore whatever the URL points at -- here rather than in app.js because
 // this is the last script to load, so every view's renderer now exists.
 applyRoute(routeFromHash());
