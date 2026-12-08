@@ -130,10 +130,12 @@ const DASH_ACC_COLS = [
 const accSlug = t => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
 // With a group row above (SIM PIM, Option Count) a column's key is '<group>.<column>', and
 // 'base.g.<group>' switches the whole group; group headings shrink or go with their columns.
+// a row's cells less the hierarchy bracket cells (class acc-x, Option Count), which no column switch touches
+const accCells = r => [...r.cells].filter(c => !c.classList.contains('acc-x'));
 const accLeafKeys = t => {
   const rows = [...t.tHead.rows], leaf = rows[rows.length - 1], grp = rows.length > 1 ? rows[0] : null, gOf = [];
-  if(grp){ let i = 0; [...grp.cells].forEach(th => { const k = th.dataset.k || accSlug(th.textContent); for(let j = 0; j < th.colSpan; j++) gOf[i++] = k; }); }
-  return { leaf, grp, keys: [...leaf.cells].map((th, i) => [gOf[i] || '', th.dataset.k || accSlug(th.firstChild && th.firstChild.textContent)]) };
+  if(grp){ let i = 0; accCells(grp).forEach(th => { const k = th.dataset.k || accSlug(th.textContent); for(let j = 0; j < th.colSpan; j++) gOf[i++] = k; }); }
+  return { leaf, grp, keys: accCells(leaf).map((th, i) => [gOf[i] || '', th.dataset.k || accSlug(th.firstChild && th.firstChild.textContent)]) };
 };
 function accDropCols(root){
   root.querySelectorAll('table[data-cols]').forEach(t => {
@@ -141,8 +143,8 @@ function accDropCols(root){
     const base = t.dataset.cols, { leaf, grp, keys } = accLeafKeys(t);
     const kill = keys.map(([g, k], i) => [i, g ? !canSeeAcc(base + '.g.' + g) || !canSeeAcc(base + '.c.' + g + '.' + k) : !!k && !canSeeAcc(base + '.c.' + k)]).filter(x => x[1]).map(x => x[0]);
     if(!kill.length) return;
-    if(grp){ let i = 0; [...grp.cells].forEach(th => { const span = th.colSpan, n = kill.filter(k => k >= i && k < i + span).length; i += span; if(n === span) th.remove(); else th.colSpan = span - n; }); }
-    kill.reverse(); [leaf, ...[...t.tBodies].flatMap(b => [...b.rows]), ...(t.tFoot ? [...t.tFoot.rows] : [])].forEach(r => kill.forEach(i => { if(r.cells[i]) r.cells[i].remove(); }));
+    if(grp){ let i = 0; accCells(grp).forEach(th => { const span = th.colSpan, n = kill.filter(k => k >= i && k < i + span).length; i += span; if(n === span) th.remove(); else th.colSpan = span - n; }); }
+    kill.reverse(); [leaf, ...[...t.tBodies].flatMap(b => [...b.rows]), ...(t.tFoot ? [...t.tFoot.rows] : [])].forEach(r => { const cs = accCells(r); kill.forEach(i => { if(cs[i]) cs[i].remove(); }); });
   });
 }
 // Sales Dashboard: hidden in place (its block switches count cells by position). Only headings
@@ -1819,16 +1821,45 @@ function optTableHtml(C){
   const heads = (list, tone) => list.map((t, i) => th(t, '', (i ? '' : 'band-split ') + tone)).join('');
   const needTh = '<th class="po-sortable opt-nd' + (optSort ? ' sorted' : '') + '" title="Options − benchmark, only PUDAs with a benchmark. Click to sort (again to reverse, a third time to clear)">Need' +
     (optSort ? ' <span class="po-sort-ind">' + (optSort === 1 ? '&#9650;' : '&#9660;') + '</span>' : '') + '</th>';
-  return '<div class="band-wrap opt-wrap"><table class="dash-table band-table opt-table" data-cols="options.table"><thead>' +
-    '<tr class="band-grp"><th></th><th colspan="5">Stock &amp; sales</th><th colspan="3" class="band-split">Options</th><th colspan="4" class="band-split">Cover (months)</th>' +
+  // Hierarchy brackets (user, 8-Dec-2026, as on the SIM PIM graphs): below By Category every row sits under a
+  // bracket per level above it, Category outermost. Categories F, A, K, M, W, O, S, departments by code, the
+  // other levels biggest SOH first; inside a bracket the rows keep their own order (SOH, or the Need sort).
+  const depth = L ? Math.max(0, OPT_LEVELS.findIndex(([k]) => k === L[0])) : OPT_LEVELS.length;
+  const catCode = it => salesCatOf(it['Catg Code'], it['Department Desc']);
+  const PARENT = [
+    { key: catCode, label: it => (SALES_DEPTS.find(d => d[0] === catCode(it)) || [])[1] || (catCode(it) === 'M' ? 'Mattress' : it['Category'] || catCode(it)), rank: it => { const i = SALES_SCOPES.ALL.cats.indexOf(catCode(it)); return i < 0 ? 99 : i; } },
+    { key: it => it['Department Desc'] || '', label: it => it['Department Desc'] || '(blank)', rank: it => Number(it['Department Code']) || 999 },
+    { key: it => it['Group Desc'] || '', label: it => it['Group Desc'] || '(blank)' },
+    { key: it => it['Sub Group Desc'] || '', label: it => it['Sub Group Desc'] || '(blank)' },
+    { key: it => it['PUDA Desc'] || '', label: it => it['PUDA Desc'] || '(blank)' },
+  ].slice(0, depth);
+  const path = r => PARENT.map(P => P.key(r.it)), pk = (r, j) => path(r).slice(0, j + 1).join('\u0001');
+  const tot = {}; C.list.forEach(r => PARENT.forEach((_, j) => { tot[pk(r, j)] = (tot[pk(r, j)] || 0) + r.soh; }));
+  const pos = new Map(C.list.map((r, i) => [r, i]));
+  const list = !depth ? C.list : C.list.slice().sort((a, b) => {
+    const pa = path(a), pb = path(b);
+    for(let j = 0; j < PARENT.length; j++){
+      if(pa[j] === pb[j]) continue;
+      const d = PARENT[j].rank ? PARENT[j].rank(a.it) - PARENT[j].rank(b.it) : tot[pk(b, j)] - tot[pk(a, j)];
+      return d || String(pa[j]).localeCompare(String(pb[j]));
+    }
+    return !optSort && L && L[0] === 'dept' ? simDeptRank(a) - simDeptRank(b) : pos.get(a) - pos.get(b);
+  });
+  const run = (i, j) => { let n = 1; while(i + n < list.length && pk(list[i + n], j) === pk(list[i], j)) n++; return n; };
+  const brCells = i => PARENT.map((P, j) => i && pk(list[i - 1], j) === pk(list[i], j) ? '' :
+    '<td class="acc-x opt-br lv' + j + '" rowspan="' + run(i, j) + '" style="left:' + j * 26 + 'px" title="' + dashEsc(OPT_LEVELS[j][1] + ': ' + P.label(list[i].it)) + '"><div><span>' + dashEsc(P.label(list[i].it)) + '</span></div></td>').join('');
+  const brHead = depth ? '<th class="acc-x opt-br-h" colspan="' + depth + '"></th>' : '';
+  const nameLeft = depth ? ' style="left:' + depth * 26 + 'px"' : '';
+  return '<div class="band-wrap opt-wrap"><table class="dash-table band-table opt-table' + (depth ? ' opt-tree' : '') + '" data-cols="options.table"><thead>' +
+    '<tr class="band-grp">' + brHead + '<th></th><th colspan="5">Stock &amp; sales</th><th colspan="3" class="band-split">Options</th><th colspan="4" class="band-split">Cover (months)</th>' +
       '<th colspan="4" class="band-split opt-up">Upcoming order options</th><th colspan="' + fut.length + '" class="band-split opt-fu">Future order options (Pending, by ETA)</th>' +
       '<th colspan="4" class="band-split opt-up">Upcoming order qty</th><th colspan="' + fut.length + '" class="band-split opt-fu">Future order qty (Pending, by ETA)</th></tr>' +
-    '<tr><th class="l">' + dashEsc(L ? L[1] : 'Item') + '</th>' + th('Items') + th('SOH') + th('On order', 'Open PO qty, cancelled POs left out') + th('Avg sold', 'All Products AVG (13 months); CPC N: on-order qty × 30%') + th('3M Avg', 'Units a month, last 3 complete months') +
+    '<tr>' + brHead + '<th class="l"' + nameLeft + '>' + dashEsc(L ? L[1] : 'Item') + '</th>' + th('Items') + th('SOH') + th('On order', 'Open PO qty, cancelled POs left out') + th('Avg sold', 'All Products AVG (13 months); CPC N: on-order qty × 30%') + th('3M Avg', 'Units a month, last 3 complete months') +
       th('Avbl options', 'Items with SOH at least 60% of their Avg; CPC N never counts', 'band-split opt-av') + th('Bench&shy;mark', 'Benchmark options per PUDA (Option CDGSP upload); summed for the levels above', 'opt-bh') + needTh +
       th('SIM@3M', 'SOH ÷ 3M Avg', 'band-split') + th('SIM', 'SOH ÷ Avg sold') + th('PIM', 'On order ÷ Avg sold') + '<th data-k="baltoarrange" title="Options still to find locally, after upcoming orders">Bal Options 2 arrange</th>' +
       heads(OPT_UPCOMING, 'opt-up') + heads(fut, 'opt-fu') + heads(OPT_UPCOMING, 'opt-up') + heads(fut, 'opt-fu') + '</tr></thead><tbody>' +
-    C.list.map(r => '<tr><td class="l">' + name(r) + '</td>' + cells(r) + '</tr>').join('') +
-    '<tr class="band-total"><td class="l"><b>Total</b></td>' + cells(T) + '</tr></tbody></table></div>';
+    list.map((r, i) => '<tr>' + brCells(i) + '<td class="l"' + nameLeft + '>' + name(r) + '</td>' + cells(r) + '</tr>').join('') +
+    '<tr class="band-total">' + (depth ? '<td class="acc-x opt-br-t" colspan="' + depth + '"></td>' : '') + '<td class="l"' + nameLeft + '><b>Total</b></td>' + cells(T) + '</tr></tbody></table></div>';
 }
 function renderOptions(){
   const root = document.getElementById('optRoot');
