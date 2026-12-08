@@ -2815,14 +2815,11 @@ let salesFrozen = false, optFrozen = false;   // Option Count has the same Freez
 const viewOn = id => document.getElementById(id).classList.contains('active');
 const salesFrozenWrap = () => salesFrozen && viewOn('viewSales') ? document.querySelector('#salesRoot .sales-vtable > .band-wrap')
   : optFrozen && viewOn('viewOpt') ? document.querySelector('#optRoot .opt-wrap') : null;
-// Option Count's table scrolls in its own box, sized to fit under the sticky filters,
-// so its headers stay in view when the page is scrolled down to it.
+// Option Count, not frozen: the table box is as tall as the table, growing and shrinking with
+// the selection (user, 8-Dec-2026); Freeze gives it a screen-high box with pinned headers instead.
 function optFitWrap(){
-  const w = document.querySelector('#optRoot .opt-wrap'), s = document.querySelector('#optRoot .dash-sticky');
-  if(!w || !viewOn('viewOpt')) return;
-  // the page's own space under the table, so at the page's end the box's top is still clear of the filters
-  const below = document.documentElement.scrollHeight - (w.getBoundingClientRect().bottom + window.scrollY);
-  w.style.maxHeight = Math.max(240, window.innerHeight - 56 - (s ? s.offsetHeight : 0) - below - 8) + 'px';
+  const w = document.querySelector('#optRoot .opt-wrap');
+  if(w) w.style.maxHeight = '';
 }
 function salesApplyFreeze(){
   const html = document.documentElement, wrap = salesFrozenWrap();
@@ -2843,14 +2840,6 @@ function salesApplyFreeze(){
   if(typeof syncTopbarWidth === 'function') syncTopbarWidth();
   wrap.style.maxHeight = Math.max(240, window.innerHeight - wrap.getBoundingClientRect().top - 14) + 'px';
 }
-// Option Count, not frozen: the wheel over the table moves the page first until the whole table box
-// (its last rows and side scrollbar) is on screen, then the table itself
-window.addEventListener('wheel', e => {
-  const w = e.target.closest && e.target.closest('#optRoot .opt-wrap');
-  if(!w || document.documentElement.classList.contains('sales-frozen') || e.deltaY <= 0) return;
-  const hidden = w.getBoundingClientRect().bottom - window.innerHeight;
-  if(hidden > 1 && window.scrollY + window.innerHeight < document.documentElement.scrollHeight - 1){ e.preventDefault(); window.scrollBy({ top: Math.min(e.deltaY, hidden + 8), behavior: 'instant' }); }
-}, { passive: false });
 window.addEventListener('hashchange', salesApplyFreeze);
 window.addEventListener('resize', salesApplyFreeze);
 window.addEventListener('wheel', e => {
