@@ -3388,6 +3388,10 @@ details[open] > .adm-acc-head .adm-acc-caret{transform:rotate(90deg);}
 #optRoot .dash-table tbody tr.band-total td.opt-av{background:#e2edfb;}
 #optRoot .dash-table tbody tr.band-total td.opt-bh{background:#ece8fb;}
 #optRoot .dash-table tbody tr.band-total td:is(.opt-nd,.opt-fu){background:#fbf1d9;}
+/* Bal Options 2 arrange: soft rose (user, 8-Dec-2026) */
+#optRoot .dash-table thead tr th.opt-bal{background:#fbe4ec;color:#9d174d;}
+#optRoot .dash-table tbody td.opt-bal{background:#fdf2f6;}
+#optRoot .dash-table tbody tr.band-total td.opt-bal{background:#fbe4ec;}
 #optRoot .dash-table tbody tr.band-total td.opt-up{background:#e3f6e8;}
 #optRoot .dash-table thead th.po-sortable{cursor:pointer;user-select:none;}
 #optRoot .dash-table thead th.po-sortable:hover{background:var(--s-200);}

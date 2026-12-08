@@ -1809,9 +1809,9 @@ function optTableHtml(C){
   const bmCells = r => !has(r) ? '<td class="opt-bm opt-bh">—</td><td class="opt-bm opt-nd">—</td>' :
     '<td class="opt-bh">' + dashInt(r.bench) + '</td><td class="opt-nd ' + (r.optB < r.bench ? 'bad' : 'good') + '">' + dashInt(r.optB - r.bench) + '</td>';
   const balCell = r => {
-    if(!has(r)) return '<td class="opt-bm">—</td>';
+    if(!has(r)) return '<td class="opt-bm opt-bal">—</td>';
     const need = r.optB - r.bench, up = r.upO.reduce((a, b) => a + b, 0);
-    return need < 0 && up >= -need ? '<td>Up-Come</td>' : up + need > 0 ? '<td>Ok</td>' : '<td class="bad">' + dashInt(up + need) + '</td>';
+    return need < 0 && up >= -need ? '<td class="opt-bal">Up-Come</td>' : up + need > 0 ? '<td class="opt-bal">Ok</td>' : '<td class="opt-bal bad">' + dashInt(up + need) + '</td>';
   };
   const cells = r => '<td>' + dashInt(r.items) + '</td><td>' + dashInt(r.soh) + '</td><td>' + dashInt(r.po) + '</td><td>' + dashInt(r.avg) + '</td><td>' + dashInt(r.avg3) + '</td>' +
     '<td class="band-split opt-num opt-av">' + dashInt(r.opt) + '</td>' + bmCells(r) +
@@ -1858,7 +1858,7 @@ function optTableHtml(C){
       '<th colspan="4" class="band-split opt-up">Upcoming order qty</th><th colspan="' + fut.length + '" class="band-split opt-fu">Future order qty (Pending, by ETA)</th></tr>' +
     '<tr>' + brHead + '<th class="l"' + nameLeft + '>' + dashEsc(L ? L[1] : 'Item') + '</th>' + th('Items') + th('SOH') + th('On order', 'Open PO qty, cancelled POs left out') + th('Avg sold', 'All Products AVG (13 months); CPC N: on-order qty × 30%') + th('3M Avg', 'Units a month, last 3 complete months') +
       th('Avbl options', 'Items with SOH at least 60% of their Avg; CPC N never counts', 'band-split opt-av') + th('Bench&shy;mark', 'Benchmark options per PUDA (Option CDGSP upload); summed for the levels above', 'opt-bh') + needTh +
-      th('SIM@3M', 'SOH ÷ 3M Avg', 'band-split') + th('SIM', 'SOH ÷ Avg sold') + th('PIM', 'On order ÷ Avg sold') + '<th data-k="baltoarrange" title="Options still to find locally, after upcoming orders">Bal Options 2 arrange</th>' +
+      th('SIM@3M', 'SOH ÷ 3M Avg', 'band-split') + th('SIM', 'SOH ÷ Avg sold') + th('PIM', 'On order ÷ Avg sold') + '<th data-k="baltoarrange" class="opt-bal" title="Options still to find locally, after upcoming orders">Bal Options 2 arrange</th>' +
       heads(OPT_UPCOMING, 'opt-up') + heads(fut, 'opt-fu') + heads(OPT_UPCOMING, 'opt-up') + heads(fut, 'opt-fu') + '</tr></thead><tbody>' +
     list.map((r, i) => '<tr>' + brCells(i) + '<td class="l"' + nameLeft + '>' + name(r) + '</td>' + cells(r) + '</tr>').join('') +
     '<tr class="band-total">' + (depth ? '<td class="acc-x opt-br-t" colspan="' + depth + '"></td>' : '') + '<td class="l"' + nameLeft + '><b>Total</b></td>' + cells(T) + '</tr></tbody></table></div>';
