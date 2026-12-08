@@ -2632,8 +2632,9 @@ function cmpHtml(){
   if(!dims.length) return '<p class="dash-empty">Nothing to compare is switched on for you. Please ask the admin.</p>';
   if(!dims.some(d => d[0] === cmp.dim)){ cmp.dim = dims[0][0]; cmp.picks = []; cmp.auto = true; }
   const P = salesPeriod(), D = cmpData(), last = cmpMonths() - 1;
-  // First visit: the last 12 complete months
-  if(cmp.from == null){ cmp.from = Math.max(0, P.done - 11); cmp.to = P.done; }
+  // First visit: To = the current month (till date when still running), From = 11 months before
+  // (user, 8-Dec-2026; was the last 12 complete months, so To sat on last month)
+  if(cmp.from == null){ cmp.from = Math.max(0, last - 11); cmp.to = last; }
   cmp.to = Math.min(cmp.to, last); cmp.from = Math.min(cmp.from, cmp.to);
   const isStore = cmp.dim === 'store', hasStock = D.stock && D.stock.size > 0;
   const measures = CMP_MEASURES.filter(m => (!isStore || !['qty', 'disc', 'asp'].includes(m[0])) && canSeeAcc('compare.m.' + m[0]));
