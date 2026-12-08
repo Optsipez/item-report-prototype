@@ -2379,10 +2379,11 @@ function salesSummaryHtml(){
   const T = C.T;
   // After the charts, one table at a time, switched by boxes as on the Stock Dashboard
   const thisYear = T.mCurN.reduce((a, v) => a + v, 0), deptCount = C.cats.reduce((a, c) => a + c.list.length, 0);
+  // the department and month boxes show no count, only their note (user, 8-Dec-2026)
   const views = [
     { id: 'margin', title: nc ? 'Net Sales and margin by month' : 'Net Sales, COGS and margin by month', value: dashCompact(thisYear), note: 'Net Sales ' + C.cy + ' so far, month by month', html: () => salesMonthlyMarginHtml(C, partial) },
-    { id: 'dept', title: 'Sales by department', value: dashInt(deptCount), note: 'departments, ' + per + ' ' + C.cy + ' against ' + (C.cy - 1), html: () => '<section class="dash-card wide tone-pos dash-bands"><h3>Sales by department <span>' + dashEsc(per) + ' ' + C.cy + ' and ' + (C.cy - 1) + ', then full year ' + (C.cy - 1) + '</span></h3>' + summaryTable('Department', summary, true) + '</section>' },
-    { id: 'month', title: 'Sales by month', value: dashInt(C.cats.length), note: (C.cats.length === 1 ? 'category' : 'categories') + ' month by month, against ' + (C.cy - 1), html: () => '<section class="dash-card wide tone-pos dash-bands"><h3>Sales by month <span>' + dashEsc(per) + ' ' + C.cy + ' and ' + (C.cy - 1) + ', then full year ' + (C.cy - 1) + '</span></h3>' + summaryTable('Month', byMonth) + '</section>' },
+    { id: 'dept', title: 'Sales by department', value: '', note: 'Departments, ' + per + ' ' + C.cy + ' against ' + (C.cy - 1), html: () => '<section class="dash-card wide tone-pos dash-bands"><h3>Sales by department <span>' + dashEsc(per) + ' ' + C.cy + ' and ' + (C.cy - 1) + ', then full year ' + (C.cy - 1) + '</span></h3>' + summaryTable('Department', summary, true) + '</section>' },
+    { id: 'month', title: 'Sales by month', value: '', note: (C.cats.length === 1 ? 'Category' : 'Categories') + ' month by month, against ' + (C.cy - 1), html: () => '<section class="dash-card wide tone-pos dash-bands"><h3>Sales by month <span>' + dashEsc(per) + ' ' + C.cy + ' and ' + (C.cy - 1) + ', then full year ' + (C.cy - 1) + '</span></h3>' + summaryTable('Month', byMonth) + '</section>' },
   ].filter(Boolean);
   for(let i = views.length - 1; i >= 0; i--) if(!views[i] || !canSeeAcc('sales.' + views[i].id)) views.splice(i, 1);   // Page Access
   if(views.length && !views.some(v => v.id === salesSummaryView)) salesSummaryView = views[0].id;
@@ -2393,7 +2394,7 @@ function salesSummaryHtml(){
     // The graphs sit above the tables, or beside them on a wide screen (CSS)
     '<div class="sales-sum-split"><div class="sales-sum-main">' +
     '<h2 class="dash-h">Tables <span class="dash-note">Click the boxes below to switch between the ' + views.length + ' tables.</span></h2>' +
-    '<div class="dash-tiles sales-view-tiles">' + views.map(v => '<button type="button" class="dash-tile sales-view' + (v.id === salesSummaryView ? ' on' : '') + '" data-view="' + v.id + '"><span class="dash-tile-k">' + dashEsc(v.title) + '</span><span class="dash-tile-v">' + dashEsc(v.value) + '</span><span class="dash-tile-n">' + dashEsc(v.note) + '</span></button>').join('') + '</div>' +
+    '<div class="dash-tiles sales-view-tiles">' + views.map(v => '<button type="button" class="dash-tile sales-view' + (v.id === salesSummaryView ? ' on' : '') + '" data-view="' + v.id + '"><span class="dash-tile-k">' + dashEsc(v.title) + '</span>' + (v.value ? '<span class="dash-tile-v">' + dashEsc(v.value) + '</span>' : '') + '<span class="dash-tile-n">' + dashEsc(v.note) + '</span></button>').join('') + '</div>' +
     (views.length ? views.find(v => v.id === salesSummaryView).html() : '<p class="dash-empty">No tables here are switched on for you.</p>') + '</div>' +
     '<div class="dash-grid sales-charts">' +
       salesChartCard('Net Sales by month', SC.label + ', this year vs last', salesLineChart(MONTHS, [{ name: String(C.cy), color: '--chart-a', vals: MONTHS.map((_, m) => C.cats.reduce((a, c) => a + c.months[m].cur.net, 0)) }, { name: String(C.cy - 1), color: '--chart-b', vals: salesLyLine(salesPeriod(), sumMonth)[0] }], salesLyLine(salesPeriod(), sumMonth)[1])) +
