@@ -551,8 +551,12 @@ body.view-dashboard .main{margin-left:0;padding-left:var(--sp-7);}
 /* All / KAF / WOS range switch: sits first in the Show me bar (and in All
    Products' toolbar and Item Lookup) -- same look as the field labels above it. */
 .dash-scope .dash-grp-field{flex:none;display:flex;flex-direction:column;gap:4px;}
-.dash-scope .dash-grp-field label.sim-consmat{flex:none;min-width:0;display:flex;flex-direction:row;align-items:center;gap:7px;margin-top:var(--sp-2);font-size:var(--fs-sm);font-weight:500;text-transform:none;letter-spacing:0;color:var(--ink-soft);cursor:pointer;white-space:nowrap;}
-.sim-consmat input{width:15px;height:15px;margin:0;accent-color:var(--primary);cursor:pointer;}
+/* the range switch keeps its own width when a longer field below widens the column */
+.dash-scope .dash-grp-field > .dash-seg{align-self:flex-start;}
+/* Consignment (+ Mattress) dropdown under the range switch (Option Count, SIM PIM): label beside the
+   select, wrapping to two lines, so the column stays two filter rows tall; select in the fields' text size */
+.dash-scope .dash-grp-field label.cons-sel{flex:none;flex-direction:row;align-items:center;gap:8px;max-width:170px;white-space:normal;line-height:1.3;}
+.dash-scope .dash-grp-field .cons-sel select{flex:none;width:auto;min-width:76px;height:36px;padding:0 8px;font-size:var(--fs-sm);font-weight:500;text-transform:none;letter-spacing:0;}
 .dash-grp-k{font-size:var(--fs-2xs);text-transform:uppercase;letter-spacing:.05em;font-weight:600;color:var(--ink-faint);}
 .cat-seg button{padding:7px 12px;}
 .dash-scope .cat-seg button{padding:8px 12px;}
