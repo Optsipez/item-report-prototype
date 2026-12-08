@@ -2061,9 +2061,9 @@ const salesByGrp = rows => rows.slice().sort((a, b) => a.grpRank - b.grpRank);
 function salesMultiBars(rows, series){   // rows: { label, vals: [...], texts: [...], grp? }, one bar per series
   const max = Math.max(1, ...rows.flatMap(r => r.vals));
   const bar = (v, c, text, name, label) => '<div class="sb-line" data-tip="' + dashEsc(label + '\n' + name + ': ' + text) + '"><span class="sb-fill" style="width:' + (Math.max(0, v) / max * 100).toFixed(1) + '%;background:var(' + c + ')"></span><em>' + dashEsc(text) + '</em></div>';
-  return salesLegend(series) + salesBarsBox(rows, rows.map(r => '<div class="sb-row"><span class="sb-k" title="' + dashEsc(r.label) + '">' + dashEsc(r.label) + '</span><div>' + series.map((s, i) => bar(r.vals[i], s[1], r.texts[i], s[0], r.label)).join('') + '</div></div>'));
+  return salesLegend(series) + salesBarsBox(rows, rows.map(r => '<div class="sb-row' + (r.on ? ' sales-pick' : '') + '"><span class="sb-k" title="' + dashEsc(r.label) + '">' + dashEsc(r.label) + '</span><div>' + series.map((s, i) => bar(r.vals[i], s[1], r.texts[i], s[0], r.label)).join('') + '</div></div>'));
 }
-const salesPairBars = (rows, a, b) => salesMultiBars(rows.map(r => ({ label: r.label, vals: [r.a, r.b], texts: [r.aText, r.bText], grp: r.grp })), [a, b]);
+const salesPairBars = (rows, a, b) => salesMultiBars(rows.map(r => ({ label: r.label, vals: [r.a, r.b], texts: [r.aText, r.bText], grp: r.grp, on: r.on })), [a, b]);
 function salesStackBars(rows, a, b){   // rows: { label, a, b, grp? } in months
   const max = Math.max(1, ...rows.map(r => r.a + r.b));
   return salesLegend([a, b]) + salesBarsBox(rows, rows.map(r => '<div class="sb-row single" data-tip="' + dashEsc(r.label + '\n' + a[0] + ': ' + r.a.toFixed(1) + '\n' + b[0] + ': ' + r.b.toFixed(1)) + '"><span class="sb-k" title="' + dashEsc(r.label) + '">' + dashEsc(r.label) + '</span><div class="sb-line"><span class="sb-stack" style="width:' + ((r.a + r.b) / max * 100).toFixed(1) + '%"><i style="flex:' + r.a.toFixed(2) + ';background:var(' + a[1] + ')"></i><i style="flex:' + r.b.toFixed(2) + ';background:var(' + b[1] + ')"></i></span><em>' + (r.a + r.b).toFixed(1) + '</em></div></div>'));
@@ -2258,17 +2258,19 @@ function salesStoresHtml(){
   const T = all.T, an = T.cur.net - T.cur.cNet;
   const top = [...stores].sort((a, b) => b.T.cur.net - a.T.cur.net)[0];
   const traded = stores.filter(s => s.T.prev.net > 0), up = traded.filter(s => s.T.cur.net > s.T.prev.net);
-  const shown = stores.map((s, i) => s.code === salesStoreShow ? section(s, all.T, i + 1) : '').join('');
+  // the store picked in Show is bolded wherever it appears on the page (user, 8-Dec-2026)
+  const shown = stores.map((s, i) => s.code === salesStoreShow ? section(s, all.T, i + 1).replace('<tr class="sales-section">', '<tr class="sales-section sales-pick">') : '').join('');
   const lineOf = byCode[salesStoreShow] || all;
+  const lineCard = (salesStoreShow ? html => html.replace('<span>' + dashEsc(lineOf.name) + ',', '<span><b class="sales-pick">' + dashEsc(lineOf.name) + '</b>,') : html => html);
   const charts = '<div class="dash-grid sales-charts">' +
-    salesChartCard('Net Sales by month', lineOf.name + ', this year vs last', salesLineChart(MONTHS, [{ name: String(P.cy), color: '--chart-a', vals: lineOf.months.map(M => M.cur.net) }, { name: String(P.cy - 1), color: '--chart-b', vals: salesLyLine(P, m => lineOf.months[m])[0] }], salesLyLine(P, m => lineOf.months[m])[1])) +
-    salesChartCard('Net Sales by store', salesPerLabel(P) + ' against the same months last year', salesPairBars([...stores].sort((a, b) => b.T.cur.net - a.T.cur.net).map(s => ({ label: s.name, a: s.T.cur.net, b: s.T.prev.net, aText: dashCompact(s.T.cur.net), bText: dashCompact(s.T.prev.net) })), [String(P.cy), '--chart-a'], [String(P.cy - 1), '--chart-b'])) +
+    lineCard(salesChartCard('Net Sales by month', lineOf.name + ', this year vs last', salesLineChart(MONTHS, [{ name: String(P.cy), color: '--chart-a', vals: lineOf.months.map(M => M.cur.net) }, { name: String(P.cy - 1), color: '--chart-b', vals: salesLyLine(P, m => lineOf.months[m])[0] }], salesLyLine(P, m => lineOf.months[m])[1]))) +
+    salesChartCard('Net Sales by store', salesPerLabel(P) + ' against the same months last year', salesPairBars([...stores].sort((a, b) => b.T.cur.net - a.T.cur.net).map(s => ({ label: s.name, a: s.T.cur.net, b: s.T.prev.net, aText: dashCompact(s.T.cur.net), bText: dashCompact(s.T.prev.net), on: s.code === salesStoreShow })), [String(P.cy), '--chart-a'], [String(P.cy - 1), '--chart-b'])) +
   '</div>';
   const H = salesWideHead('RSP Sales', 'Net Sales');
   return salesReportHead('Month on Month Sales Report', 'K+A+F+W+O+S, all stores and each store · ' + salesPerLabel(P) + ' against last year') +
     '<div class="dash-kpis">' + salesKpi('All Stores Net Sales', dashCompact(T.cur.net), salesPerLabel(P), '', 'AED ' + dashInt(T.cur.net)) + salesGrowthKpi('L-4-L Growth', T.cur.net, T.prev.net, 'on the same months last year') +
-      salesKpi('Margin', salesPct(an - (T.cur.cost - T.cur.cCost), an, 1), 'without consignment sales') + salesKpi('Top store', top.name, dashCompact(top.T.cur.net) + ' Net · ' + up.length + ' of ' + traded.length + ' stores growing') + '</div>' + charts +
-    '<section class="dash-card wide tone-pos dash-bands"><h3>' + (salesStoreShow ? dashEsc((byCode[salesStoreShow] || {}).name || '') + ' by month' : 'All stores, then each store') + ' <span>Jan to Dec, every category</span></h3><div class="band-wrap"><table class="dash-table band-table sales-table"><thead><tr class="band-grp"><th></th>' + H.grp + '</tr><tr><th class="l">Month</th>' + H.cols + '</tr></thead><tbody>' +
+      salesKpi('Margin', salesPct(an - (T.cur.cost - T.cur.cCost), an, 1), 'without consignment sales') + salesKpi('Top store', top.name, dashCompact(top.T.cur.net) + ' Net · ' + up.length + ' of ' + traded.length + ' stores growing', top.code === salesStoreShow ? 'sales-pick' : '') + '</div>' + charts +
+    '<section class="dash-card wide tone-pos dash-bands"><h3>' + (salesStoreShow ? '<b class="sales-pick">' + dashEsc((byCode[salesStoreShow] || {}).name || '') + '</b> by month' : 'All stores, then each store') + ' <span>Jan to Dec, every category</span></h3><div class="band-wrap"><table class="dash-table band-table sales-table"><thead><tr class="band-grp"><th></th>' + H.grp + '</tr><tr><th class="l">Month</th>' + H.cols + '</tr></thead><tbody>' +
     (salesStoreShow ? shown : section(all, all.T) + stores.map((s, i) => section(s, all.T, i + 1)).join('')) + '</tbody></table></div>' +
     '<p class="band-period-note sales-foot">' + 'Margin leaves consignment sales out, all values keep them in · ' + 'Months: Cont % and Rank within the store · Store totals: Cont % of all stores · YTD Growth: this year so far against all of last year, so months not reached show -100%.</p></section>';
 }

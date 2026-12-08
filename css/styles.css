@@ -2592,6 +2592,9 @@ table.year-matrix tr.year-row td{animation:popIn .22s cubic-bezier(.16,1,.3,1) b
 .sb-row{display:grid;grid-template-columns:130px minmax(0,1fr);gap:var(--sp-3);align-items:center;}
 .sb-row:hover .sb-k{color:var(--ink);font-weight:600;}
 .sb-k{color:var(--ink-soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+/* Stores month on month: the store picked in Show, bold wherever it appears */
+.sb-row.sales-pick .sb-k, b.sales-pick, .dash-kpi.sales-pick .dash-kpi-v{color:var(--ink);font-weight:800;}
+tr.sales-section.sales-pick td{font-weight:800;color:var(--ink);}
 .sb-line{display:flex;align-items:center;gap:6px;min-height:11px;}
 .sb-line + .sb-line{margin-top:2px;}
 .sb-fill{display:block;height:9px;min-width:1px;border-radius:0 4px 4px 0;}
