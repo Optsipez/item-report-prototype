@@ -1797,7 +1797,7 @@ function optTableHtml(C){
   const cover = (a, b) => b > 0 ? (Math.round(a / b * 10) / 10).toFixed(1) : '—';
   const n0 = v => v ? dashInt(v) : '<span class="opt-zero">0</span>';
   const name = r => !L ? '<b class="mono">' + dashEsc(r.k) + '</b> ' + dashEsc(r.it['Description'] || '') : '<b>' + dashEsc(L[0] === 'life' ? lifestyleLabel(r.k) : r.k || '(blank)') + '</b>';
-  // Need = options − benchmark (Cont % removed, user 1-Dec-2026); Bal to arrange as the sheet's
+  // Need = options − benchmark (Cont % removed, user 1-Dec-2026); Bal Options 2 arrange (was Bal to arrange) as the sheet's
   // W column: upcoming options cover the shortfall -> Up-Come, else Ok if they leave it positive,
   // else what is still short
   const has = r => r.bench != null;
@@ -1825,7 +1825,7 @@ function optTableHtml(C){
       '<th colspan="4" class="band-split opt-up">Upcoming order qty</th><th colspan="' + fut.length + '" class="band-split opt-fu">Future order qty (Pending, by ETA)</th></tr>' +
     '<tr><th class="l">' + dashEsc(L ? L[1] : 'Item') + '</th>' + th('Items') + th('SOH') + th('On order', 'Open PO qty, cancelled POs left out') + th('Avg sold', 'All Products AVG (13 months); CPC N: on-order qty × 30%') + th('3M Avg', 'Units a month, last 3 complete months') +
       th('Avbl options', 'Items with SOH at least 60% of their Avg; CPC N never counts', 'band-split opt-av') + th('Bench&shy;mark', 'Benchmark options per PUDA (Option CDGSP upload); summed for the levels above', 'opt-bh') + needTh +
-      th('SIM@3M', 'SOH ÷ 3M Avg', 'band-split') + th('SIM', 'SOH ÷ Avg sold') + th('PIM', 'On order ÷ Avg sold') + th('Bal to arrange', 'Options still to find locally, after upcoming orders') +
+      th('SIM@3M', 'SOH ÷ 3M Avg', 'band-split') + th('SIM', 'SOH ÷ Avg sold') + th('PIM', 'On order ÷ Avg sold') + '<th data-k="baltoarrange" title="Options still to find locally, after upcoming orders">Bal Options 2 arrange</th>' +
       heads(OPT_UPCOMING, 'opt-up') + heads(fut, 'opt-fu') + heads(OPT_UPCOMING, 'opt-up') + heads(fut, 'opt-fu') + '</tr></thead><tbody>' +
     C.list.map(r => '<tr><td class="l">' + name(r) + '</td>' + cells(r) + '</tr>').join('') +
     '<tr class="band-total"><td class="l"><b>Total</b></td>' + cells(T) + '</tr></tbody></table></div>';
@@ -1861,7 +1861,7 @@ function renderOptions(){
       ' <span>An item is an option when its SOH is at least 60% of its monthly Avg · CPC N never counts · 3M Avg over ' + dashEsc(per) + ' · each open PO line = 1 option</span></h3>' +
       '<div class="band-period"><div class="dash-seg" id="optSetSeg">' + SIM_CHART_LEVELS.map(([k, l]) => '<button type="button" data-set="' + k + '"' + (optTableSet === k ? ' class="on"' : '') + '>By ' + dashEsc(l) + '</button>').join('') + '</div>' +
         '<label class="sales-freeze opt-freeze"><input type="checkbox" id="optFreeze"' + (optFrozen ? ' checked' : '') + '> Freeze on this table: scrolling moves only the table, not the page</label></div>' +
-      (optBench.code.size ? '' : '<p class="band-period-note opt-note">Benchmark, Need and Bal to arrange fill in once the admin uploads the Option CDGSP sheet.</p>') +
+      (optBench.code.size ? '' : '<p class="band-period-note opt-note">Benchmark, Need and Bal Options 2 arrange fill in once the admin uploads the Option CDGSP sheet.</p>') +
       (C.list.length ? optTableHtml(C) : '<p class="dash-empty">Nothing matches these filters.</p>') + '</section>';
   if(!optHeaderCollapsed) dashWireScopeBar(root, renderOptions, OPT_SLOT);   // collapsed: no filter bar to wire (wiring it threw and left every button dead)
   accDropCols(root);   // Page Access columns
