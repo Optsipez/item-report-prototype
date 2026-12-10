@@ -2402,9 +2402,7 @@ function salesSummaryMonthsHtml(){
     '<section class="dash-card wide tone-pos dash-bands"><h3>' + (IS_OC ? 'OC Home' : '2XL Home') + ': monthly store sales summary, ' + cy + ' <span>' + dashEsc(D.store) + ' · Net Sales by month · click a month to mark it in the graph</span></h3>' +
     '<div class="band-wrap"><table class="dash-table band-table sales-table sales-msum"><thead><tr><th class="l">Monthly sales</th><th><i class="ssum-key" style="background:' + SSUM_CUR + '"></i>' + cy + '</th><th><i class="ssum-key" style="background:' + SSUM_PREV + '"></i>' + ly + '</th><th>Var %</th><th class="band-split"><i class="ssum-key" style="background:' + SSUM_CUR + '"></i>GP% : ' + cy + '</th><th><i class="ssum-key" style="background:' + SSUM_PREV + '"></i>GP% : ' + ly + '</th></tr></thead><tbody>' +
       rows + '<tr class="band-total sales-grand"><td class="l"><b>Total</b></td><td><b>' + salesMoney(D.tc) + '</b></td><td><b>' + salesMoney(D.tl) + '</b></td>' + vr(ssumVar(D.tc, D.tl)) +
-      '<td class="band-split"><b>' + ssumPct(D.gpC) + '</b></td><td><b>' + ssumPct(D.gpL) + '</b></td></tr></tbody></table></div>' +
-    '<p class="band-period-note sales-foot">Sales: Net Sales, every store, Muscat in AED (x 9.6); ' + ly + ' is its full month and full year. Var %: ' + cy + ' ÷ ' + ly + ' − 1. ' +
-      'GP%: the company\'s, whichever store is picked: each day 1 − cost ÷ net over the UAE stores without consignment sales, a month the average of its days, the Total the average of the months.</p></section>';
+      '<td class="band-split"><b>' + ssumPct(D.gpC) + '</b></td><td><b>' + ssumPct(D.gpL) + '</b></td></tr></tbody></table></div></section>';
 }
 
 function renderSalesSum(){
