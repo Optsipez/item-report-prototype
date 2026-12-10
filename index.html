@@ -13,30 +13,79 @@
 
 <div class="topbar">
   <div class="topbar-nav">
+    <button id="navToggle" class="tb-icon" type="button" aria-label="Open navigation" aria-controls="sideNav" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
     <div class="brand"><span class="dot"></span>Inventory Intelligence</div>
-    <div class="viewswitch">
-      <button id="navDash" data-acc="dashboard" class="active">Stock Dashboard</button>
-      <button id="navSim" data-acc="simpim">SIM PIM</button>
-      <button id="navOpt" data-acc="options">Option Count</button>
-      <button id="navSales" data-acc="sales">Sales Dashboard</button>
-      <button id="navSsum" data-acc="salessum">Sales Summary</button>
-      <button id="navCompare" data-acc="compare">Compare</button>
-      <button id="navAll" data-acc="all">All Products</button>
-      <button id="navGallery" data-acc="gallery">Pictures</button>
-      <button id="navLookup" data-acc="lookup">Item Lookup</button>
-      <button id="navTrip" data-acc="trip">Trip Requirement</button>
-      <button id="navPOData" data-acc="podata">PO Data</button>
-      <button id="navCpc" hidden title="CPC Corrections">CPC Fix</button>
-    </div>
+    <div id="pageCrumb" class="crumb" aria-live="polite"></div>
   </div>
   <div class="spacer"></div>
   <div class="topbar-right">
-    <div class="topbar-user">
-      <span id="topbarUserLabel"></span>
-      <button id="openPrimaryBtn" type="button" title="Open launcher">Menu</button>
-      <button id="logoutBtn" type="button">Log out</button>
-    </div>
+    <button id="navSearchBtn" class="tb-search" type="button" aria-label="Search pages (Ctrl+K)"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><span>Search pages</span><kbd>Ctrl K</kbd></button>
     <div class="env" title="Sample data from Navision_Report_Format.xlsx">Prototype · sample data</div>
+    <div class="topbar-user">
+      <button id="profileBtn" class="tb-profile" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="profileMenu"><span id="profileAvatar" class="tb-avatar"></span><span id="topbarUserLabel"></span><svg class="tb-caret" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+      <div id="profileMenu" class="tb-menu" role="menu" hidden>
+        <div id="profileMenuName" class="tb-menu-name"></div>
+        <button id="openPrimaryBtn" type="button" role="menuitem">All pages (launcher)</button>
+        <button id="logoutBtn" type="button" role="menuitem">Log out</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Left navigation: the page buttons keep their ids and data-acc (app.js routing, Page Access);
+     js/nav.js adds the groups' open/close, favourites, Ctrl+K search and the collapse/drawer. -->
+<nav id="sideNav" class="sidenav" aria-label="Pages">
+  <div class="sn-scroll">
+    <div class="sn-grp sn-favs" id="navFavGrp" hidden>
+      <div class="sn-head sn-head-static"><svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg><span>Favourites</span></div>
+      <div class="sn-items" id="navFavs"></div>
+    </div>
+    <div class="sn-grp" data-grp="overview">
+      <button class="sn-head" type="button"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg><span>Overview</span></button>
+      <div class="sn-items">
+        <div class="sn-row" data-acc="dashboard"><button id="navDash" class="active">Stock Dashboard</button></div>
+        <div class="sn-row" data-acc="simpim"><button id="navSim">SIM PIM</button></div>
+      </div>
+    </div>
+    <div class="sn-grp" data-grp="sales">
+      <button class="sn-head" type="button"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Sales &amp; Performance</span></button>
+      <div class="sn-items">
+        <div class="sn-row" data-acc="sales"><button id="navSales">Sales Dashboard</button></div>
+        <div class="sn-row" data-acc="salessum"><button id="navSsum">Sales Summary</button></div>
+        <div class="sn-row" data-acc="compare"><button id="navCompare">Compare</button></div>
+      </div>
+    </div>
+    <div class="sn-grp" data-grp="products">
+      <button class="sn-head" type="button"><svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></svg><span>Products &amp; Catalogue</span></button>
+      <div class="sn-items">
+        <div class="sn-row" data-acc="all"><button id="navAll">All Products</button></div>
+        <div class="sn-row" data-acc="gallery"><button id="navGallery">Pictures</button></div>
+        <div class="sn-row" data-acc="lookup"><button id="navLookup">Item Lookup</button></div>
+      </div>
+    </div>
+    <div class="sn-grp" data-grp="planning">
+      <button class="sn-head" type="button"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="17" rx="2"/><path d="M8 2.5v3M16 2.5v3M8 11h8M8 15.5h5"/></svg><span>Planning &amp; Purchasing</span></button>
+      <div class="sn-items">
+        <div class="sn-row" data-acc="options"><button id="navOpt">Option Count</button></div>
+        <div class="sn-row" data-acc="podata"><button id="navPOData">PO Data</button></div>
+      </div>
+    </div>
+    <div class="sn-grp" data-grp="ops">
+      <button class="sn-head" type="button"><svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3.5 17.5l3 3 5.8-5.8a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.5-.5-.5-2.5z"/></svg><span>Operations &amp; Tools</span></button>
+      <div class="sn-items">
+        <div class="sn-row" data-acc="trip"><button id="navTrip">Trip Requirement</button></div>
+        <div class="sn-row"><button id="navCpc" hidden title="CPC Corrections">CPC Fix</button></div>
+      </div>
+    </div>
+  </div>
+  <button id="navCollapse" class="sn-collapse" type="button" aria-label="Collapse navigation"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg><span>Collapse</span></button>
+</nav>
+<div id="navBackdrop" class="sn-backdrop" hidden></div>
+
+<div id="pageSearch" class="psearch" hidden>
+  <div class="psearch-box" role="dialog" aria-modal="true" aria-label="Search pages">
+    <div class="psearch-in"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="pageSearchInput" type="text" placeholder="Type a page name…" autocomplete="off" role="combobox" aria-expanded="true" aria-controls="pageSearchList"><kbd>Esc</kbd></div>
+    <ul id="pageSearchList" class="psearch-list" role="listbox"></ul>
   </div>
 </div>
 
@@ -467,6 +516,7 @@
 <script src="js/dashboard.js"></script>
 <script src="js/po-upload.js"></script>
 <script src="js/option-upload.js"></script>
+<script src="js/nav.js"></script>
 
 </body>
 </html>

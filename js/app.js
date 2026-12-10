@@ -802,6 +802,7 @@ function setView(view){
   if(isAll || isGal) renderGrid();
   if(isTrip) renderTrip();
   if(typeof syncTopbarWidth === 'function') syncTopbarWidth();
+  if(typeof navSync === 'function') navSync(view);
 }
 
 /* Drag-to-resize the filter rail — the only way to reclaim screen width
