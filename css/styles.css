@@ -3532,3 +3532,15 @@ table.grid tbody tr.row-item td.grp-pofut{background:#fffaf0;}
 .sales-tip.html .tt-h{font-weight:700;margin-bottom:2px;}
 .sales-tip.html b.pos{color:#15803d;} .sales-tip.html b.neg{color:#dc2626;}
 .sales-tip.html i{color:var(--ink-faint);font-style:normal;}
+
+/* Sales Summary polish (10-Dec-2026, second spec) */
+.ssum-chart-box{overflow-x:auto;-webkit-overflow-scrolling:touch;}
+.ssum-chart-box .ssum-chart{min-width:640px;}
+#ssumRoot .ssum-kpis .dash-kpi-v{font-variant-numeric:tabular-nums;letter-spacing:-.01em;}
+#ssumRoot .ssum-kpis .dash-kpi-n{font-variant-numeric:tabular-nums;}
+#ssumRoot table.sales-msum td{font-variant-numeric:tabular-nums;}
+#ssumRoot table.sales-msum th .ssum-key{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;vertical-align:0;}
+#ssumRoot table.sales-msum tbody tr:not(.band-total):nth-child(even) > td{background:#fafbfc;}
+#ssumRoot table.sales-msum tbody tr:not(.band-total):hover > td{background:var(--row-hover);}
+#ssumRoot table.sales-msum td.sales-g{white-space:nowrap;}
+@media (max-width:700px){ #ssumRoot .ssum-perf{padding:var(--sp-4) var(--sp-3);} #ssumRoot .ssum-perf h3 span{display:block;margin-top:2px;} #ssumRoot .ssum-chart .ax{font-size:16px;} #ssumRoot .ssum-kpis .dash-kpi-v{font-size:22px;white-space:nowrap;} }

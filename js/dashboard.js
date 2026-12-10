@@ -2320,6 +2320,7 @@ function ssumData(){
 }
 const ssumPct = v => v == null ? '—' : (v * 100).toFixed(2) + '%';
 const ssumVar = (a, b) => a == null ? null : b > 0 ? (a / b - 1) * 100 : NaN;   // null: not reached; NaN: "x"
+const ssumVarText = v => isNaN(v) ? 'x' : (v < 0 ? '▼ ' : v > 0 ? '▲ +' : '') + v.toFixed(1) + '%';
 // Monthly Performance (spec 10-Dec-2026): Net Sales = grouped columns this year (blue) / last year (grey) on one
 // scale; GP% = two lines. Months not reached are missing, not 0. The running month is partial: hatched column,
 // hollow point, a note. Hover gives the month's figures; click picks the month (also picked from the table).
@@ -2328,12 +2329,11 @@ function ssumChart(D){
   const W = 1000, H = 330, L = 60, R = 16, T = 26, B = 30, n = 12, gw = (W - L - R) / n;
   const x = i => L + gw * i, y0 = H - B;
   const run = D.months.find(r => r.partial);
-  const tipVar = r => { const v = ssumVar(r.cur, r.prev); return v == null ? '' : '<div>Var %: <b class="' + (isNaN(v) ? '' : v < 0 ? 'neg' : 'pos') + '">' + (isNaN(v) ? 'x' : (v > 0 ? '+' : '') + v.toFixed(1) + '%') + '</b>' + (r.partial ? ' <i>(partial month)</i>' : '') + '</div>'; };
+  const tipVar = r => { const v = ssumVar(r.cur, r.prev); return v == null ? '' : '<div>Var %: <b class="' + (isNaN(v) ? '' : v < 0 ? 'neg' : 'pos') + '">' + ssumVarText(v) + '</b>' + (r.partial ? ' <i>(partial month)</i>' : '') + '</div>'; };
   const head = r => '<div class="tt-h">' + dashEsc(r.name) + (r.partial ? ' · ' + D.cy + ': 1–' + D.runDay + ' ' + dashEsc(r.name) + ' only' : '') + '</div>';
-  const tip = r => ssumView === 'net'
-    ? head(r) + '<div>' + D.cy + ' Net Sales: <b>' + (r.cur == null ? 'not yet' : dashInt(r.cur)) + '</b></div><div>' + D.ly + ' Net Sales: <b>' + dashInt(r.prev) + '</b></div>' + tipVar(r) +
-      '<div>GP% ' + D.cy + ': <b>' + ssumPct(r.gpCur) + '</b> · ' + D.ly + ': <b>' + ssumPct(r.gpPrev) + '</b></div>'
-    : head(r) + '<div>GP% ' + D.cy + ': <b>' + ssumPct(r.gpCur) + '</b></div><div>GP% ' + D.ly + ': <b>' + ssumPct(r.gpPrev) + '</b></div>';
+  // the same figures in both views, whatever is on file for the month
+  const tip = r => head(r) + '<div>' + D.cy + ' Net Sales: <b>' + (r.cur == null ? 'not yet' : 'AED ' + dashInt(r.cur)) + '</b></div><div>' + D.ly + ' Net Sales: <b>AED ' + dashInt(r.prev) + '</b></div>' + tipVar(r) +
+    '<div>GP% ' + D.cy + ': <b>' + ssumPct(r.gpCur) + '</b> · ' + D.ly + ': <b>' + ssumPct(r.gpPrev) + '</b></div>';
   let scale, grid = '', marks = '';
   if(ssumView === 'net'){
     const top = Math.max(1, ...D.months.flatMap(r => [r.cur || 0, r.prev]));
@@ -2365,22 +2365,25 @@ function ssumChart(D){
   const defs = '<defs><pattern id="ssumHatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="' + SSUM_CUR + '" fill-opacity=".28"/><line x1="0" y1="0" x2="0" y2="6" stroke="' + SSUM_CUR + '" stroke-width="2.5"/></pattern></defs>';
   const legend = '<div class="sales-legend"><span><i style="background:' + SSUM_CUR + '"></i>' + D.cy + (ssumView === 'gp' ? ' GP%' : ' Net Sales') + '</span><span><i style="background:' + SSUM_PREV + '"></i>' + D.ly + (ssumView === 'gp' ? ' GP%' : ' Net Sales') + '</span>' +
     (run ? '<span><i class="ssum-key-part' + (ssumView === 'gp' ? ' pt' : '') + '"></i>' + dashEsc(run.name) + ' ' + D.cy + ': 1–' + D.runDay + ' ' + dashEsc(run.name) + ' (partial)</span>' : '') + '</div>';
-  return legend + '<svg class="sales-line ssum-chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Monthly ' + (ssumView === 'gp' ? 'GP%' : 'Net Sales') + ', ' + D.cy + ' against ' + D.ly + '">' + defs + sel + grid + marks + labels + hits + '</svg>' +
+  return legend + '<div class="ssum-chart-box"><svg class="sales-line ssum-chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Monthly ' + (ssumView === 'gp' ? 'GP%' : 'Net Sales') + ', ' + D.cy + ' against ' + D.ly + '">' + defs + sel + grid + marks + labels + hits + '</svg></div>' +
     (run ? '<p class="band-period-note ssum-note">* ' + dashEsc(run.name) + ' ' + D.cy + ' covers 1–' + D.runDay + ' ' + dashEsc(run.name) + ' only, against the whole of ' + dashEsc(run.name) + ' ' + D.ly + ': not a like-for-like month.</p>' : '');
 }
 function salesSummaryMonthsHtml(){
   const D = ssumData(), cy = D.cy, ly = D.ly;
-  const vr = v => v == null ? '<td class="sales-g">—</td>' : isNaN(v) ? '<td class="sales-g">x</td>' : '<td class="sales-g ' + (v < 0 ? 'neg' : 'pos') + '">' + (v > 0 ? '+' : '') + v.toFixed(1) + '%</td>';
+  const vr = v => v == null ? '<td class="sales-g">—</td>' : isNaN(v) ? '<td class="sales-g">x</td>' : '<td class="sales-g ' + (v < 0 ? 'neg' : 'pos') + '">' + ssumVarText(v) + '</td>';
   const rows = D.months.map(r => '<tr data-m="' + r.m + '"' + (r.m === ssumMonth ? ' class="ssum-sel"' : '') + '><td class="l">' + dashEsc(r.name) + (r.partial ? ' <span class="band-period-note">till ' + dashEsc(dashDate(SALES_AS_OF)) + '</span>' : '') + '</td>' +
     '<td><b>' + (r.cur == null ? '—' : salesMoney(r.cur)) + '</b></td><td>' + salesMoney(r.prev) + '</td>' + vr(ssumVar(r.cur, r.prev)) +
     '<td class="band-split">' + ssumPct(r.gpCur) + '</td><td>' + ssumPct(r.gpPrev) + '</td></tr>').join('');
-  return '<div class="dash-kpis">' + salesKpi(D.store + ' · ' + cy, dashCompact(D.tc), 'Jan to ' + dashDate(SALES_AS_OF), '', 'AED ' + dashInt(D.tc)) + salesKpi(D.store + ' · ' + ly, dashCompact(D.tl), 'full year', '', 'AED ' + dashInt(D.tl)) +
-      salesGrowthKpi('Var %', D.tc, D.tl, 'this year so far against all of last year') + salesKpi('GP% ' + cy, ssumPct(D.gpC), 'company, last year ' + ssumPct(D.gpL)) + '</div>' +
+  const diff = D.tc - D.tl;
+  return '<div class="dash-kpis ssum-kpis">' + salesKpi(D.store + ' · Net Sales ' + cy, 'AED ' + dashCompact(D.tc), 'AED ' + dashInt(D.tc) + ' · Jan to ' + dashDate(SALES_AS_OF)) +
+      salesKpi(D.store + ' · Net Sales ' + ly, 'AED ' + dashCompact(D.tl), 'AED ' + dashInt(D.tl) + ' · full year') +
+      salesGrowthKpi('Var % ' + cy + ' vs ' + ly, D.tc, D.tl, (diff < 0 ? '−' : '+') + 'AED ' + dashInt(Math.abs(diff)) + ' · so far against all of ' + ly) +
+      salesKpi('GP% ' + cy + ' · company', ssumPct(D.gpC), ly + ': ' + ssumPct(D.gpL) + ' · ' + (D.gpC != null && D.gpL != null ? ((D.gpC - D.gpL) * 100 >= 0 ? '+' : '−') + Math.abs((D.gpC - D.gpL) * 100).toFixed(2) + ' pts' : '')) + '</div>' +
     '<section class="dash-card wide ssum-perf"><h3>Monthly Performance <span>' + dashEsc(D.store) + (ssumView === 'gp' ? ' · GP% is the company\'s, whichever store is picked' : ' · Net Sales by month') + '</span></h3>' +
       '<div class="dash-seg ssum-seg" id="ssumViewSeg" role="group" aria-label="Graph">' + [['net', 'Net Sales'], ['gp', 'Gross Profit %']].map(([k, l]) => '<button type="button" data-v="' + k + '" class="' + (ssumView === k ? 'on' : '') + '">' + l + '</button>').join('') + '</div>' +
       ssumChart(D) + '</section>' +
     '<section class="dash-card wide tone-pos dash-bands"><h3>2XL Home: monthly store sales summary, ' + cy + ' <span>' + dashEsc(D.store) + ' · Net Sales by month · click a month to mark it in the graph</span></h3>' +
-    '<div class="band-wrap"><table class="dash-table band-table sales-table sales-msum"><thead><tr><th class="l">Monthly sales</th><th>' + cy + '</th><th>' + ly + '</th><th>Var %</th><th class="band-split">GP% : ' + cy + '</th><th>GP% : ' + ly + '</th></tr></thead><tbody>' +
+    '<div class="band-wrap"><table class="dash-table band-table sales-table sales-msum"><thead><tr><th class="l">Monthly sales</th><th><i class="ssum-key" style="background:' + SSUM_CUR + '"></i>' + cy + '</th><th><i class="ssum-key" style="background:' + SSUM_PREV + '"></i>' + ly + '</th><th>Var %</th><th class="band-split"><i class="ssum-key" style="background:' + SSUM_CUR + '"></i>GP% : ' + cy + '</th><th><i class="ssum-key" style="background:' + SSUM_PREV + '"></i>GP% : ' + ly + '</th></tr></thead><tbody>' +
       rows + '<tr class="band-total sales-grand"><td class="l"><b>Total</b></td><td><b>' + salesMoney(D.tc) + '</b></td><td><b>' + salesMoney(D.tl) + '</b></td>' + vr(ssumVar(D.tc, D.tl)) +
       '<td class="band-split"><b>' + ssumPct(D.gpC) + '</b></td><td><b>' + ssumPct(D.gpL) + '</b></td></tr></tbody></table></div>' +
     '<p class="band-period-note sales-foot">Sales: Net Sales, every store, Muscat in AED (x 9.6); ' + ly + ' is its full month and full year. Var %: ' + cy + ' ÷ ' + ly + ' − 1. ' +
