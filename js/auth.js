@@ -154,7 +154,7 @@ function accSheet(){
   if(h === '' || h === 'dashboard') return 'dashboard';
   if(h.indexOf('item=') === 0 || h === 'lookup') return 'lookup';
   if(h.indexOf('po=') === 0 || h.indexOf('podata') === 0) return 'podata';
-  return { pictures: 'gallery', simpim: 'simpim', options: 'options', sales: 'sales', compare: 'compare', trip: 'trip', cpcfix: 'cpcfix' }[h] || 'all';
+  return { pictures: 'gallery', simpim: 'simpim', options: 'options', sales: 'sales', compare: 'compare', trip: 'trip', cpcfix: 'cpcfix', salessum: 'salessum' }[h] || 'all';
 }
 const ACC_VENDOR_KEY = { all: 'all.c.vendorname', podata: 'podata.c.vendorname', lookup: 'lookup.f.vendorname' };
 function canSeeVendorName(){ const s = accSheet(); return CURRENT_ROLE === 'admin' || canSeeAcc(ACC_VENDOR_KEY[s] || s + '.vendorname'); }
@@ -182,9 +182,10 @@ const ACC_TREE = [
     cols: () => [{ title: 'Columns', cols: [['options.table.c.stocksales.items', 'Items'], ['options.table.c.stocksales.soh', 'SOH'], ['options.table.c.stocksales.onorder', 'On order'], ['options.table.c.stocksales.avgsold', 'Avg sold'], ['options.table.c.stocksales.3mavg', '3M Avg'], ['options.table.c.options.avbloptions', 'Avbl options'], ['options.table.c.options.benchmark', 'Benchmark'], ['options.table.c.options.need', 'Need'], ['options.table.c.covermonths.sim3m', 'SIM@3M'], ['options.table.c.covermonths.sim', 'SIM'], ['options.table.c.covermonths.pim', 'PIM'], ['options.table.c.covermonths.baltoarrange', 'Bal Options 2 arrange']] },
       { title: 'Month-by-month blocks (one switch each)', cols: [['options.table.g.upcomingorderoptions', 'Upcoming order options'], ['options.table.g.futureorderoptionspendingbyeta', 'Future order options'], ['options.table.g.upcomingorderqty', 'Upcoming order qty'], ['options.table.g.futureorderqtypendingbyeta', 'Future order qty']] }] },
   { k: 'sales', label: 'Sales Dashboard', items: [['summary', 'Summary tab'], ['margin', 'Summary: Net Sales, COGS and margin by month'], ['dept', 'Summary: Sales by department'], ['month', 'Summary: Sales by month'],
-      ['stock', 'Sales & Stock tab'], ['stores', 'Stores Month on Month tab'], ['msum', 'Sales Summary tab'], ['cogs', 'COGS and Margin AED (No = the buyers’ “Sales Dashboard”; Margin % stays)'], ['vendorname', 'Vendor names (filters)']],
+      ['stock', 'Sales & Stock tab'], ['stores', 'Stores Month on Month tab'], ['cogs', 'COGS and Margin AED (No = the buyers’ “Sales Dashboard”; Margin % stays)'], ['vendorname', 'Vendor names (filters)']],
     cols: () => [{ title: 'Blocks (every Sales table)', cols: [['sales.g.cy', 'Sales L-4-L, this year'], ['sales.g.ly', 'Sales L-4-L, last year'], ['sales.g.ytd', 'YTD Sales, last year'], ['sales.g.simpim', 'SIM / PIM (Sales & Stock tab)'], ['sales.g.stockcost', 'Stock Cost (Sales & Stock tab)'], ['sales.g.stockqty', 'Stock Qty (Sales & Stock tab)'], ['sales.g.stockopt', 'Stock Options (Sales & Stock tab)']] },
       { title: 'Measures (in every block they appear in)', cols: [['sales.c.cost', 'Sales Cost'], ['sales.c.rsp', 'RSP Sales / Sales Was'], ['sales.c.net', 'Net Sales / Sales Now'], ['sales.c.margin', 'Margin %'], ['sales.c.cont', 'Cont %'], ['sales.c.rank', 'Rank'], ['sales.c.l4l', 'L4L Growth'], ['sales.c.ytdg', 'YTD Growth']] }] },
+  { k: 'salessum', label: 'Sales Summary', items: [] },
   { k: 'compare', label: 'Compare', items: [['picks', 'Top list / your picks'], ['chart', 'Chart over time'], ['drivers', 'What moved Net Sales'], ['movers', 'Biggest movers'], ['table', 'The numbers table'], ['export', 'Export to Excel button']],
     cols: () => typeof CMP_DIMS === 'undefined' ? [] : [{ title: 'Compare by (the Compare list)', cols: CMP_DIMS.map(d => ['compare.d.' + d[0], d[1]]) },
       { title: 'Measures (COGS and Margin AED replace the old COGS & Margin AED switch here)', cols: CMP_MEASURES.map(m => ['compare.m.' + m[0], m[1]]) },
@@ -312,6 +313,7 @@ const PRIMARY_VIEWS = [
   { label: 'Option Count',     desc: 'Options in stock and on order, by PUDA',       hash: 'options',   roles: ['buyer', 'manager', 'ceo'] },
   // One page, two versions by role (salesNoCogs() in dashboard.js): buyers get it without COGS or margin
   { label: 'Sales Dashboard',  desc: 'Sales, margin and stock by department',       hash: 'sales',     roles: ['buyer', 'manager', 'ceo'] },
+  { label: 'Sales Summary',    desc: 'Monthly store sales, this year against last, with GP%', hash: 'salessum', roles: ['buyer', 'manager', 'ceo'] },
   { label: 'Compare',          desc: 'PUDA vs PUDA, vendor vs vendor, store vs store', hash: 'compare',   roles: ['buyer', 'manager', 'ceo'] },
   { label: 'All Products',    desc: 'Every item with its stock, sales and pricing', hash: 'products',  roles: ['buyer', 'manager', 'ceo'] },
   { label: 'Pictures',         desc: 'Item pictures with stock and orders, by filter', hash: 'pictures', roles: ['buyer', 'manager', 'ceo'] },

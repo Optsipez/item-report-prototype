@@ -234,7 +234,8 @@ button{font-family:inherit;}
   .topbar-nav{gap:var(--sp-3);padding-right:var(--sp-3);}
   .viewswitch button{padding:0 7px;}
 }
-@media (max-width:1380px){ .viewswitch button{font-size:12px;padding:0 5px;} }
+@media (max-width:1600px){ .viewswitch button{font-size:12px;padding:0 5px;} }   /* 1600 (was 1380) since Sales Summary got its own button, 10-Dec-2026 */
+@media (max-width:1440px){ .topbar .viewswitch{gap:2px;} .viewswitch button{font-size:11.5px;padding:0 3px;} }
 
 /* ===== Layout =====
    Not display:grid any more. A wide grid still overflows and the whole PAGE
@@ -2452,7 +2453,7 @@ table.year-matrix tr.year-row td{animation:popIn .22s cubic-bezier(.16,1,.3,1) b
 .sales-table td.sales-g.neg{color:#dc2626;}
 .sales-foot{display:block;margin:var(--sp-2) 0 0;}
 /* full screen width for the wide reports */
-:is(#salesRoot,#compareRoot).dash{max-width:none;}
+:is(#salesRoot,#compareRoot,#ssumRoot).dash{max-width:none;}
 .sales-tabs{margin-bottom:var(--sp-4);}
 /* Sales Dashboard tabs as boxes (user, 1-Dec-2026): easier to spot than underlined text */
 .tabs.sales-tabs{border-bottom:0;gap:8px;flex-wrap:wrap;}
@@ -2466,8 +2467,8 @@ table.year-matrix tr.year-row td{animation:popIn .22s cubic-bezier(.16,1,.3,1) b
 .sales-report-head{margin:var(--sp-2) 0 var(--sp-4);}
 .sales-report-head h2{margin:0;font-size:19px;font-weight:700;letter-spacing:-.01em;color:var(--ink);}
 .sales-report-head p{margin:3px 0 0;font-size:var(--fs-sm);color:var(--ink-soft);}
-:is(#salesRoot,#compareRoot) .dash-card + .dash-card{margin-top:var(--sp-5);}
-:is(#salesRoot,#compareRoot){--chart-a:#a3781d;--chart-b:#0284c7;--chart-up:#047857;--chart-down:#fb7185;}
+:is(#salesRoot,#compareRoot,#ssumRoot) .dash-card + .dash-card{margin-top:var(--sp-5);}
+:is(#salesRoot,#compareRoot,#ssumRoot){--chart-a:#a3781d;--chart-b:#0284c7;--chart-up:#047857;--chart-down:#fb7185;}
 #compareRoot{--cmp-1:#a3781d;--cmp-2:#0284c7;--cmp-3:#7c3aed;--cmp-4:#047857;--cmp-5:#db2777;--cmp-6:#ea580c;   /* 1-6 pass the colour-blind check in this order */
   --cmp-7:#06b6d4;--cmp-8:#64748b;--cmp-9:#84cc16;--cmp-10:#1e3a8a;}   /* 7-10 lean on the rank number too */
 #compareRoot{--chart-up:#047857;--chart-down:#fb7185;}
@@ -2561,7 +2562,7 @@ table.year-matrix tr.year-row td{animation:popIn .22s cubic-bezier(.16,1,.3,1) b
 .cmp-move-add:hover{border-color:var(--primary);color:var(--primary);}
 .cmp-move-in{justify-self:end;font-size:var(--fs-xs);color:var(--ink-faint);}
 .cmp-export{float:right;margin-left:var(--sp-3);padding:3px 10px;font-size:var(--fs-xs);}
-:is(#salesRoot,#compareRoot) .sales-charts{margin-bottom:var(--sp-5);}
+:is(#salesRoot,#compareRoot,#ssumRoot) .sales-charts{margin-bottom:var(--sp-5);}
 /* Summary: graphs above the tables; on a wide screen, stacked in a column beside them */
 .sales-sum-split{display:grid;grid-template-columns:minmax(0,1fr);}
 .sales-sum-split > .sales-charts{order:-1;}
@@ -2577,7 +2578,7 @@ table.year-matrix tr.year-row td{animation:popIn .22s cubic-bezier(.16,1,.3,1) b
   /* frozen: the page is scrolled down to the table, so the graphs stay pinned beside it */
   html.sales-frozen .sales-sum-split > .sales-charts{position:sticky;top:64px;max-height:calc(100vh - 78px);overflow-y:auto;}
 }
-:is(#salesRoot,#compareRoot) .sales-charts .dash-card + .dash-card{margin-top:0;}
+:is(#salesRoot,#compareRoot,#ssumRoot) .sales-charts .dash-card + .dash-card{margin-top:0;}
 .sales-legend{display:flex;gap:var(--sp-4);margin:0 0 var(--sp-3);font-size:var(--fs-xs);color:var(--ink-soft);}
 .sales-legend span{display:inline-flex;align-items:center;gap:6px;}
 .sales-legend i{width:12px;height:12px;border-radius:3px;display:block;}
@@ -2617,29 +2618,29 @@ tr.sales-section.sales-pick td{font-weight:800;color:var(--ink);}
 .sb-axis span.clip::after{content:"";position:absolute;top:-2px;bottom:-2px;right:14px;width:6px;background:var(--panel);transform:skewX(-20deg);}
 .sales-tip{position:fixed;z-index:50;display:none;pointer-events:none;white-space:pre-line;max-width:280px;padding:6px 10px;font-size:var(--fs-xs);line-height:1.45;font-variant-numeric:tabular-nums;color:var(--ink);background:var(--panel);border:1px solid var(--s-300);border-radius:var(--r-sm);box-shadow:var(--sh-md,0 6px 18px rgba(15,23,42,.14));}
 .sales-tip::first-line{font-weight:700;}
-:is(#salesRoot,#compareRoot) .sales-filter-card{margin-bottom:var(--sp-4);padding:var(--sp-4) var(--sp-5);background:#e7ebf1;border-color:#cdd4de;}
+:is(#salesRoot,#compareRoot,#ssumRoot) .sales-filter-card{margin-bottom:var(--sp-4);padding:var(--sp-4) var(--sp-5);background:#e7ebf1;border-color:#cdd4de;}
 .sales-filter-card .sales-filters{margin:0;}
 .sales-blocks{margin-bottom:var(--sp-3);align-items:flex-start;}
 .sales-table td.sales-neg{color:var(--neg);}
 .sales-filters input{padding:6px 10px;font:inherit;font-size:var(--fs-sm);text-transform:none;letter-spacing:0;color:var(--ink);border:1px solid var(--line-strong);border-radius:var(--r-sm);width:190px;}
 .sales-filters input:focus{outline:none;border-color:var(--primary);box-shadow:var(--ring);}
 /* All Products / PO Data table look: slate gradient header, hairlines, header and first column stay put */
-:is(#salesRoot,#compareRoot) .band-wrap{max-height:calc(100vh - 84px);overflow:auto;border:1px solid var(--s-300);border-radius:var(--r-md);}
-:is(#salesRoot,#compareRoot) .sales-table{border-collapse:separate;border-spacing:0;}
-:is(#salesRoot,#compareRoot) .sales-table td,:is(#salesRoot,#compareRoot) .sales-table th{border:0;border-right:1px solid var(--s-300);border-bottom:1px solid var(--s-300);}
-:is(#salesRoot,#compareRoot) .sales-table td{padding:7px 10px;}
-:is(#salesRoot,#compareRoot) .sales-table td.band-split,:is(#salesRoot,#compareRoot) .sales-table th.band-split{border-left:2px solid var(--s-400);}
-:is(#salesRoot,#compareRoot) .sales-table thead th{
+:is(#salesRoot,#compareRoot,#ssumRoot) .band-wrap{max-height:calc(100vh - 84px);overflow:auto;border:1px solid var(--s-300);border-radius:var(--r-md);}
+:is(#salesRoot,#compareRoot,#ssumRoot) .sales-table{border-collapse:separate;border-spacing:0;}
+:is(#salesRoot,#compareRoot,#ssumRoot) .sales-table td,:is(#salesRoot,#compareRoot,#ssumRoot) .sales-table th{border:0;border-right:1px solid var(--s-300);border-bottom:1px solid var(--s-300);}
+:is(#salesRoot,#compareRoot,#ssumRoot) .sales-table td{padding:7px 10px;}
+:is(#salesRoot,#compareRoot,#ssumRoot) .sales-table td.band-split,:is(#salesRoot,#compareRoot,#ssumRoot) .sales-table th.band-split{border-left:2px solid var(--s-400);}
+:is(#salesRoot,#compareRoot,#ssumRoot) .sales-table thead th{
   position:sticky;top:0;z-index:2;
   background:linear-gradient(180deg,var(--subhead-top),var(--subhead));
   color:var(--subhead-ink);font-weight:700;font-size:var(--fs-2xs);letter-spacing:.04em;
   padding:8px 10px;line-height:1.25;vertical-align:bottom;border-bottom:2px solid var(--subhead-line);
 }
-:is(#salesRoot,#compareRoot) .sales-table thead tr.band-grp th{height:30px;box-sizing:border-box;background:var(--s-200);color:var(--s-700);text-align:center;letter-spacing:.08em;padding:6px 10px;border-bottom:1px solid var(--s-300);}
-:is(#salesRoot,#compareRoot) .sales-table thead tr.band-grp + tr th{top:30px;}
-:is(#salesRoot,#compareRoot) .sales-table th:first-child,:is(#salesRoot,#compareRoot) .sales-table td:first-child{position:sticky;left:0;z-index:1;background:var(--panel);border-right:2px solid var(--s-400);min-width:150px;}
-:is(#salesRoot,#compareRoot) .sales-table thead th:first-child{z-index:3;background:linear-gradient(180deg,var(--subhead-top),var(--subhead));}
-:is(#salesRoot,#compareRoot) .sales-table thead tr.band-grp th:first-child{background:var(--s-200);}
+:is(#salesRoot,#compareRoot,#ssumRoot) .sales-table thead tr.band-grp th{height:30px;box-sizing:border-box;background:var(--s-200);color:var(--s-700);text-align:center;letter-spacing:.08em;padding:6px 10px;border-bottom:1px solid var(--s-300);}
+:is(#salesRoot,#compareRoot,#ssumRoot) .sales-table thead tr.band-grp + tr th{top:30px;}
+:is(#salesRoot,#compareRoot,#ssumRoot) .sales-table th:first-child,:is(#salesRoot,#compareRoot,#ssumRoot) .sales-table td:first-child{position:sticky;left:0;z-index:1;background:var(--panel);border-right:2px solid var(--s-400);min-width:150px;}
+:is(#salesRoot,#compareRoot,#ssumRoot) .sales-table thead th:first-child{z-index:3;background:linear-gradient(180deg,var(--subhead-top),var(--subhead));}
+:is(#salesRoot,#compareRoot,#ssumRoot) .sales-table thead tr.band-grp th:first-child{background:var(--s-200);}
 /* Category then Department, both held in place when the table scrolls sideways; the Category column is light yellow */
 #salesRoot .sales-table.has-cat th:first-child,#salesRoot .sales-table.has-cat td:first-child{box-sizing:border-box;width:74px;min-width:74px;max-width:74px;white-space:normal;text-align:left;border-right:1px solid var(--s-300);padding-left:8px;padding-right:6px;}
 #salesRoot .sales-table.has-cat th:nth-child(2),#salesRoot .sales-table.has-cat td:nth-child(2){position:sticky;left:74px;z-index:1;min-width:128px;border-right:2px solid var(--s-400);}
@@ -2648,12 +2649,12 @@ tr.sales-section.sales-pick td{font-weight:800;color:var(--ink);}
 #salesRoot .sales-table.has-cat tbody tr:not(.band-total) td:nth-child(2){background:var(--panel);}
 #salesRoot .sales-table.has-cat tbody tr:not(.band-total) td.sales-cat:first-child{background:var(--primary-weak);font-weight:600;color:var(--ink);}
 #salesRoot .sales-table.has-cat tbody tr:not([class]):hover > td:nth-child(2){background:var(--row-hover);}
-:is(#salesRoot,#compareRoot) .sales-table tbody tr:not([class]):hover > td{background:var(--row-hover);}
-:is(#salesRoot,#compareRoot) .sales-table tr.sales-section td{background:var(--s-100);font-weight:700;color:var(--ink);padding-top:8px;padding-bottom:8px;border-right:0;}
-:is(#salesRoot,#compareRoot) .sales-table tr.sales-section td:first-child{box-shadow:inset 3px 0 0 var(--primary);}
-:is(#salesRoot,#compareRoot) .sales-table tr.band-total td,:is(#salesRoot,#compareRoot) .sales-table tr.band-total td:first-child{background:var(--sunken);font-weight:700;border-bottom-color:var(--s-400);}
+:is(#salesRoot,#compareRoot,#ssumRoot) .sales-table tbody tr:not([class]):hover > td{background:var(--row-hover);}
+:is(#salesRoot,#compareRoot,#ssumRoot) .sales-table tr.sales-section td{background:var(--s-100);font-weight:700;color:var(--ink);padding-top:8px;padding-bottom:8px;border-right:0;}
+:is(#salesRoot,#compareRoot,#ssumRoot) .sales-table tr.sales-section td:first-child{box-shadow:inset 3px 0 0 var(--primary);}
+:is(#salesRoot,#compareRoot,#ssumRoot) .sales-table tr.band-total td,:is(#salesRoot,#compareRoot,#ssumRoot) .sales-table tr.band-total td:first-child{background:var(--sunken);font-weight:700;border-bottom-color:var(--s-400);}
 /* Net Sales, COGS and margin by month: four lines per department, ruled off after Margin % */
-:is(#salesRoot,#compareRoot) .mg-controls{margin:0 0 var(--sp-4);}
+:is(#salesRoot,#compareRoot,#ssumRoot) .mg-controls{margin:0 0 var(--sp-4);}
 #salesClearAll:disabled{opacity:.45;cursor:default;}
 .sales-freeze{display:inline-flex;align-items:center;gap:7px;margin:0 0 var(--sp-2) 28px;font-size:var(--fs-sm);font-weight:500;color:var(--ink-soft);cursor:pointer;}
 .sales-freeze input{width:15px;height:15px;margin:0;accent-color:var(--primary);cursor:pointer;}
@@ -2669,12 +2670,12 @@ html.sales-frozen{overflow:hidden;}
 /* each department's Net Sales line light green; Total blocks stay as they are */
 #salesRoot .sales-table.mg-table tbody tr.mg-line:not(.mg-sub):not(.band-total) td:not(.sales-cat){background:var(--soldby-2026);}
 #salesRoot .sales-table.mg-table td.l,#salesRoot .sales-table.mg-table th.l{padding-left:10px;}
-:is(#salesRoot,#compareRoot) .mg-table td.l small{display:block;font-size:var(--fs-2xs);font-weight:500;color:var(--ink-faint);}
-:is(#salesRoot,#compareRoot) .mg-table tr.mg-sub td.l{padding-left:22px;font-size:var(--fs-xs);color:var(--ink-soft);}
-:is(#salesRoot,#compareRoot) .mg-table tr.mg-sub td{color:var(--ink-soft);}
-:is(#salesRoot,#compareRoot) .mg-table tr.mg-end td{border-bottom:2px solid var(--s-400);}
-:is(#salesRoot,#compareRoot) .mg-table tr.mg-line:hover > td{background:var(--row-hover);}
-:is(#salesRoot,#compareRoot) .sales-table tr.sales-grand td,:is(#salesRoot,#compareRoot) .sales-table tr.sales-grand td:first-child{background:var(--subhead);border-top:2px solid var(--subhead-line);border-bottom:2px solid var(--subhead-line);}
+:is(#salesRoot,#compareRoot,#ssumRoot) .mg-table td.l small{display:block;font-size:var(--fs-2xs);font-weight:500;color:var(--ink-faint);}
+:is(#salesRoot,#compareRoot,#ssumRoot) .mg-table tr.mg-sub td.l{padding-left:22px;font-size:var(--fs-xs);color:var(--ink-soft);}
+:is(#salesRoot,#compareRoot,#ssumRoot) .mg-table tr.mg-sub td{color:var(--ink-soft);}
+:is(#salesRoot,#compareRoot,#ssumRoot) .mg-table tr.mg-end td{border-bottom:2px solid var(--s-400);}
+:is(#salesRoot,#compareRoot,#ssumRoot) .mg-table tr.mg-line:hover > td{background:var(--row-hover);}
+:is(#salesRoot,#compareRoot,#ssumRoot) .sales-table tr.sales-grand td,:is(#salesRoot,#compareRoot,#ssumRoot) .sales-table tr.sales-grand td:first-child{background:var(--subhead);border-top:2px solid var(--subhead-line);border-bottom:2px solid var(--subhead-line);}
 
 /* ============================================================
    Admin console (js/admin.js): the admin's whole screen. Navy sidebar like

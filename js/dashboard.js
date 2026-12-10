@@ -2287,7 +2287,7 @@ function salesStoresHtml(){
     (salesStoreShow ? shown : section(all, all.T) + stores.map((s, i) => section(s, all.T, i + 1)).join('')) + '</tbody></table></div>' +
     '<p class="band-period-note sales-foot">' + 'Margin leaves consignment sales out, all values keep them in · ' + 'Months: Cont % and Rank within the store · Store totals: Cont % of all stores · YTD Growth: this year so far against all of last year, so months not reached show -100%.</p></section>';
 }
-/* ---------- Sales Summary (user, 10-Dec-2026): the first table of the "Summary" sheet in
+/* ---------- Sales Summary page (user, 10-Dec-2026; its own page, not a Sales Dashboard tab): the first table of the "Summary" sheet in
    "2XL FURNITURE SALES REPORT 2026", built from our data so it follows every refresh.
      Store picker (Total or one store) -> by month: this year, last year, Var % = this / last - 1
      ("x" when last year is 0). Sales = Net (Tot NET, MOMAN x 9.6), every line (SALES_DEPT_ROWS).
@@ -2320,8 +2320,7 @@ function salesSummaryMonthsHtml(){
   }).join('');
   const gpAvg = y => avg(MONTHS.map((_, m) => gp(y, m)).filter(v => v != null));
   const store = salesSumStore ? (SALES_STORE_NAMES.find(x => x[0] === salesSumStore) || [salesSumStore, salesSumStore])[1] : 'Total';
-  return salesReportHead('Sales Summary', '2XL Home monthly store sales summary ' + cy + ' · ' + store) +
-    '<div class="dash-kpis">' + salesKpi(store + ' · ' + cy, dashCompact(tc), 'Jan to ' + dashDate(SALES_AS_OF), '', 'AED ' + dashInt(tc)) + salesKpi(store + ' · ' + ly, dashCompact(tl), 'full year', '', 'AED ' + dashInt(tl)) +
+  return '<div class="dash-kpis">' + salesKpi(store + ' · ' + cy, dashCompact(tc), 'Jan to ' + dashDate(SALES_AS_OF), '', 'AED ' + dashInt(tc)) + salesKpi(store + ' · ' + ly, dashCompact(tl), 'full year', '', 'AED ' + dashInt(tl)) +
       salesGrowthKpi('Var %', tc, tl, 'this year so far against all of last year') + salesKpi('GP% ' + cy, pct(gpAvg(cy)), 'company, last year ' + pct(gpAvg(ly))) + '</div>' +
     '<section class="dash-card wide tone-pos dash-bands"><h3>2XL Home: monthly store sales summary, ' + cy + ' <span>' + dashEsc(store) + ' · Net Sales by month</span></h3>' +
     '<div class="band-wrap"><table class="dash-table band-table sales-table sales-msum"><thead><tr><th class="l">Monthly sales</th><th>' + cy + '</th><th>' + ly + '</th><th>Var %</th><th class="band-split">GP% : ' + cy + '</th><th>GP% : ' + ly + '</th></tr></thead><tbody>' +
@@ -2329,6 +2328,18 @@ function salesSummaryMonthsHtml(){
       '<td class="band-split"><b>' + pct(gpAvg(cy)) + '</b></td><td><b>' + pct(gpAvg(ly)) + '</b></td></tr></tbody></table></div>' +
     '<p class="band-period-note sales-foot">Sales: Net Sales, every store, Muscat in AED (x 9.6); ' + ly + ' is its full month and full year. Var %: ' + cy + ' ÷ ' + ly + ' − 1. ' +
       'GP%: the company\'s, whichever store is picked: each day 1 − cost ÷ net over the UAE stores without consignment sales, a month the average of its days, the Total the average of the months.</p></section>';
+}
+
+function renderSalesSum(){
+  const root = document.getElementById('ssumRoot');
+  if(!root) return;
+  root.innerHTML =
+    '<div class="dash-hero"><div class="dash-title-block"><h1 class="dash-title">Sales Summary</h1>' +
+      '<p class="dash-meta">2XL Home monthly store sales summary<span class="dash-meta-dot">·</span><span class="dash-asof">' + dashEsc(dashAsOfText()) + '</span></p></div></div>' +
+    '<div class="band-period sales-controls"><label>Store<select id="salesSumStore"><option value="">Total</option>' +
+      SALES_STORE_NAMES.map(([c, n]) => '<option value="' + c + '"' + (c === salesSumStore ? ' selected' : '') + '>' + dashEsc(n) + '</option>').join('') + '</select></label></div>' +
+    salesSummaryMonthsHtml();
+  root.querySelector('#salesSumStore').addEventListener('change', e => { salesSumStore = e.target.value; renderSalesSum(); });
 }
 
 /* Net Sales, COGS, Cont % and Margin % by month, four lines per department.
@@ -2919,7 +2930,7 @@ function renderCompare(){
 // The one Clear: every filter and choice on every tab of the Sales Dashboard back to
 // its start, staying on the tab that's open.
 const salesDefaultView = () => salesNoCogs() ? 'dept' : 'margin';
-const salesIsClear = () => !salesFrozen && salesScope === 'KAF' && salesSummaryView === salesDefaultView() && salesToMonth == null && salesAvgMonths === 3 && !salesStoreShow && !salesSumStore && !salesHiddenBlocks.size &&
+const salesIsClear = () => !salesFrozen && salesScope === 'KAF' && salesSummaryView === salesDefaultView() && salesToMonth == null && salesAvgMonths === 3 && !salesStoreShow && !salesHiddenBlocks.size &&
   !Object.values(salesStockScope).some(Boolean) && Object.keys(SALES_MG_DEFAULTS).every(k => salesMg[k] === SALES_MG_DEFAULTS[k]);
 /* Freeze: the table's card is brought up under the top bar, the table fills the rest
    of the screen, the page stops moving, and scrolling anywhere moves the table (its
@@ -2965,7 +2976,7 @@ window.addEventListener('wheel', e => {
 }, { passive: false });
 function salesClearAll(){
   salesFrozen = false;
-  salesScope = 'KAF'; salesSummaryView = salesDefaultView(); salesToMonth = null; salesAvgMonths = 3; salesStoreShow = ''; salesSumStore = '';
+  salesScope = 'KAF'; salesSummaryView = salesDefaultView(); salesToMonth = null; salesAvgMonths = 3; salesStoreShow = '';
   salesHiddenBlocks.clear();
   Object.keys(salesStockScope).forEach(k => { salesStockScope[k] = ''; });
   salesMg = { ...SALES_MG_DEFAULTS };
@@ -2975,7 +2986,7 @@ function renderSales(){
   const root = document.getElementById('salesRoot');
   if(!root) return;
   const P = salesPeriod();
-  const tabs = [['summary', SALES_SCOPES[salesScope].label + ' Summary'], ['stock', 'Sales & Stock'], ['stores', 'Stores Month on Month'], ['msum', 'Sales Summary']].filter(t => canSeeAcc('sales.' + t[0]));   // Page Access
+  const tabs = [['summary', SALES_SCOPES[salesScope].label + ' Summary'], ['stock', 'Sales & Stock'], ['stores', 'Stores Month on Month']].filter(t => canSeeAcc('sales.' + t[0]));   // Page Access
   if(!tabs.length){ root.innerHTML = '<p class="dash-empty">Nothing on this page is switched on for you. Please ask the admin.</p>'; return; }
   if(!tabs.some(t => t[0] === salesTab)) salesTab = tabs[0][0];
   const avgPer = dashMonthLabel(P.done - salesAvgMonths + 1) + ' – ' + dashMonthLabel(P.done);
@@ -2989,12 +3000,10 @@ function renderSales(){
       '<p class="dash-meta">' + (salesNoCogs() ? 'Sales and stock reports' : 'Sales, margin and stock reports') + '<span class="dash-meta-dot">·</span><span class="dash-asof">' + dashEsc(dashAsOfText()) + '</span></p></div>' +
       '<button type="button" class="dash-btn ghost' + (salesIsClear() ? '" disabled' : ' filters-active-btn"') + ' id="salesClearAll"' + ' title="Reset every filter and choice on this dashboard">Clear</button></div>' +
     '<div class="tabs sales-tabs" id="salesTabs">' + tabs.map(([k, l]) => '<button type="button" data-t="' + k + '" class="tab-btn' + (k === salesTab ? ' active' : '') + '">' + dashEsc(l) + '</button>').join('') + '</div>' +
-    (salesTab === 'msum' ? '<div class="band-period sales-controls"><label>Store<select id="salesSumStore"><option value="">Total</option>' +
-      SALES_STORE_NAMES.map(([c, n]) => '<option value="' + c + '"' + (c === salesSumStore ? ' selected' : '') + '>' + dashEsc(n) + '</option>').join('') + '</select></label></div>' :
     '<div class="band-period sales-controls"><label>January to<select id="salesTo">' + MONTHS.slice(0, P.lastTo + 1).map((m, i) => '<option value="' + i + '"' + (i === P.to ? ' selected' : '') + '>' + m + '</option>').join('') +
       (P.runTo >= 0 ? '<option value="' + P.runTo + '"' + (P.to === P.runTo ? ' selected' : '') + '>' + MONTHS[P.runTo] + ' (till ' + dashEsc(dashDate(SALES_AS_OF)) + ')</option>' : '') + '</select></label>' +
-    extra + '<span class="band-period-note">L-4-L: the same months in both years, every store' + (P.lyPart ? '; ' + MONTHS[P.to] + ' last year only to ' + dashEsc(dashDate(SALES_LY_TO)) : '') + '</span></div>') +
-    (salesTab === 'stock' ? salesStockHtml() : salesTab === 'stores' ? salesStoresHtml() : salesTab === 'msum' ? salesSummaryMonthsHtml() : salesSummaryHtml());
+    extra + '<span class="band-period-note">L-4-L: the same months in both years, every store' + (P.lyPart ? '; ' + MONTHS[P.to] + ' last year only to ' + dashEsc(dashDate(SALES_LY_TO)) : '') + '</span></div>' +
+    (salesTab === 'stock' ? salesStockHtml() : salesTab === 'stores' ? salesStoresHtml() : salesSummaryHtml());
   salesApplyBlocks(root);
   accHideCols(root);   // Page Access columns (after the block switches, which reset cells)
   // Every table also carries its heading down its left side, read bottom to top
@@ -3010,8 +3019,7 @@ function renderSales(){
   salesApplyFreeze();
   if(!root.dataset.tips){ root.dataset.tips = '1'; salesWireTips(root); }
   root.querySelectorAll('#salesBlocks button').forEach(b => b.addEventListener('click', () => { const n = b.dataset.b; if(salesHiddenBlocks.has(n)) salesHiddenBlocks.delete(n); else salesHiddenBlocks.add(n); renderSales(); }));
-  const sTo = root.querySelector('#salesTo'); if(sTo) sTo.addEventListener('change', e => { salesToMonth = Number(e.target.value); renderSales(); });
-  const sSum = root.querySelector('#salesSumStore'); if(sSum) sSum.addEventListener('change', () => { salesSumStore = sSum.value; renderSales(); });
+  root.querySelector('#salesTo').addEventListener('change', e => { salesToMonth = Number(e.target.value); renderSales(); });
   root.querySelectorAll('#salesTabs button').forEach(b => b.addEventListener('click', () => { salesTab = b.dataset.t; renderSales(); }));
   root.querySelectorAll('#salesScopeSeg button').forEach(b => b.addEventListener('click', () => { salesScope = b.dataset.s; renderSales(); }));
   root.querySelectorAll('#salesAvgSeg button').forEach(b => b.addEventListener('click', () => { salesAvgMonths = Number(b.dataset.m); renderSales(); }));
