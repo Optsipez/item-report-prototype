@@ -3493,8 +3493,8 @@ table.grid tbody tr.row-item td.grp-pofut{background:#fffaf0;}
 .ssum-chart .sel{fill:var(--primary);fill-opacity:.08;stroke:var(--primary);stroke-opacity:.35;stroke-dasharray:4 3;}
 .ssum-chart .hit{cursor:pointer;}
 .ssum-chart .pt.part{fill:var(--panel);stroke-width:2.5;}
-.ssum-key-part{background:repeating-linear-gradient(45deg,#0284c7 0 2px,rgba(2,132,199,.28) 2px 5px)!important;}
-.ssum-key-part.pt{background:var(--panel)!important;border:2px solid #0284c7;border-radius:50%!important;width:10px!important;height:10px!important;}
+.ssum-key-part{background:repeating-linear-gradient(45deg,#a3781d 0 2px,rgba(163,120,29,.28) 2px 5px)!important;}
+.ssum-key-part.pt{background:var(--panel)!important;border:2px solid #a3781d;border-radius:50%!important;width:10px!important;height:10px!important;}
 .ssum-note{margin:var(--sp-2) 0 0;}
 #ssumRoot table.sales-msum tbody tr[data-m]{cursor:pointer;}
 #ssumRoot table.sales-msum tbody tr.ssum-sel > td{background:var(--primary-weak)!important;font-weight:600;}

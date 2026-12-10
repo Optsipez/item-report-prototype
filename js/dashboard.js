@@ -2324,7 +2324,7 @@ const ssumVarText = v => isNaN(v) ? 'x' : (v < 0 ? '▼ ' : v > 0 ? '▲ +' : ''
 // Monthly Performance (spec 10-Dec-2026): Net Sales = grouped columns this year (blue) / last year (grey) on one
 // scale; GP% = two lines. Months not reached are missing, not 0. The running month is partial: hatched column,
 // hollow point, a note. Hover gives the month's figures; click picks the month (also picked from the table).
-const SSUM_CUR = '#0284c7', SSUM_PREV = '#94a3b8';
+const SSUM_CUR = '#a3781d', SSUM_PREV = '#0284c7';   // this year gold, last year blue: the app's chart colours (--chart-a / --chart-b)
 function ssumChart(D){
   const W = 1000, H = 330, L = 60, R = 16, T = 26, B = 30, n = 12, gw = (W - L - R) / n;
   const x = i => L + gw * i, y0 = H - B;
