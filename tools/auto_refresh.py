@@ -102,6 +102,7 @@ def main(force=False):
     meta = json.load(open(os.path.join(O.CACHE, 'meta.json')))   # stage 0, checking SharePoint, is this
     new = [n for n in (O.BOOK, O.LOGI) if n in files and files[n]['TimeLastModified'] != meta.get(n)]
     if force and not new: new = ['(admin asked for a refresh)']
+    oc_new = O.OC_LOGI in files and files[O.OC_LOGI]['TimeLastModified'] != oc_meta().get(O.OC_LOGI)
     what = []
     if new:
         log('new on SharePoint:', new, '-> importing')
@@ -112,17 +113,20 @@ def main(force=False):
             log('IMPORT FAILED, nothing published (see onedrive-cache/check-report.txt)')
             set_status('running', stage=2, result={'ok': False, 'msg': 'Import stopped: ' + import_problem(imp.stderr) + ' Nothing was published; the site keeps the previous data.'})
         else: what.append('Data refresh ' + (datetime.datetime.strptime(files[O.BOOK]['TimeLastModified'], '%Y-%m-%dT%H:%M:%SZ') + O.DUBAI).strftime('%d-%b %H:%M'))
-        # OC Home (user, 10-Dec-2026): after 2XL, from the workbook copy 2XL just downloaded, into oc/js/ only.
-        # A failure is logged and changes nothing of the 2XL refresh; oc/js/ keeps its last good data.
+    # OC Home (user, 10-Dec-2026): after 2XL, from the workbook copy 2XL downloaded, into oc/js/ only; also
+    # on its own when only OC's logistics file changed. A failure is logged and changes nothing of the 2XL
+    # refresh; oc/js/ keeps its last good data.
+    if new or oc_new:
+        if not new: log('new on SharePoint:', O.OC_LOGI, '-> OC import'); RUN['start'] = time.time(); set_status('running', stage=1)
         oc = run(PY, os.path.join(O.TOOLS, 'onedrive_import.py'), '--biz', 'oc')
         if oc.returncode: log('OC IMPORT FAILED (2XL not affected): ' + (oc.stderr.strip().splitlines() or ['?'])[-1][:240])
         elif git('status', '--porcelain', 'oc/').stdout.strip(): what.append('OC Home data')
-    if new: set_status('running', stage=2)
+    if new or oc_new: set_status('running', stage=2)
     if run(PY, os.path.join(O.TOOLS, 'images_import.py'), '--upload').returncode: log('PICTURES FAILED')
     elif git('status', '--porcelain', 'js/img-index.js').stdout.strip(): what.append('new pictures')
 
     if not git('status', '--porcelain', 'js/', 'oc/').stdout.strip():
-        if new: set_status('idle', result=None if failed_import(new) else {'ok': True, 'msg': 'Imported; nothing in the data changed, so nothing to publish.'})
+        if new or oc_new: set_status('idle', result=None if failed_import(new) else {'ok': True, 'msg': 'Imported; nothing in the data changed, so nothing to publish.'})
         return log('no change')
     if not what: what.append('Data refresh')
     stamp_index(datetime.datetime.now().strftime('%Y%m%d%H%M'))
@@ -165,7 +169,10 @@ def newer_on_sharepoint():
     """True if the workbook or logistics file was saved again since the last import."""
     files = O.folder_files()[1]
     meta = json.load(open(os.path.join(O.CACHE, 'meta.json')))
-    return any(n in files and files[n]['TimeLastModified'] != meta.get(n) for n in (O.BOOK, O.LOGI))
+    return any(n in files and files[n]['TimeLastModified'] != meta.get(n) for n in (O.BOOK, O.LOGI)) or         O.OC_LOGI in files and files[O.OC_LOGI]['TimeLastModified'] != oc_meta().get(O.OC_LOGI)
+def oc_meta():   # when OC's own files were last downloaded (onedrive_import.py --biz oc)
+    f = os.path.join(O.OC_WORK, 'meta.json')
+    return json.load(open(f)) if os.path.exists(f) else {}
 
 if __name__ == '__main__':
     os.makedirs(O.CACHE, exist_ok=True)

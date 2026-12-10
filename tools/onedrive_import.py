@@ -34,7 +34,7 @@ Stops before building anything if a month is missing for UAE or Oman."""
 import sys, os, json, re, shutil, pickle, zipfile, subprocess, datetime, time, collections
 import urllib.request, urllib.parse, http.cookiejar
 import openpyxl
-BIZ = 'oc' if sys.argv[sys.argv.index('--biz') + 1:][:1] == ['oc'] else '2xl' if '--biz' not in sys.argv else sys.exit('--biz takes oc')
+BIZ = '2xl' if '--biz' not in sys.argv else 'oc' if sys.argv[sys.argv.index('--biz') + 1:][:1] == ['oc'] else sys.exit('--biz takes oc')
 os.environ['BIZ'] = BIZ   # read by stocklogic (and every step run from here) to pick the business's stores
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from derive import SALES_COLUMNS, Lines, LinesWriter
@@ -45,7 +45,8 @@ LINK_FILE = os.path.join(REPO, '..', 'onedrive-link.txt')
 CACHE = os.path.join(REPO, '..', 'onedrive-cache')
 WEB = 'https://2xlhome3333-my.sharepoint.com/personal/it_2xlme_com'
 FOLDER = '/personal/it_2xlme_com/Documents/Purchase_Planning'
-BOOK, LOGI = 'OC_2XL_Purchase_Sales_Stock_Analysis.xlsx', 'PO Logistic Status.xlsx'
+BOOK, LOGI = 'OC_2XL_Purchase_Sales_Stock_Analysis.xlsx', '2XL-PO Logistic Status.xlsx'   # was PO Logistic Status.xlsx until 10-Dec-2026
+OC_LOGI, OC_WORK = 'OC-PO Logistic Status.xlsx', os.path.join(CACHE, 'oc')   # OC Home's own logistics file (from 10-Dec-2026), its work folder
 # Option CDGSP (user, 8-Dec-2026: the sheet lives in this folder, no more admin upload): optional, the last
 # copy is kept when it isn't there. Option Count takes its rows and benchmarks from js/cdgsp.js.
 CDGSP = '2XL-CDGSP.xlsx'
@@ -67,7 +68,7 @@ if BIZ == 'oc':
     OLD_SALES_SHEETS = dict(SALES_SHEETS)   # OC never had the old 24-25 layout
     SHEETS = {'stock': 'OC HOME-Stock Report', 'grn': 'OC HOME -GRN Report', 'po': 'OC HOME -PO DATA'}
     CDGSP = 'OC Home-CDGSP.xlsx'
-    WORK, JS = os.path.join(CACHE, 'oc'), os.path.join(REPO, 'oc', 'js')
+    WORK, JS, LOGI = OC_WORK, os.path.join(REPO, 'oc', 'js'), OC_LOGI
     # OC's PO sheet names the item columns differently; the build reads 2XL's names
     PO_RENAME = {'Item Category': 'Category Desc', 'Item Department Code': 'Department Code', 'Item Department': 'Department Desc', 'Item Group Code': 'Group Code',
                  'Item Group': 'Group Desc', 'Item Subgroup Code': 'Subgroup Code', 'Item Subgroup': 'Subgroup Desc', 'PUDA': 'PUDA Code'}
@@ -112,12 +113,19 @@ def download():
     json.dump(meta, open(os.path.join(CACHE, 'meta.json'), 'w'))
 
 def download_oc():
-    """OC: only its Option CDGSP file, into onedrive-cache/oc/. The workbook is the 2XL refresh's copy."""
+    """OC: its logistics and Option CDGSP files, into onedrive-cache/oc/ (when they last changed: oc/meta.json).
+    The workbook is the 2XL refresh's copy. A file not in the folder: the last copy is kept."""
     op, files = folder_files()
-    if CDGSP not in files: return log('note: %s is not in the OneDrive folder, keeping the last copy' % CDGSP)
-    with op.open(WEB + '/_layouts/15/download.aspx?UniqueId=' + files[CDGSP]['UniqueId']) as r, open(os.path.join(WORK, CDGSP + '.part'), 'wb') as out:
-        shutil.copyfileobj(r, out)
-    os.replace(os.path.join(WORK, CDGSP + '.part'), os.path.join(WORK, CDGSP))
+    mf = os.path.join(WORK, 'meta.json')
+    meta = json.load(open(mf)) if os.path.exists(mf) else {}
+    for name in (LOGI, CDGSP):
+        if name not in files: log('note: %s is not in the OneDrive folder, keeping the last copy' % name); continue
+        with op.open(WEB + '/_layouts/15/download.aspx?UniqueId=' + files[name]['UniqueId']) as r, open(os.path.join(WORK, name + '.part'), 'wb') as out:
+            shutil.copyfileobj(r, out)
+        if os.path.getsize(os.path.join(WORK, name + '.part')) != int(files[name]['Length']): sys.exit('STOP: %s downloaded incomplete' % name)
+        os.replace(os.path.join(WORK, name + '.part'), os.path.join(WORK, name))
+        meta[name] = files[name]['TimeLastModified']
+    json.dump(meta, open(mf, 'w'))
 
 def cdgsp_js(out):
     """onedrive-cache/2XL-CDGSP.xlsx -> out/cdgsp.js: CDGSP = [[catg code, category, dept code, dept,
@@ -404,22 +412,25 @@ def read():
     sales['GRN Data'] = rows_of(wb[SHEETS['grn']])
     sales['PO Data'] = rows_of(wb[SHEETS['po']])
     if PO_RENAME: sales['PO Data'][0] = tuple(PO_RENAME.get(v, v) for v in sales['PO Data'][0])
-    if BIZ == 'oc':   # no OC logistics file yet (user, 10-Dec-2026): every OC PO is Pending on IT's own dates.
-        pickle.dump(stock, open(os.path.join(WORK, 'stock.pkl'), 'wb')); pickle.dump(sales, open(os.path.join(WORK, 'sales.pkl'), 'wb'))   # 2XL's file shares PO numbers with OC, so it isn't used
+    if BIZ == 'oc':
+        mf = os.path.join(WORK, 'meta.json')
+        meta = dict(meta, **(json.load(open(mf)) if os.path.exists(mf) else {}))   # when OC's logistics file last changed
+    if BIZ == 'oc' and not os.path.exists(os.path.join(WORK, LOGI)):   # no OC logistics yet: every OC PO is Pending on IT's own dates
+        pickle.dump(stock, open(os.path.join(WORK, 'stock.pkl'), 'wb')); pickle.dump(sales, open(os.path.join(WORK, 'sales.pkl'), 'wb'))
         json.dump({'asof': asof, 'sales_asof': sales_asof, 'src': 'OneDrive ' + BOOK + ' OC HOME sheets (' + modified.strftime('%d-%b-%y %H:%M') + ')', 'logistics': ''},
                   open(os.path.join(WORK, 'build-info.json'), 'w'))
-        return log('sales years', {k: len(v) - 1 for k, v in sales.items()}, '| sales to', sales_asof)
-    lg = rows_of(openpyxl.load_workbook(os.path.join(CACHE, LOGI), read_only=True, data_only=True).active)
+        return log('no %s: every OC PO is Pending | sales to' % LOGI, sales_asof)
+    lg = rows_of(openpyxl.load_workbook(os.path.join(WORK, LOGI), read_only=True, data_only=True).active)
     h = [re.sub(r'-FNL$', '', '' if v is None else str(v).strip()) for v in lg[3]]   # 24-Nov-26 logistics renamed them "PO No-FNL" etc., same columns
-    if h[1:5] != ['PO No', 'Sataus', 'New ETD', 'New ETA']: sys.exit('STOP: PO Logistic Status row 4 should read PO No, Sataus, New ETD, New ETA in B:E, found %s' % h[1:5])
+    if h[1:5] != ['PO No', 'Sataus', 'New ETD', 'New ETA']: sys.exit('STOP: ' + LOGI + ' row 4 should read PO No, Sataus, New ETD, New ETA in B:E, found %s' % h[1:5])
     # old layout for pologic.logistics: header in row 2, A:D, Correction (H) blank
     sales['Logistics Status'] = [(), ('PO No', 'Sataus', 'New ETD', 'New ETA', None, None, None, 'Correction')] + [tuple(r[1:5]) for r in lg[4:] if r[1]]
     log('sales years', {k: len(v) - 1 for k, v in sales.items()}, '| sales to', sales_asof, '| file', modified.strftime('%d-%b-%y %H:%M'))
 
-    sp, ap = os.path.join(CACHE, 'stock.pkl'), os.path.join(CACHE, 'sales.pkl')
+    sp, ap = os.path.join(WORK, 'stock.pkl'), os.path.join(WORK, 'sales.pkl')
     pickle.dump(stock, open(sp, 'wb')); pickle.dump(sales, open(ap, 'wb'))
-    json.dump({'asof': asof, 'sales_asof': sales_asof, 'src': 'OneDrive ' + BOOK + ' (' + modified.strftime('%d-%b-%y %H:%M') + ')',
+    json.dump({'asof': asof, 'sales_asof': sales_asof, 'src': 'OneDrive ' + BOOK + (' OC HOME sheets' if BIZ == 'oc' else '') + ' (' + modified.strftime('%d-%b-%y %H:%M') + ')',
                'logistics': meta.get(LOGI, '')},   # when logistics last saved their file (UTC), shown in the admin console
-              open(os.path.join(CACHE, 'build-info.json'), 'w'))
+              open(os.path.join(WORK, 'build-info.json'), 'w'))
 
 if __name__ == '__main__': main()
