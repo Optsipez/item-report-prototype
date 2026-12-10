@@ -4,7 +4,7 @@ Action keep/drop and the 2XL CPC correction. Each function names the Stock
 SetUp column it reproduces. Excel quirks are kept on purpose so the results
 match the workbook exactly.
 `r` is a dict: raw column header -> value."""
-import datetime, decimal, collections
+import os, datetime, decimal, collections
 
 def n(v):
     """Excel's (x*1): number, numeric text -> number; blank/other -> 0."""
@@ -44,6 +44,27 @@ RAW_COLUMNS = (
     'PROJ-WH', 'RESRV', 'BTS-SAJ', 'TRANSIT', 'NRDMG-DIP', 'NRDMG-AJM', 'SPA-DC', 'U-B1G1 No.', 'REGUS-DM', 'MARIN-DM', 'JUMRA-DM', 'DALMA-DM', 'ALNML-DM', 'GALER-DM',
     'RAKMA-DM', 'ZAHIA-DM', 'PARKC-DM', 'BRSHA-DM', 'Size Master', 'Fabric', 'Scond Mtrl',
 )
+OMAN_WH, OMAN_STORE = 'M-WHOMN', 'M-MOMAN'
+
+# OC Home (user, 10-Dec-2026): the same rules on OC's own stores, picked by BIZ=oc
+# (tools/onedrive_import.py --biz oc). Mapping agreed with the user that day: warehouse
+# DCSHJ (no SAJWH), stores own + display, other WH first positive, damaged not counted.
+BIZ = os.environ.get('BIZ', '2xl')
+if BIZ == 'oc':
+    OC_SHOPS = ('KLDYA', 'DHMAL', 'ZAHYA', 'MCCML', 'DALML', 'ALAIN')   # the six with a display column
+    STORES = dict({s: (s, s + '-DM') for s in OC_SHOPS}, MEGML=('MEGML',), WEBSTR=('WEBSTR',), CLRNC=('CLRNC', 'CL-DCSHJ'))
+    DISPLAY = tuple(s + '-DM' for s in OC_SHOPS)
+    WH_OTHER = ('EXSTK', 'SPA-DC', 'INTRANSIT', 'WRKSH-DIP', 'OUTDR', 'PR-DCSHJ', 'STUDIO-DC', 'SAMPLE')
+    OMAN_WH, OMAN_STORE = 'M-OMNWH', 'M-AVNML'
+    RAW_COLUMNS = RAW_COLUMNS[:36] + (
+        'Available Sizes', 'Feature 1', 'Feature 2', 'Feature 3', 'Feature 4', 'QR CODE', 'Item Creation Date', 'U-Landede Unit Cost (Aed)', 'U-WAS Unit Price (Aed)',
+        'U-Now Unit Price (Aed)', 'U-SOH', 'U-Last Purchase Date', 'U-Last Purchase Date Old', 'U-First Transfer Date', 'U-Last Transfer Date', 'U-UOM',
+        'U-Tot Pending Order Qty', 'U-Purchase Quantity', 'U-Last Sold Date', 'U-Tot Sold Qty', 'U-Item Family', 'U-Offer No.', 'M-Landede Unit Cost (OM)',
+        'M-WAS Unit Price (OM)', 'M-Now Unit Price (OM)', 'M-SOH', 'M-Last Purchase Date', 'M-Last Purchase Date Old', 'M-First Transfer Date', 'M-Last Transfer Date',
+        'M-Tot Pending Order Qty', 'M-Purchase Quantity', 'M-Last Sold Date', 'M-Tot Sold Qty', 'M-AVNML', 'M-AVNML-DG', 'M-OMNWH', 'M-OMNWH-DG', 'MEGML', 'MEGML-DG',
+        'KLDYA', 'KLDYA-DG', 'DHMAL', 'DHMAL-DG', 'ZAHYA', 'ZAHYA-DG', 'WEBSTR', 'DCSHJ', 'DG-DCSHJ', 'EXSTK', 'CLRNC', 'SPA-DC', 'MCCML', 'MCCML-DG', 'DALML',
+        'DALML-DG', 'ALAIN', 'ALAIN-DG', 'INTRANSIT', 'CL-DCSHJ', 'WRKSH-DIP', 'OUTDR', 'PR-DCSHJ', 'STUDIO-DC', 'SAMPLE', 'No_ of Carton Formula', 'Available Colors',
+        'Mtr SNO', 'Smtr Code', 'Size Master', 'ALAIN-DM', 'DALML-DM', 'DHMAL-DM', 'KLDYA-DM', 'MCCML-DM', 'ZAHYA-DM')
 
 def vendor_currencies(rows):
     """Vendor Code -> its Currency Code across every raw item, kept or not, for a
@@ -59,7 +80,7 @@ def rollups(r):
     u_po = pos(r.get('U-Tot Pending Order Qty'))                                             # DQ
     u_wh_other = next((n(r.get(c)) for c in WH_OTHER if n(r.get(c)) > 0), 0.0)                # DR: FIRST positive bucket (nested IF), not a sum
     u_display = sum(n(r.get(c)) for c in DISPLAY if n(r.get(c)) > 0)                          # DT
-    m_wh, m_store, m_po = pos(r.get('M-WHOMN')), pos(r.get('M-MOMAN')), pos(r.get('M-Tot Pending Order Qty'))   # DJ, DK, DL
+    m_wh, m_store, m_po = pos(r.get(OMAN_WH)), pos(r.get(OMAN_STORE)), pos(r.get('M-Tot Pending Order Qty'))   # DJ, DK, DL
     soh_tot = m_wh + m_store + m_po + u_wh + u_stores + u_display                           # GQ (Qatar/KSA columns are empty)
     return {'u_wh': u_wh, 'u_stores': u_stores, 'u_po': u_po, 'u_wh_other': u_wh_other, 'u_display': u_display,
             'soh_tot': soh_tot, 'stock_po': soh_tot + u_po}                                    # GR

@@ -482,8 +482,9 @@ function mSohValue(item){
    NAV_STK_BY_ITEM IT's own U-SOH / M-SOH totals. Locations out of SOH (damaged,
    workshop, reserve, ...) stay in the ledger only, for the export. */
 const BRANCH_BY_ITEM = {}, SR_QTY_OMAN_BY_ITEM = {}, NAV_STK_BY_ITEM = {};
+const OMAN_LOCS = IS_OC ? ['M-AVNML', 'M-OMNWH'] : ['M-MOMAN', 'M-WHOMN'];   // [store, warehouse]; OC Home's are empty today
 (() => {
-  const OMAN = { 'M-Tot Pending Order Qty': 'pend', 'M-MOMAN': 'moman', 'M-WHOMN': 'whomn' };
+  const OMAN = { 'M-Tot Pending Order Qty': 'pend', [OMAN_LOCS[0]]: 'moman', [OMAN_LOCS[1]]: 'whomn' };
   const uae = LEDGER_LOCS.filter(l => l[2] && !OMAN[l[0]]).map(l => l[0]);
   const shown = LEDGER_ITEMS.map(it => it[1] === 'Keep' || it[1] === 'Consignment');
   LEDGER_ITEMS.forEach((it, k) => { if(!shown[k]) return;
@@ -501,7 +502,8 @@ const BRANCH_BY_ITEM = {}, SR_QTY_OMAN_BY_ITEM = {}, NAV_STK_BY_ITEM = {};
 /* UAE retail stores (from the branch data / Stk Data). Excludes the Sharjah
    warehouse + DC (SAJWH, DCSHJ) and the Oman market (M-SOH). "Displayed in a
    store" = holds positive stock there. */
-const UAE_STORES = ['REGUS','MARIN','JUMRA','DALMA','ALNML','GALER','RAKMA','ZAHIA','PARKC','BRSHA'];
+const UAE_STORES = IS_OC ? ['KLDYA','DHMAL','ZAHYA','MCCML','DALML','ALAIN','MEGML']   // OC Home (user, 10-Dec-2026)
+  : ['REGUS','MARIN','JUMRA','DALMA','ALNML','GALER','RAKMA','ZAHIA','PARKC','BRSHA'];
 function uaeStoreCount(item){
   const b = BRANCH_BY_ITEM[item['Item Code']] || {};
   return UAE_STORES.reduce((n, code) => n + ((b[code] || 0) > 0 ? 1 : 0), 0);
@@ -509,7 +511,7 @@ function uaeStoreCount(item){
 /* Clearance / web / click-and-collect stock, on top of the 10 UAE stores —
    still part of "everything sitting in/around a store", just not tied to one
    specific store's own bin. Source: Book2.xlsx (Sheet1). */
-const SOH_EXTRA_CODES = ['CLRNC', 'CL-DCSHJ', 'WEBSTR', 'CL-JUMRA', 'CL-MARIN', 'CL-REGUS'];
+const SOH_EXTRA_CODES = IS_OC ? ['CLRNC', 'CL-DCSHJ', 'WEBSTR'] : ['CLRNC', 'CL-DCSHJ', 'WEBSTR', 'CL-JUMRA', 'CL-MARIN', 'CL-REGUS'];
 /* Store stock = the 10 UAE stores' stock, their display-model ("-DM") stock,
    and the clearance/web/click-and-collect codes above — "everything sitting
    in or around a store". This used to BE the SOH column; it's now just the
@@ -1422,7 +1424,12 @@ function closeWeekModal(){
    the rest a plain grey, not a strict alternation. RAKMA/ZAHIA/WEBSTR
    weren't in the reference sheet — tacked on at the end following the same
    shape (and grey color) as the other trailing groups. */
-const BRANCH_GROUPS = [
+const BRANCH_GROUPS = IS_OC ? [   // OC Home (user, 10-Dec-2026): warehouse group, then each store with its display stock
+  { color: 'tan', codes: ['DCSHJ', 'CLRNC', 'CL-DCSHJ'] },
+  ...['KLDYA', 'DHMAL', 'ZAHYA', 'MCCML', 'DALML', 'ALAIN'].map(s => ({ color: 'blue', codes: [s, s + '-DM'] })),
+  { color: 'grey', codes: ['MEGML'] },
+  { color: 'grey', codes: ['WEBSTR'] },
+] : [
   { color: 'tan', codes: ['SAJWH', 'DCSHJ', 'CLRNC', 'CL-DCSHJ'] },
   { color: 'blue', codes: ['JUMRA', 'JUMRA-DM', 'CL-JUMRA'] },
   { color: 'blue', codes: ['MARIN', 'MARIN-DM', 'CL-MARIN'] },
@@ -1557,8 +1564,8 @@ function buildBranchTable(wrapEl, item){
   // total, unchanged -- these are just shown for reference alongside it.
   const oman = SR_QTY_OMAN_BY_ITEM[item['Item Code']] || { pend: 0, moman: 0, whomn: 0 };
   const omanRows = [
-    { label: 'M-MOMAN', v: oman.moman },
-    { label: 'M-WHOMN', v: oman.whomn },
+    { label: OMAN_LOCS[0], v: oman.moman },
+    { label: OMAN_LOCS[1], v: oman.whomn },
     { label: 'M-Tot Pend Qty', v: oman.pend },   // M-Tot Pending Order Qty, short form
   ];
   html += '<tr class="branch-sep" aria-hidden="true"><td colspan="' + colCount + '"></td></tr>';
@@ -2785,7 +2792,7 @@ function buildGridHeader(){
       addColFilterBtn(gth, { type: 'core', field: entry.field, fmt: entry.fmt, label: entry.field === 'YTD Sold' ? ytdSoldLabel() : entry.label }, entry.sortable);
       if(entry.field === '__whsoh'){
         gth.classList.add('whsoh-head');
-        gth.title = 'Warehouse stock = SAJWH (Sajja) + DCSHJ (DC Sharjah), the two UAE warehouses.\nClick the header to sort.';
+        gth.title = (IS_OC ? 'Warehouse stock = DCSHJ (DC Sharjah).' : 'Warehouse stock = SAJWH (Sajja) + DCSHJ (DC Sharjah), the two UAE warehouses.') + '\nClick the header to sort.';
       }
       if(entry.field === 'SR Qty'){
         // header click still sorts; the Oman include/exclude toggle now

@@ -2250,7 +2250,8 @@ function salesStockHtml(){
 }
 
 /* ---------- Stores month on month: every category, all stores then each one ---------- */
-const SALES_STORE_NAMES = [['GALER', 'GALER'], ['BRSHA', 'BARSHA'], ['DALMA', 'DALMA'], ['REGUS', 'REGUS'], ['ZAHIA', 'ZAHIA'], ['JUMRA', 'JUMRA'], ['MARIN', 'MARIN'], ['ALNML', 'ALNML'], ['RAKMA', 'RAKMA'], ['PARKC', 'PARKC'], ['CLRNC', 'CLRNC'], ['BKOF1', 'BACK OFC'], ['WEBSTR', 'U-ONLINE'], ['MOMAN', 'MUSCAT'], ['OMNWEB', 'M-ONLINE']];
+const SALES_STORE_NAMES = IS_OC ? [['DHMAL', 'DHMAL'], ['ALAIN', 'ALAIN'], ['MCCML', 'MCCML'], ['KLDYA', 'KLDYA'], ['DALML', 'DALML'], ['ZAHYA', 'ZAHYA'], ['MEGML', 'MEGML'],
+  ['OUTLT', 'OUTLT'], ['OUTDR', 'OUTDR'], ['BKOFM', 'BACK OFC'], ['BKOFD', 'BACK OFC D'], ['WEBSTR', 'U-ONLINE'], ['OMNWEB', 'M-ONLINE']] : [['GALER', 'GALER'], ['BRSHA', 'BARSHA'], ['DALMA', 'DALMA'], ['REGUS', 'REGUS'], ['ZAHIA', 'ZAHIA'], ['JUMRA', 'JUMRA'], ['MARIN', 'MARIN'], ['ALNML', 'ALNML'], ['RAKMA', 'RAKMA'], ['PARKC', 'PARKC'], ['CLRNC', 'CLRNC'], ['BKOF1', 'BACK OFC'], ['WEBSTR', 'U-ONLINE'], ['MOMAN', 'MUSCAT'], ['OMNWEB', 'M-ONLINE']];
 function salesStoresHtml(){
   const P = salesPeriod();
   const blank = name => ({ name, months: MONTHS.map(m => Object.assign(salesTriple(), { name: m })), T: salesTriple() });
@@ -2382,7 +2383,7 @@ function salesSummaryMonthsHtml(){
     '<section class="dash-card wide ssum-perf"><h3>Monthly Performance <span>' + dashEsc(D.store) + (ssumView === 'gp' ? ' · GP% is the company\'s, whichever store is picked' : ' · Net Sales by month') + '</span></h3>' +
       '<div class="dash-seg ssum-seg" id="ssumViewSeg" role="group" aria-label="Graph">' + [['net', 'Net Sales'], ['gp', 'Gross Profit %']].map(([k, l]) => '<button type="button" data-v="' + k + '" class="' + (ssumView === k ? 'on' : '') + '">' + l + '</button>').join('') + '</div>' +
       ssumChart(D) + '</section>' +
-    '<section class="dash-card wide tone-pos dash-bands"><h3>2XL Home: monthly store sales summary, ' + cy + ' <span>' + dashEsc(D.store) + ' · Net Sales by month · click a month to mark it in the graph</span></h3>' +
+    '<section class="dash-card wide tone-pos dash-bands"><h3>' + (IS_OC ? 'OC Home' : '2XL Home') + ': monthly store sales summary, ' + cy + ' <span>' + dashEsc(D.store) + ' · Net Sales by month · click a month to mark it in the graph</span></h3>' +
     '<div class="band-wrap"><table class="dash-table band-table sales-table sales-msum"><thead><tr><th class="l">Monthly sales</th><th><i class="ssum-key" style="background:' + SSUM_CUR + '"></i>' + cy + '</th><th><i class="ssum-key" style="background:' + SSUM_PREV + '"></i>' + ly + '</th><th>Var %</th><th class="band-split"><i class="ssum-key" style="background:' + SSUM_CUR + '"></i>GP% : ' + cy + '</th><th><i class="ssum-key" style="background:' + SSUM_PREV + '"></i>GP% : ' + ly + '</th></tr></thead><tbody>' +
       rows + '<tr class="band-total sales-grand"><td class="l"><b>Total</b></td><td><b>' + salesMoney(D.tc) + '</b></td><td><b>' + salesMoney(D.tl) + '</b></td>' + vr(ssumVar(D.tc, D.tl)) +
       '<td class="band-split"><b>' + ssumPct(D.gpC) + '</b></td><td><b>' + ssumPct(D.gpL) + '</b></td></tr></tbody></table></div>' +
@@ -2395,7 +2396,7 @@ function renderSalesSum(){
   if(!root) return;
   root.innerHTML =
     '<div class="dash-hero"><div class="dash-title-block"><h1 class="dash-title">Sales Summary</h1>' +
-      '<p class="dash-meta">2XL Home monthly store sales summary<span class="dash-meta-dot">·</span><span class="dash-asof">' + dashEsc(dashAsOfText()) + '</span></p></div></div>' +
+      '<p class="dash-meta">' + (IS_OC ? 'OC Home' : '2XL Home') + ' monthly store sales summary<span class="dash-meta-dot">·</span><span class="dash-asof">' + dashEsc(dashAsOfText()) + '</span></p></div></div>' +
     '<div class="band-period sales-controls"><label>Store<select id="salesSumStore"><option value="">Total</option>' +
       SALES_STORE_NAMES.map(([c, n]) => '<option value="' + c + '"' + (c === salesSumStore ? ' selected' : '') + '>' + dashEsc(n) + '</option>').join('') + '</select></label></div>' +
     salesSummaryMonthsHtml();

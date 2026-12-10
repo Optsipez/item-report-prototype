@@ -15,10 +15,10 @@ usage: stock_import.py <stock.pkl> <stock sheet> <sales.pkl> <js dir> <out dir>
   current js/po-data.js. See README.md."""
 import sys, os, json, pickle, re, datetime, collections
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from stocklogic import evaluate, actions, t, n, xl_round, vendor_currencies
+from stocklogic import evaluate, actions, t, n, xl_round, vendor_currencies, BIZ, STORES, OMAN_WH, OMAN_STORE
 from derive import derive, MON, sheet, qty_col, sales_years, check_sources
 from pologic import status_map, status_sort, logistics, po_line, iso
-from salesval import sales_values, dept_store_months, daily_gp
+from salesval import sales_values, dept_store_months, daily_gp, GP_LEAVE_OUT
 
 STOCK_PKL, SHEET, SALES_PKL, SRC, OUT, ASOF, STOCK_NAME, SALES_NAME, SALES_ASOF = sys.argv[1:10]
 PO_ASOF = sys.argv[10] if len(sys.argv) > 10 else None   # needed when the sales cache has PO Data + Logistics Status + SetUp
@@ -133,6 +133,10 @@ def last_receipt(code, r, cpc):
 
 BR = ['SAJWH', 'DCSHJ', 'REGUS', 'MARIN', 'JUMRA', 'DALMA', 'ALNML', 'GALER', 'RAKMA', 'ZAHIA', 'PARKC', 'BRSHA', 'CLRNC', 'CL-DCSHJ', 'WEBSTR',
       'REGUS-DM', 'MARIN-DM', 'JUMRA-DM', 'DALMA-DM', 'ALNML-DM', 'GALER-DM', 'RAKMA-DM', 'ZAHIA-DM', 'PARKC-DM', 'BRSHA-DM', 'CL-JUMRA', 'CL-MARIN', 'CL-REGUS']
+RETAIL = {'ALNML', 'BRSHA', 'DALMA', 'GALER', 'JUMRA', 'MARIN', 'PARKC', 'RAKMA', 'REGUS', 'ZAHIA'}
+if BIZ == 'oc':   # OC Home: warehouse + every store column of stocklogic.STORES (user, 10-Dec-2026)
+    BR = ['DCSHJ'] + [c for cols in STORES.values() for c in cols]
+    RETAIL = {'KLDYA', 'DHMAL', 'ZAHYA', 'MCCML', 'DALML', 'ALAIN', 'MEGML'}
 TEXT = {'Vendor Code': 'Vendor Code', 'Range Name': 'Range Name', 'Catg Code': 'Category Code', 'Category': 'Category Desc',
         'Department Code': 'Department Code', 'Department Desc': 'Department Desc', 'Group Code': 'Group Code', 'Group Desc': 'Group Desc',
         'Sub Group Code': 'Subgroup Code', 'Sub Group Desc': 'Subgroup Desc', 'PUDA Code': 'PUDA Code', 'PUDA Desc': 'PUDA Desc'}
@@ -176,7 +180,7 @@ cons_codes = {it['Item Code'] for it in cons_list}
 # kept). Each location is marked in or out of the app's SOH; app.js builds
 # BRANCH_BY_ITEM / SR_QTY_OMAN_BY_ITEM / NAV_STK_BY_ITEM from it, so every page
 # and every answer adds up the same lines. Items carry why they are in or out.
-SOH_IN = set(BR) | {'M-MOMAN', 'M-WHOMN', 'M-Tot Pending Order Qty'}
+SOH_IN = set(BR) | {OMAN_STORE, OMAN_WH, 'M-Tot Pending Order Qty'}
 def loc_type(c):
     if c in ('SAJWH', 'DCSHJ'): return 'Warehouse'
     if c in retail_stores: return 'Store'
@@ -188,8 +192,10 @@ def loc_type(c):
     if c.startswith('WRKSH'): return 'Workshop'
     if 'RESRV' in c: return 'Reserve'
     return 'Other'
-retail_stores = {'ALNML', 'BRSHA', 'DALMA', 'GALER', 'JUMRA', 'MARIN', 'PARKC', 'RAKMA', 'REGUS', 'ZAHIA'}
-ledger_locs = [c for c in hdr[hdr.index('M-MOMAN'):hdr.index('BRSHA-DM') + 1] if c and c != 'U-B1G1 No.'] + ['M-Tot Pending Order Qty']
+retail_stores = RETAIL
+if BIZ != 'oc': ledger_locs = [c for c in hdr[hdr.index('M-MOMAN'):hdr.index('BRSHA-DM') + 1] if c and c != 'U-B1G1 No.'] + ['M-Tot Pending Order Qty']
+else:   # OC's stock columns run from M-AVNML to the end, a few item fields in between
+    ledger_locs = [c for c in hdr[hdr.index('M-AVNML'):] if c and c not in ('No_ of Carton Formula', 'Available Colors', 'Mtr SNO', 'Smtr Code', 'Size Master')] + ['M-Tot Pending Order Qty']
 missing = SOH_IN - set(ledger_locs)
 if missing: sys.exit('Stock ledger: the raw sheet has no ' + ', '.join(sorted(missing)))
 ledger_items, ledger = [], []
@@ -218,7 +224,7 @@ cpc_fix_rows = []
 for r in raw:
     code = t(r['Item Code'])
     if evals[code]['action3'] == 'Out-Code': continue
-    if t(r.get('Category Code')).upper() in ('W', 'O', 'S') or t(r.get('Vendor Code')).upper() == 'V2286': continue
+    if t(r.get('Category Code')).upper() in ('W', 'O', 'S') or t(r.get('Vendor Code')).upper() == 'V2286' and BIZ != 'oc': continue   # SAPSA is a 2XL vendor code
     cpc = t(r.get('Current Plan Code')).upper()
     if cpc not in ('N', 'B', 'D', 'H', 'U'): continue
     soh = round(sum(max(0.0, n(r.get(ledger_locs[i]))) for i in soh_ix), 6)
@@ -247,8 +253,7 @@ for y in sales_years(SA):
                              'Event': t(r[six['Event']]).upper(), 'Lifestyle': t(r[six['Lifestyle']]), 'Price Point': 'EMPTY'}
 only_codes = sales_codes - kept
 vend_all = {t(r['Item Code']): t(r.get('Vendor Code')) for r in raw}   # lead times use every item's receipts
-retail = {'ALNML', 'BRSHA', 'DALMA', 'GALER', 'JUMRA', 'MARIN', 'PARKC', 'RAKMA', 'REGUS', 'ZAHIA'}
-R = derive(SA, stock_codes | only_codes, vend_all, retail)
+R = derive(SA, stock_codes | only_codes, vend_all, RETAIL)
 for it in items + cons_list:
     ys = R['years'][it['Item Code']]; it['years'] = ys
     last = None
@@ -363,7 +368,7 @@ w('sales-dept.js', '/* =========================================================
   '   Compare\'s like for like on the running month: [dept index, store index, cost, rsp,\n'
   '   net, consignment cost, consignment net]. Empty when the latest month is complete. */\n'
   'const SALES_DEPT_LYTD = ' + dump(sr_ly) + ';\n'
-  '/* Per day, UAE stores only (MOMAN, OMNWEB left out), consignment lines left out: [net, cost].\n'
+  '/* Per day, UAE stores only (' + ', '.join(sorted(GP_LEAVE_OUT)) + ' left out), consignment lines left out: [net, cost].\n'
   '   Sales Summary\'s GP% = the average of each day\'s 1 - cost / net, as the sales report does. */\n'
   'const SALES_DAY_GP = ' + dump(daily_gp(SA)) + ';\n')
 w('sales-values.js', '/* ============================================================\n'

@@ -33,6 +33,8 @@ const EMPLOYEES = [
   // add/remove Buyer IDs here, same password as the ones above
   { id: '3111', name: 'Javaid', password: 'Jav@1113', role: 'manager' },
   { id: 'CEO', name: 'CEO', password: 'CEO', role: 'ceo' },
+  // OC Home (user, 10-Dec-2026): biz 'oc' signs in to OC's data (oc/js/). Placeholder until the real OC list comes.
+  { id: 'OC1', name: 'OC Test', password: 'Oc@1234', role: 'manager', biz: 'oc' },
   // The admin's login is not here: only the server knows its password (access.php)
 ];
 
@@ -274,7 +276,7 @@ function findEmployee(id){
 }
 
 function saveSession(emp){
-  try { sessionStorage.setItem('empSession', JSON.stringify({ id: emp.id, name: emp.name || '', role: emp.role, perms: CURRENT_PERMS })); } catch(e){}
+  try { sessionStorage.setItem('empSession', JSON.stringify({ id: emp.id, name: emp.name || '', role: emp.role, perms: CURRENT_PERMS, biz: emp.biz || BIZ })); } catch(e){}
 }
 function clearSession(){
   try { sessionStorage.removeItem('empSession'); sessionStorage.removeItem('adminPass'); } catch(e){}
@@ -610,6 +612,7 @@ function rerenderForUser(){
 }
 
 (function initAuth(){
+  if(IS_OC){ document.body.classList.add('biz-oc'); const b = document.querySelector('.brand'); if(b) b.lastChild.textContent = 'Inventory Intelligence · OC Home'; document.title = 'OC Home · ' + document.title; }
   checkRefreshStatus();
   if(restoreSession()){
     hideLoginOverlay();
@@ -648,6 +651,7 @@ function rerenderForUser(){
         saveSession(emp);
         saveAdminPass(j.token || '');   // only the admin's sign-in gets a pass
         recordSignIn(emp.id);
+        if((emp.biz || '2xl') !== BIZ){ location.reload(); return; }   // the other business's data loads with the page (index.html)
         enterApp(emp);
         checkSignInAlerts();
       });

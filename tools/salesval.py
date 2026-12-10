@@ -3,7 +3,7 @@ parsed workbook. Band = Tot Discount Amount / Tot RSP on each sales line, using
 the same thresholds as the Dashboard's DASH_DISC_BANDS (dashDiscBand)."""
 import collections
 from derive import sheet, s, num, MON, sales_years
-from stocklogic import xl_round
+from stocklogic import xl_round, BIZ
 
 # Oman's MOMAN lines are in OMR: cost, RSP, NET and discount become AED here (user, 01-Dec-2026: 1 OMR = 9.6 AED).
 # OMNWEB (Oman online) is already in AED and is NOT converted (user, same day). Quantities and bands (a ratio)
@@ -73,6 +73,7 @@ def dept_store_months(D, ly=None):
 # day and averages the days. It works out exactly as 1 - cost / net over the UAE stores (Oman's MOMAN and
 # OMNWEB left out) without consignment lines, so the build keeps those two sums per day.
 GP_LEAVE_OUT = {'MOMAN', 'OMNWEB'}
+if BIZ == 'oc': GP_LEAVE_OUT = {'OMNWEB'}   # OC Home (user, 10-Dec-2026)
 def daily_gp(D):
     """-> {'YYYY-MM-DD': [net, cost]}, UAE stores, consignment lines left out, every day on the Sales sheets."""
     agg = collections.defaultdict(lambda: [0.0, 0.0])

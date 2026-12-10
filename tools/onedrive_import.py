@@ -8,7 +8,10 @@ into js/. OC HOME sheets are ignored.
 The link lives ONLY in ../../onedrive-link.txt (next to the repo, never in git).
 Downloads and caches go to ../../onedrive-cache/.
 
-usage: python tools/onedrive_import.py [--no-download | --check-only [old-js-dir]] [--reread-history]   (--read is internal: step 1 only)
+usage: python tools/onedrive_import.py [--no-download | --check-only [old-js-dir]] [--reread-history] [--biz oc]   (--read is internal: step 1 only)
+  --biz oc       OC Home (user, 10-Dec-2026): the OC HOME sheets of the same workbook -> oc/js/, its own
+                 work files in onedrive-cache/oc/. Never downloads the workbook or touches js/ or the
+                 2XL cache: it reads the copy the last 2XL refresh downloaded.
   --no-download  reuse the files already in onedrive-cache/
   --check-only   re-run the checks on the last build (onedrive-cache/out) vs js/
 
@@ -31,6 +34,8 @@ Stops before building anything if a month is missing for UAE or Oman."""
 import sys, os, json, re, shutil, pickle, zipfile, subprocess, datetime, time, collections
 import urllib.request, urllib.parse, http.cookiejar
 import openpyxl
+BIZ = 'oc' if sys.argv[sys.argv.index('--biz') + 1:][:1] == ['oc'] else '2xl' if '--biz' not in sys.argv else sys.exit('--biz takes oc')
+os.environ['BIZ'] = BIZ   # read by stocklogic (and every step run from here) to pick the business's stores
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from derive import SALES_COLUMNS, Lines, LinesWriter
 
@@ -54,6 +59,18 @@ SALES_SHEETS = {'2XL AE Sales PRIOR': 'UAE', '2XL AE Sales PREVIOUS': 'UAE', '2X
 OLD_SALES_SHEETS = {'2XL AE Sales 24-25': 'UAE', '2XL AE-Sales Report - Live': 'UAE',
                     '2XL OM Sales 24-25': 'Oman', '2XL OM-Sales Report - Live': 'Oman'}
 HISTORY_AGE = {'PRIOR': 2, 'PREVIOUS': 1}   # years before this one
+SHEETS = {'stock': '2XL-Stock Report', 'grn': '2XL -GRN Report', 'po': '2XL -PO Data'}
+WORK, JS = CACHE, os.path.join(REPO, 'js')   # this business's work files and the app folder its data goes to
+PO_RENAME = {}
+if BIZ == 'oc':
+    SALES_SHEETS = {'OC HOME Sales PRIOR': 'UAE', 'OC HOME Sales PREVIOUS': 'UAE', 'OC HOME-Sales Report - Live': 'UAE'}
+    OLD_SALES_SHEETS = dict(SALES_SHEETS)   # OC never had the old 24-25 layout
+    SHEETS = {'stock': 'OC HOME-Stock Report', 'grn': 'OC HOME -GRN Report', 'po': 'OC HOME -PO DATA'}
+    CDGSP = 'OC Home-CDGSP.xlsx'
+    WORK, JS = os.path.join(CACHE, 'oc'), os.path.join(REPO, 'oc', 'js')
+    # OC's PO sheet names the item columns differently; the build reads 2XL's names
+    PO_RENAME = {'Item Category': 'Category Desc', 'Item Department Code': 'Department Code', 'Item Department': 'Department Desc', 'Item Group Code': 'Group Code',
+                 'Item Group': 'Group Desc', 'Item Subgroup Code': 'Subgroup Code', 'Item Subgroup': 'Subgroup Desc', 'PUDA': 'PUDA Code'}
 def sheet_named(names, want):
     """The workbook's own spelling of a sheet, ignoring case and stray spaces."""
     key = lambda s: re.sub(r'\s+', ' ', s).strip().lower()
@@ -94,11 +111,19 @@ def download():
     else: log('note: %s is not in the OneDrive folder, keeping the last copy' % CDGSP)
     json.dump(meta, open(os.path.join(CACHE, 'meta.json'), 'w'))
 
+def download_oc():
+    """OC: only its Option CDGSP file, into onedrive-cache/oc/. The workbook is the 2XL refresh's copy."""
+    op, files = folder_files()
+    if CDGSP not in files: return log('note: %s is not in the OneDrive folder, keeping the last copy' % CDGSP)
+    with op.open(WEB + '/_layouts/15/download.aspx?UniqueId=' + files[CDGSP]['UniqueId']) as r, open(os.path.join(WORK, CDGSP + '.part'), 'wb') as out:
+        shutil.copyfileobj(r, out)
+    os.replace(os.path.join(WORK, CDGSP + '.part'), os.path.join(WORK, CDGSP))
+
 def cdgsp_js(out):
     """onedrive-cache/2XL-CDGSP.xlsx -> out/cdgsp.js: CDGSP = [[catg code, category, dept code, dept,
     group code, group, sub group code, sub group, PUDA code, PUDA desc, benchmark or null], ...]. Header row found
     by name (within the first 30 rows); no file, or a column missing: skipped, js/cdgsp.js stays as it was."""
-    src = os.path.join(CACHE, CDGSP)
+    src = os.path.join(WORK if BIZ == 'oc' else CACHE, CDGSP)
     if not os.path.exists(src): return log('note: no %s yet, cdgsp.js not built' % CDGSP)
     import openpyxl
     rows = list(openpyxl.load_workbook(src, read_only=True, data_only=True).worksheets[0].iter_rows(values_only=True))
@@ -272,30 +297,34 @@ def check(stock, sales, new, old):
     return err, note
 
 def main():
-    os.makedirs(CACHE, exist_ok=True)
+    os.makedirs(WORK, exist_ok=True)
     if '--check-only' in sys.argv:            # re-check the last build in onedrive-cache/out against js/
-        stock, sales = (pickle.load(open(os.path.join(CACHE, f), 'rb')) for f in ('stock.pkl', 'sales.pkl'))
-        err, note = check(stock, sales, os.path.join(CACHE, 'out'), sys.argv[sys.argv.index('--check-only') + 1] if len(sys.argv) > sys.argv.index('--check-only') + 1 else os.path.join(REPO, 'js'))
+        stock, sales = (pickle.load(open(os.path.join(WORK, f), 'rb')) for f in ('stock.pkl', 'sales.pkl'))
+        err, note = check(stock, sales, os.path.join(WORK, 'out'), sys.argv[sys.argv.index('--check-only') + 1] if len(sys.argv) > sys.argv.index('--check-only') + 1 and not sys.argv[sys.argv.index('--check-only') + 1].startswith('--') else JS)
         print('\n'.join(['CHECK ' + n for n in note] + ['ERROR ' + e for e in err])); return
     if '--read' in sys.argv: return read()
-    if '--no-download' not in sys.argv: download()
+    if BIZ == 'oc':
+        if '--no-download' not in sys.argv: download_oc()
+    elif '--no-download' not in sys.argv: download()
     # three steps, one after the other, so their memory never adds up:
     # read the workbook (own process) -> stock_import.py (own process) -> checks
-    rc = subprocess.run([sys.executable, os.path.abspath(__file__), '--read'] + [a for a in sys.argv if a in ('--reread-history', '--reread-24-25')]).returncode
+    rc = subprocess.run([sys.executable, os.path.abspath(__file__), '--read', '--biz', BIZ] + [a for a in sys.argv if a in ('--reread-history', '--reread-24-25')]).returncode
     if rc: sys.exit(rc)
-    b = json.load(open(os.path.join(CACHE, 'build-info.json')))
-    sp, ap, out = os.path.join(CACHE, 'stock.pkl'), os.path.join(CACHE, 'sales.pkl'), os.path.join(CACHE, 'out')
-    subprocess.run([sys.executable, os.path.join(TOOLS, 'stock_import.py'), sp, 'Raw - Stock Data', ap, os.path.join(REPO, 'js'), out,
+    b = json.load(open(os.path.join(WORK, 'build-info.json')))
+    sp, ap, out = os.path.join(WORK, 'stock.pkl'), os.path.join(WORK, 'sales.pkl'), os.path.join(WORK, 'out')
+    subprocess.run([sys.executable, os.path.join(TOOLS, 'stock_import.py'), sp, 'Raw - Stock Data', ap, JS, out,
                     b['asof'], b['src'], b['src'], b['sales_asof'], b['asof'], b.get('logistics', '')], check=True)
     cdgsp_js(out)
     stock, sales = pickle.load(open(sp, 'rb')), pickle.load(open(ap, 'rb'))
-    err, note = check(stock, sales, out, os.path.join(REPO, 'js'))
+    err, note = check(stock, sales, out, JS)
     report = '\n'.join(['CHECK ' + n for n in note] + ['ERROR ' + e for e in err])
-    open(os.path.join(CACHE, 'check-report.txt'), 'w', encoding='utf8').write(report + '\n')
+    open(os.path.join(WORK, 'check-report.txt'), 'w', encoding='utf8').write(report + '\n')
     print(report, flush=True)
-    if err: sys.exit('STOP: %d check(s) failed, js/ was NOT updated (report in onedrive-cache/check-report.txt)' % len(err))
-    for f in os.listdir(out): shutil.copy(os.path.join(out, f), os.path.join(REPO, 'js', f))
-    log('done -> js/', sorted(os.listdir(out)))
+    rel = os.path.relpath(JS, REPO).replace(os.sep, '/') + '/'
+    if err: sys.exit('STOP: %d check(s) failed, %s was NOT updated (report in %s)' % (len(err), rel, os.path.relpath(os.path.join(WORK, 'check-report.txt'), os.path.join(REPO, '..')).replace(os.sep, '/')))
+    os.makedirs(JS, exist_ok=True)
+    for f in os.listdir(out): shutil.copy(os.path.join(out, f), os.path.join(JS, f))
+    log('done -> ' + rel, sorted(os.listdir(out)))
 
 def read():
     """The workbook -> onedrive-cache/stock.pkl, sales.pkl, build-info.json."""
@@ -309,13 +338,13 @@ def read():
     wb = openpyxl.load_workbook(book, read_only=True, data_only=True)
     plan = SALES_SHEETS if all(sheet_named(wb.sheetnames, s) for s in SALES_SHEETS) or not all(sheet_named(wb.sheetnames, s) for s in OLD_SALES_SHEETS) else OLD_SALES_SHEETS
     if plan is OLD_SALES_SHEETS: log('no PREVIOUS / PRIOR sales sheets yet: reading the old 24-25 ones')
-    need = ['2XL-Stock Report', '2XL -GRN Report', '2XL -PO Data'] + list(plan)
+    need = list(SHEETS.values()) + list(plan)
     gone = [s for s in need if not sheet_named(wb.sheetnames, s)]
     if gone: sys.exit('STOP: sheet(s) missing from the OneDrive workbook: %s' % gone)
     new_layout = plan is SALES_SHEETS
     plan = {sheet_named(wb.sheetnames, s): c for s, c in plan.items()}
 
-    stock = {'Raw - Stock Data': rows_of(wb['2XL-Stock Report'])}
+    stock = {'Raw - Stock Data': rows_of(wb[SHEETS['stock']])}
     log('stock rows', len(stock['Raw - Stock Data']) - 1)
 
     # sales lines go straight to disk, one file per year (derive.Lines), in sheet
@@ -327,7 +356,7 @@ def read():
     # name --reread-24-25) reads them again anyway, if IT ever corrects a closed year.
     today = datetime.date.today()
     reread = '--reread-history' in sys.argv or '--reread-24-25' in sys.argv
-    ld = os.path.join(CACHE, 'lines'); os.makedirs(ld, exist_ok=True)
+    ld = os.path.join(WORK, 'lines'); os.makedirs(ld, exist_ok=True)
     hist = os.path.join(ld, 'history.json')
     cached = json.load(open(hist)) if os.path.exists(hist) else {}
     years, months, last_day = {}, collections.defaultdict(set), None
@@ -372,8 +401,14 @@ def read():
     sales_asof = last_day.strftime('%Y-%m-%d')   # found while reading the Live sheets above (a second pass over them cost ~5 min)
 
     sales = {'Sales ' + y: years[y].close() for y in sorted(years)}
-    sales['GRN Data'] = rows_of(wb['2XL -GRN Report'])
-    sales['PO Data'] = rows_of(wb['2XL -PO Data'])
+    sales['GRN Data'] = rows_of(wb[SHEETS['grn']])
+    sales['PO Data'] = rows_of(wb[SHEETS['po']])
+    if PO_RENAME: sales['PO Data'][0] = tuple(PO_RENAME.get(v, v) for v in sales['PO Data'][0])
+    if BIZ == 'oc':   # no OC logistics file yet (user, 10-Dec-2026): every OC PO is Pending on IT's own dates.
+        pickle.dump(stock, open(os.path.join(WORK, 'stock.pkl'), 'wb')); pickle.dump(sales, open(os.path.join(WORK, 'sales.pkl'), 'wb'))   # 2XL's file shares PO numbers with OC, so it isn't used
+        json.dump({'asof': asof, 'sales_asof': sales_asof, 'src': 'OneDrive ' + BOOK + ' OC HOME sheets (' + modified.strftime('%d-%b-%y %H:%M') + ')', 'logistics': ''},
+                  open(os.path.join(WORK, 'build-info.json'), 'w'))
+        return log('sales years', {k: len(v) - 1 for k, v in sales.items()}, '| sales to', sales_asof)
     lg = rows_of(openpyxl.load_workbook(os.path.join(CACHE, LOGI), read_only=True, data_only=True).active)
     h = [re.sub(r'-FNL$', '', '' if v is None else str(v).strip()) for v in lg[3]]   # 24-Nov-26 logistics renamed them "PO No-FNL" etc., same columns
     if h[1:5] != ['PO No', 'Sataus', 'New ETD', 'New ETA']: sys.exit('STOP: PO Logistic Status row 4 should read PO No, Sataus, New ETD, New ETA in B:E, found %s' % h[1:5])

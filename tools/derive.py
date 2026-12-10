@@ -2,7 +2,7 @@
 from dump.py). Used to (a) check the logic reproduces the current 16-Sep data,
 (b) build the 25-Sep data. Stock Data is never read here."""
 import pickle, json, collections, datetime, statistics, re, sys
-from stocklogic import xl_round, RAW_COLUMNS
+from stocklogic import xl_round, RAW_COLUMNS, BIZ
 
 MON = ['January','February','March','April','May','June','July','August','September','October','November','December']
 def s(v): return '' if v is None else str(v).strip()
@@ -77,6 +77,7 @@ PO_COLUMNS = ('PO No', 'Item Code', 'Description', 'PO Qty', 'PO Status', 'PO Cr
               'Vendor Code', 'Department Desc', 'Category Desc', 'Territorry', 'Container Size', 'Port Origin', 'Port Of Discharge')
 LOGISTICS_COLUMNS = {0: 'PO No', 1: 'Sataus', 2: 'New ETD', 3: 'New ETA', 7: 'Correction'}   # read by position in pologic.logistics, header in row 2
 SALES_STORES_KNOWN = {'ALNML', 'BKOF1', 'BRSHA', 'CLRNC', 'DALMA', 'GALER', 'JUMRA', 'MARIN', 'MOMAN', 'OMNWEB', 'PARKC', 'RAKMA', 'REGUS', 'WEBSTR', 'ZAHIA'}
+if BIZ == 'oc': SALES_STORES_KNOWN = {'ALAIN', 'BKOFD', 'BKOFM', 'OUTDR', 'DALML', 'DHMAL', 'KLDYA', 'MCCML', 'MEGML', 'OMNWEB', 'OUTLT', 'WEBSTR', 'ZAHYA'}   # OC Home (user, 10-Dec-2026)
 
 def check_sources(stock_header, D):
     """Stop before building anything if a sheet isn't laid out as this import expects."""
