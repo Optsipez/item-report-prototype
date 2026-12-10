@@ -2311,9 +2311,12 @@ function ssumData(){
   const avg = a => a && a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
   const gp = (y, m) => avg(gpDays[mi(y, m)]);
   const runM = SALES_AS_OF < dashMonthEnd(SALES_LAST_MONTH) && Math.floor(SALES_LAST_MONTH / 12) + 2024 === cy ? SALES_LAST_MONTH % 12 : -1;
+  // the running month's same days last year (user, 10-Dec-2026): SALES_DEPT_LYTD, Net = r[4]
+  const prevTo = runM < 0 || typeof SALES_DEPT_LYTD === 'undefined' ? null :
+    SALES_DEPT_LYTD.reduce((a, r) => a + (!salesSumStore || SALES_STORES[r[1]] === salesSumStore ? r[4] : 0), 0);
   // a month this year not reached yet has no value (null), never 0
   const months = MONTHS.map((name, m) => { const on = mi(cy, m) <= SALES_LAST_MONTH;
-    return { m, name, cur: on ? net[mi(cy, m)] || 0 : null, prev: net[mi(ly, m)] || 0, gpCur: on ? gp(cy, m) : null, gpPrev: gp(ly, m), partial: m === runM }; });
+    return { m, name, cur: on ? net[mi(cy, m)] || 0 : null, prev: net[mi(ly, m)] || 0, gpCur: on ? gp(cy, m) : null, gpPrev: gp(ly, m), partial: m === runM, prevTo: m === runM ? prevTo : null }; });
   const tc = months.reduce((a, r) => a + (r.cur || 0), 0), tl = months.reduce((a, r) => a + r.prev, 0);
   const gpAvg = k => avg(months.map(r => r[k]).filter(v => v != null));
   const store = salesSumStore ? (SALES_STORE_NAMES.find(x => x[0] === salesSumStore) || [salesSumStore, salesSumStore])[1] : 'Total';
@@ -2325,7 +2328,9 @@ const ssumVarText = v => isNaN(v) ? 'x' : (v < 0 ? '▼ ' : v > 0 ? '▲ +' : ''
 // Monthly Performance (spec 10-Dec-2026): Net Sales = grouped columns this year (blue) / last year (grey) on one
 // scale; GP% = two lines. Months not reached are missing, not 0. The running month is partial: hatched column,
 // hollow point, a note. Hover gives the month's figures; click picks the month (also picked from the table).
-const SSUM_CUR = '#a3781d', SSUM_PREV = '#0284c7';   // this year gold, last year blue: the app's chart colours (--chart-a / --chart-b)
+const SSUM_CUR = '#a3781d', SSUM_PREV = '#0284c7';
+// value on top of a bar (user, 10-Dec-2026): millions to 1 decimal, thousands to none
+const ssumBarLabel = v => Math.abs(v) >= 1e6 ? (v / 1e6).toFixed(1) + 'M' : Math.abs(v) >= 1e3 ? Math.round(v / 1e3) + 'K' : String(Math.round(v));   // this year gold, last year blue: the app's chart colours (--chart-a / --chart-b)
 function ssumChart(D){
   const W = 1000, H = 330, L = 60, R = 16, T = 26, B = 30, n = 12, gw = (W - L - R) / n;
   const x = i => L + gw * i, y0 = H - B;
@@ -2333,7 +2338,8 @@ function ssumChart(D){
   const tipVar = r => { const v = ssumVar(r.cur, r.prev); return v == null ? '' : '<div>Var %: <b class="' + (isNaN(v) ? '' : v < 0 ? 'neg' : 'pos') + '">' + ssumVarText(v) + '</b>' + (r.partial ? ' <i>(partial month)</i>' : '') + '</div>'; };
   const head = r => '<div class="tt-h">' + dashEsc(r.name) + (r.partial ? ' · ' + D.cy + ': 1–' + D.runDay + ' ' + dashEsc(r.name) + ' only' : '') + '</div>';
   // the same figures in both views, whatever is on file for the month
-  const tip = r => head(r) + '<div>' + D.cy + ' Net Sales: <b>' + (r.cur == null ? 'not yet' : 'AED ' + dashInt(r.cur)) + '</b></div><div>' + D.ly + ' Net Sales: <b>AED ' + dashInt(r.prev) + '</b></div>' + tipVar(r) +
+  const tip = r => head(r) + '<div>' + D.cy + ' Net Sales: <b>' + (r.cur == null ? 'not yet' : 'AED ' + dashInt(r.cur)) + '</b></div><div>' + D.ly + ' Net Sales: <b>AED ' + dashInt(r.prev) + '</b></div>' +
+    (r.prevTo != null ? '<div>' + D.ly + ' 1–' + D.runDay + ' ' + dashEsc(r.name) + ': <b>AED ' + dashInt(r.prevTo) + '</b></div>' : '') + tipVar(r) +
     '<div>GP% ' + D.cy + ': <b>' + ssumPct(r.gpCur) + '</b> · ' + D.ly + ': <b>' + ssumPct(r.gpPrev) + '</b></div>';
   let scale, grid = '', marks = '';
   if(ssumView === 'net'){
@@ -2345,9 +2351,13 @@ function ssumChart(D){
     // top corners rounded, bottom square on the axis
     const bar = (cx, v, fill, cls) => { if(v == null || v <= 0) return ''; const h = y0 - scale(v), r = Math.min(4, h, bw / 2), x0 = cx, x1 = cx + bw;
       return '<path class="' + cls + '" d="M' + x0 + ',' + y0 + 'V' + (y0 - h + r) + 'Q' + x0 + ',' + (y0 - h) + ' ' + (x0 + r) + ',' + (y0 - h) + 'H' + (x1 - r) + 'Q' + x1 + ',' + (y0 - h) + ' ' + x1 + ',' + (y0 - h + r) + 'V' + y0 + 'Z" style="fill:' + fill + '"/>'; };
+    const val = (cx, v) => v == null || v <= 0 ? '' : '<text x="' + (cx + bw / 2) + '" y="' + (scale(v) - 5) + '" class="val">' + ssumBarLabel(v) + '</text>';
+    // last year's running month: the whole month, with the same days as this year shaded inside it, from the axis up
+    const sameDays = (cx, v) => v == null || v <= 0 ? '' : '<rect class="col" x="' + cx + '" y="' + scale(v) + '" width="' + bw + '" height="' + (y0 - scale(v)) + '" style="fill:url(#ssumHatchPrev)"/>';
     marks = D.months.map(r => { const c = x(r.m) + gw / 2;
-      return bar(c - bw - 1, r.cur, r.partial ? 'url(#ssumHatch)' : SSUM_CUR, 'col' + (r.partial ? ' part' : '')) + bar(c + 1, r.prev, SSUM_PREV, 'col') +
-        (r.partial && r.cur != null ? '<text x="' + (c - bw / 2 - 1) + '" y="' + (scale(r.cur) - 8) + '" class="ax mid ann">1–' + D.runDay + '</text>' : ''); }).join('');
+      return bar(c - bw - 1, r.cur, r.partial ? 'url(#ssumHatch)' : SSUM_CUR, 'col' + (r.partial ? ' part' : '')) + bar(c + 1, r.prev, SSUM_PREV, 'col') + sameDays(c + 1, r.prevTo) +
+        val(c - bw - 1, r.cur) + val(c + 1, r.prev) +
+        (r.partial && r.cur != null ? '<text x="' + (c - bw / 2 - 1) + '" y="' + (scale(r.cur) - 19) + '" class="ax mid ann">1–' + D.runDay + '</text>' : ''); }).join('');
   } else {
     const vals = D.months.flatMap(r => [r.gpCur, r.gpPrev]).filter(v => v != null).map(v => v * 100);
     const lo = vals.length ? Math.floor(Math.min(...vals) / 2) * 2 - 2 : 0, hi = vals.length ? Math.ceil(Math.max(...vals) / 2) * 2 + 2 : 100, tick = hi - lo > 16 ? 5 : 2;
@@ -2363,11 +2373,14 @@ function ssumChart(D){
   const sel = ssumMonth == null ? '' : '<rect x="' + x(ssumMonth) + '" y="' + T + '" width="' + gw + '" height="' + (y0 - T) + '" class="sel"/>';
   const labels = D.months.map(r => '<text x="' + (x(r.m) + gw / 2) + '" y="' + (H - 9) + '" class="ax mid' + (r.m === ssumMonth ? ' on' : '') + '">' + dashEsc(r.name.slice(0, 3)) + (r.partial ? '*' : '') + '</text>').join('');
   const hits = D.months.map(r => '<rect x="' + x(r.m) + '" y="' + T + '" width="' + gw + '" height="' + (y0 - T + B) + '" class="hit" data-m="' + r.m + '" data-tip-html="' + dashEsc(tip(r)) + '"/>').join('');
-  const defs = '<defs><pattern id="ssumHatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="' + SSUM_CUR + '" fill-opacity=".28"/><line x1="0" y1="0" x2="0" y2="6" stroke="' + SSUM_CUR + '" stroke-width="2.5"/></pattern></defs>';
+  const defs = '<defs><pattern id="ssumHatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="' + SSUM_CUR + '" fill-opacity=".28"/><line x1="0" y1="0" x2="0" y2="6" stroke="' + SSUM_CUR + '" stroke-width="2.5"/></pattern>' +
+    '<pattern id="ssumHatchPrev" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#fff"/><rect width="6" height="6" fill="' + SSUM_PREV + '" fill-opacity=".28"/><line x1="0" y1="0" x2="0" y2="6" stroke="' + SSUM_PREV + '" stroke-width="2.5"/></pattern></defs>';
   const legend = '<div class="sales-legend"><span><i style="background:' + SSUM_CUR + '"></i>' + D.cy + (ssumView === 'gp' ? ' GP%' : ' Net Sales') + '</span><span><i style="background:' + SSUM_PREV + '"></i>' + D.ly + (ssumView === 'gp' ? ' GP%' : ' Net Sales') + '</span>' +
-    (run ? '<span><i class="ssum-key-part' + (ssumView === 'gp' ? ' pt' : '') + '"></i>' + dashEsc(run.name) + ' ' + D.cy + ': 1–' + D.runDay + ' ' + dashEsc(run.name) + ' (partial)</span>' : '') + '</div>';
+    (run ? '<span><i class="ssum-key-part' + (ssumView === 'gp' ? ' pt' : '') + '"></i>' + dashEsc(run.name) + ' ' + D.cy + ': 1–' + D.runDay + ' ' + dashEsc(run.name) + ' (partial)</span>' : '') +
+    (run && run.prevTo != null && ssumView === 'net' ? '<span><i class="ssum-key-part prev"></i>' + dashEsc(run.name) + ' ' + D.ly + ': 1–' + D.runDay + ' ' + dashEsc(run.name) + ' (same days)</span>' : '') + '</div>';
   return legend + '<div class="ssum-chart-box"><svg class="sales-line ssum-chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Monthly ' + (ssumView === 'gp' ? 'GP%' : 'Net Sales') + ', ' + D.cy + ' against ' + D.ly + '">' + defs + sel + grid + marks + labels + hits + '</svg></div>' +
-    (run ? '<p class="band-period-note ssum-note">* ' + dashEsc(run.name) + ' ' + D.cy + ' covers 1–' + D.runDay + ' ' + dashEsc(run.name) + ' only, against the whole of ' + dashEsc(run.name) + ' ' + D.ly + ': not a like-for-like month.</p>' : '');
+    (run ? '<p class="band-period-note ssum-note">* ' + dashEsc(run.name) + ' ' + D.cy + ' covers 1–' + D.runDay + ' ' + dashEsc(run.name) + ' only, against the whole of ' + dashEsc(run.name) + ' ' + D.ly + ': not a like-for-like month.' +
+      (run.prevTo != null && ssumView === 'net' ? ' The shaded part of the ' + D.ly + ' bar is 1–' + D.runDay + ' ' + dashEsc(run.name) + ' ' + D.ly + ', the same days.' : '') + '</p>' : '');
 }
 function salesSummaryMonthsHtml(){
   const D = ssumData(), cy = D.cy, ly = D.ly;
