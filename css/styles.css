@@ -3510,3 +3510,25 @@ table.grid tbody tr.row-item td.grp-pofut{background:#fffaf0;}
 #optRoot .opt-table td.opt-br.lv0 span{color:var(--ink);font-weight:700;font-size:12.5px;}
 #optRoot .opt-table td.opt-br.lv1 > div::after{border-color:#64748b;}
 #optRoot .dash-table tbody td.opt-na{color:var(--ink-faint);font-weight:600;font-size:var(--fs-xs);white-space:nowrap;}
+
+/* Sales Summary: Monthly Performance graph (10-Dec-2026) */
+#ssumRoot .ssum-perf{margin-bottom:var(--sp-5);}
+#ssumRoot .ssum-perf h3{margin-bottom:var(--sp-3);}
+#ssumRoot .ssum-seg{margin-bottom:var(--sp-3);}
+.ssum-chart .col{transition:opacity .15s;}
+.ssum-chart .ax{font-size:10px;}
+.ssum-chart .ann{font-weight:600;fill:var(--ink-soft);}
+.ssum-chart .ax.on{fill:var(--ink);font-weight:700;}
+.ssum-chart .sel{fill:var(--primary);fill-opacity:.08;stroke:var(--primary);stroke-opacity:.35;stroke-dasharray:4 3;}
+.ssum-chart .hit{cursor:pointer;}
+.ssum-chart .pt.part{fill:var(--panel);stroke-width:2.5;}
+.ssum-key-part{background:repeating-linear-gradient(45deg,#0284c7 0 2px,rgba(2,132,199,.28) 2px 5px)!important;}
+.ssum-key-part.pt{background:var(--panel)!important;border:2px solid #0284c7;border-radius:50%!important;width:10px!important;height:10px!important;}
+.ssum-note{margin:var(--sp-2) 0 0;}
+#ssumRoot table.sales-msum tbody tr[data-m]{cursor:pointer;}
+#ssumRoot table.sales-msum tbody tr.ssum-sel > td{background:var(--primary-weak)!important;font-weight:600;}
+#ssumRoot table.sales-msum tbody tr.ssum-sel > td:first-child{box-shadow:inset 3px 0 0 var(--primary);}
+.sales-tip.html{white-space:normal;}
+.sales-tip.html .tt-h{font-weight:700;margin-bottom:2px;}
+.sales-tip.html b.pos{color:#15803d;} .sales-tip.html b.neg{color:#dc2626;}
+.sales-tip.html i{color:var(--ink-faint);font-style:normal;}
