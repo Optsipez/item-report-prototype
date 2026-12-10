@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from stocklogic import evaluate, actions, t, n, xl_round, vendor_currencies
 from derive import derive, MON, sheet, qty_col, sales_years, check_sources
 from pologic import status_map, status_sort, logistics, po_line, iso
-from salesval import sales_values, dept_store_months
+from salesval import sales_values, dept_store_months, daily_gp
 
 STOCK_PKL, SHEET, SALES_PKL, SRC, OUT, ASOF, STOCK_NAME, SALES_NAME, SALES_ASOF = sys.argv[1:10]
 PO_ASOF = sys.argv[10] if len(sys.argv) > 10 else None   # needed when the sales cache has PO Data + Logistics Status + SetUp
@@ -362,7 +362,10 @@ w('sales-dept.js', '/* =========================================================
   '/* The same month last year up to the same day (SALES_LY_TO in sales-values.js), for\n'
   '   Compare\'s like for like on the running month: [dept index, store index, cost, rsp,\n'
   '   net, consignment cost, consignment net]. Empty when the latest month is complete. */\n'
-  'const SALES_DEPT_LYTD = ' + dump(sr_ly) + ';\n')
+  'const SALES_DEPT_LYTD = ' + dump(sr_ly) + ';\n'
+  '/* Per day, UAE stores only (MOMAN, OMNWEB left out), consignment lines left out: [net, cost].\n'
+  '   Sales Summary\'s GP% = the average of each day\'s 1 - cost / net, as the sales report does. */\n'
+  'const SALES_DAY_GP = ' + dump(daily_gp(SA)) + ';\n')
 w('sales-values.js', '/* ============================================================\n'
   '   SALES VALUES -- from the Sales sheets of "' + SALES_NAME + '", for every\n'
   '   item that sold (ITEMS and SALES_ONLY_ITEMS). Per item, one row per\n'

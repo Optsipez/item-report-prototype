@@ -68,3 +68,18 @@ def dept_store_months(D, ly=None):
                 if s(r[ix['Cons. Status']]).lower() == 'yes': a[3] += num(r[ix['Tot Sales Cost']]) * k; a[4] += num(r[ix['Tot NET']]) * k
     rnd = lambda a: [xl_round(v, 2) for v in (a if a[3] or a[4] else a[:3])]
     return list(depts), list(stores), [[*k, *rnd(a)] for k, a in agg.items()], [[*k, *rnd(a)] for k, a in lagg.items()]
+
+# Sales Summary's GP% (user's "2XL FURNITURE SALES REPORT 2026", 10-Dec-2026): the sheet types in one GP% a
+# day and averages the days. It works out exactly as 1 - cost / net over the UAE stores (Oman's MOMAN and
+# OMNWEB left out) without consignment lines, so the build keeps those two sums per day.
+GP_LEAVE_OUT = {'MOMAN', 'OMNWEB'}
+def daily_gp(D):
+    """-> {'YYYY-MM-DD': [net, cost]}, UAE stores, consignment lines left out, every day on the Sales sheets."""
+    agg = collections.defaultdict(lambda: [0.0, 0.0])
+    for y in sales_years(D):
+        ix, rows = sheet(D, 'Sales ' + y)
+        for r in rows:
+            d = r[ix['Date']]
+            if not hasattr(d, 'strftime') or s(r[ix['Store No']]) in GP_LEAVE_OUT or s(r[ix['Cons. Status']]).lower() == 'yes': continue
+            a = agg[d.strftime('%Y-%m-%d')]; a[0] += num(r[ix['Tot NET']]); a[1] += num(r[ix['Tot Sales Cost']])
+    return {k: [xl_round(a[0], 2), xl_round(a[1], 2)] for k, a in sorted(agg.items())}
