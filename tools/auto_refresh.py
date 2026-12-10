@@ -9,6 +9,8 @@ Each run:
    tells the app a refresh is running and runs onedrive_import.py (download,
    build, checks; a failed check leaves js/ alone, and the same file is not
    retried because meta.json already has it)
+   then the same for OC Home (onedrive_import.py --biz oc -> oc/js/), whose
+   failure is logged and never stops the 2XL refresh
 2. runs images_import.py --upload (only new or changed pictures)
 3. if anything in js/ changed: stamps a new ?v= on the data scripts in
    index.html (so Ctrl+R can't use a cached copy), commits js/ + index.html,
@@ -94,7 +96,7 @@ def admin_request():
 
 def main(force=False):
     if git('branch', '--show-current').stdout.strip() != 'main': return log('SKIP: not on main')
-    if git('status', '--porcelain', 'js/', 'index.html', 'refresh-log.json').stdout.strip(): return log('SKIP: js/, index.html or refresh-log.json has uncommitted changes')
+    if git('status', '--porcelain', 'js/', 'oc/', 'index.html', 'refresh-log.json').stdout.strip(): return log('SKIP: js/, oc/, index.html or refresh-log.json has uncommitted changes')
 
     op, files = O.folder_files()
     meta = json.load(open(os.path.join(O.CACHE, 'meta.json')))   # stage 0, checking SharePoint, is this
@@ -110,11 +112,16 @@ def main(force=False):
             log('IMPORT FAILED, nothing published (see onedrive-cache/check-report.txt)')
             set_status('running', stage=2, result={'ok': False, 'msg': 'Import stopped: ' + import_problem(imp.stderr) + ' Nothing was published; the site keeps the previous data.'})
         else: what.append('Data refresh ' + (datetime.datetime.strptime(files[O.BOOK]['TimeLastModified'], '%Y-%m-%dT%H:%M:%SZ') + O.DUBAI).strftime('%d-%b %H:%M'))
+        # OC Home (user, 10-Dec-2026): after 2XL, from the workbook copy 2XL just downloaded, into oc/js/ only.
+        # A failure is logged and changes nothing of the 2XL refresh; oc/js/ keeps its last good data.
+        oc = run(PY, os.path.join(O.TOOLS, 'onedrive_import.py'), '--biz', 'oc')
+        if oc.returncode: log('OC IMPORT FAILED (2XL not affected): ' + (oc.stderr.strip().splitlines() or ['?'])[-1][:240])
+        elif git('status', '--porcelain', 'oc/').stdout.strip(): what.append('OC Home data')
     if new: set_status('running', stage=2)
     if run(PY, os.path.join(O.TOOLS, 'images_import.py'), '--upload').returncode: log('PICTURES FAILED')
     elif git('status', '--porcelain', 'js/img-index.js').stdout.strip(): what.append('new pictures')
 
-    if not git('status', '--porcelain', 'js/').stdout.strip():
+    if not git('status', '--porcelain', 'js/', 'oc/').stdout.strip():
         if new: set_status('idle', result=None if failed_import(new) else {'ok': True, 'msg': 'Imported; nothing in the data changed, so nothing to publish.'})
         return log('no change')
     if not what: what.append('Data refresh')
@@ -125,7 +132,7 @@ def main(force=False):
     L.add(L.entry(L.at_commit('HEAD', 'js/data.js'), L.at_commit('HEAD', 'js/img-index.js'), rd('js/data.js'), rd('js/img-index.js'),
                   datetime.datetime.now().strftime('%Y-%m-%dT%H:%M'), 'IT workbook %s · PO Logistic Status %s' % (ft(O.BOOK), ft(O.LOGI))))
     if new or what: RUN['start'] = RUN['start'] or time.time(); set_status('running', stage=3)
-    if git('add', 'js/', 'index.html', 'refresh-log.json').returncode or git('commit', '-q', '-m', ', '.join(what), '--', 'js/', 'index.html', 'refresh-log.json').returncode:
+    if git('add', 'js/', 'oc/', 'index.html', 'refresh-log.json').returncode or git('commit', '-q', '-m', ', '.join(what), '--', 'js/', 'oc/', 'index.html', 'refresh-log.json').returncode:
         set_status('idle', result={'ok': False, 'msg': 'Could not save the new data on the PC (git commit failed). Nothing was published.'}); return log('COMMIT FAILED')
     head = git('rev-parse', 'HEAD').stdout.strip()
     if git('push', '-q', 'origin', 'main').returncode: log('GITHUB PUSH FAILED')
