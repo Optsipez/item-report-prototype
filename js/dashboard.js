@@ -2353,7 +2353,10 @@ function ssumChart(D){
       return '<path class="' + cls + '" d="M' + x0 + ',' + y0 + 'V' + (y0 - h + r) + 'Q' + x0 + ',' + (y0 - h) + ' ' + (x0 + r) + ',' + (y0 - h) + 'H' + (x1 - r) + 'Q' + x1 + ',' + (y0 - h) + ' ' + x1 + ',' + (y0 - h + r) + 'V' + y0 + 'Z" style="fill:' + fill + '"/>'; };
     const val = (cx, v) => v == null || v <= 0 ? '' : '<text x="' + (cx + bw / 2) + '" y="' + (scale(v) - 5) + '" class="val">' + ssumBarLabel(v) + '</text>';
     // last year's running month: the whole month, with the same days as this year shaded inside it, from the axis up
-    const sameDays = (cx, v) => v == null || v <= 0 ? '' : '<rect class="col" x="' + cx + '" y="' + scale(v) + '" width="' + bw + '" height="' + (y0 - scale(v)) + '" style="fill:url(#ssumHatchPrev)"/>';
+    // its value sits inside the shaded part (haloed so the stripes don't cut it), or just above it on the solid bar when too short
+    const sameDays = (cx, v) => { if(v == null || v <= 0) return ''; const top = scale(v), inside = y0 - top >= 16;
+      return '<rect class="col" x="' + cx + '" y="' + top + '" width="' + bw + '" height="' + (y0 - top) + '" style="fill:url(#ssumHatchPrev)"/>' +
+        '<text x="' + (cx + bw / 2) + '" y="' + (inside ? top + 12 : top - 4) + '" class="val' + (inside ? ' in' : ' on-bar') + '">' + ssumBarLabel(v) + '</text>'; };
     marks = D.months.map(r => { const c = x(r.m) + gw / 2;
       return bar(c - bw - 1, r.cur, r.partial ? 'url(#ssumHatch)' : SSUM_CUR, 'col' + (r.partial ? ' part' : '')) + bar(c + 1, r.prev, SSUM_PREV, 'col') + sameDays(c + 1, r.prevTo) +
         val(c - bw - 1, r.cur) + val(c + 1, r.prev) +
