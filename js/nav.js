@@ -58,7 +58,9 @@
   /* ---- collapse (desktop) / drawer (phone) ---- */
   const isPhone = () => matchMedia('(max-width:900px)').matches;
   const collapseBtn = document.getElementById('navCollapse');
-  function setCollapsed(c){
+  let animT;
+  function setCollapsed(c, animate){
+    if(animate){ body.classList.add('nav-anim'); clearTimeout(animT); animT = setTimeout(() => { body.classList.remove('nav-anim'); window.dispatchEvent(new Event('resize')); }, 260); }
     body.classList.toggle('nav-collapsed', c);
     collapseBtn.setAttribute('aria-label', c ? 'Expand navigation' : 'Collapse navigation');
     collapseBtn.querySelector('span').textContent = c ? 'Expand' : 'Collapse';
@@ -67,7 +69,7 @@
     window.dispatchEvent(new Event('resize'));   // charts and frozen tables re-measure
   }
   setCollapsed(store.get('ii.navCollapsed', true));   // collapsed unless the person has expanded it (user, 10-Dec-2026)
-  collapseBtn.addEventListener('click', () => { const c = !body.classList.contains('nav-collapsed'); store.set('ii.navCollapsed', c); setCollapsed(c); });
+  collapseBtn.addEventListener('click', () => { const c = !body.classList.contains('nav-collapsed'); store.set('ii.navCollapsed', c); setCollapsed(c, true); });
 
   const toggle = document.getElementById('navToggle'), backdrop = document.getElementById('navBackdrop');
   function drawer(open){

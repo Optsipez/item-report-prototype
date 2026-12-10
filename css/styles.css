@@ -3521,9 +3521,9 @@ table.grid tbody tr.row-item td.grp-pofut{background:#fffaf0;}
    to measure from the window edge (.rail, .grid-toolbar, the frozen grid columns) adds it in. */
 :root{--nav-w:236px;}
 body.nav-collapsed{--nav-w:64px;}
-.layout{padding-left:var(--nav-w);transition:padding-left var(--t-fast);}
+.layout{padding-left:var(--nav-w);}
 .sidenav{position:fixed;top:56px;left:0;bottom:0;z-index:30;width:var(--nav-w);display:flex;flex-direction:column;
-  background:var(--s-900);border-right:1px solid rgba(255,255,255,.06);color:#cbd5e1;transition:width var(--t-fast);}
+  background:var(--s-900);border-right:1px solid rgba(255,255,255,.06);color:#cbd5e1;}
 .sidenav svg,.topbar svg,.psearch svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;}
 .sn-scroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:12px 10px;scrollbar-width:thin;scrollbar-color:#334155 transparent;}
 .sn-grp{margin-bottom:6px;position:relative;}
@@ -3626,3 +3626,57 @@ body.nav-collapsed .sn-row > button[id],body.nav-collapsed .sn-row > button[data
 }
 @media (max-width:760px){ #topbarUserLabel{display:none;} .crumb{font-size:12.5px;} }
 @media (max-width:480px){ .topbar .brand{display:none;} }
+
+/* ============================================================
+   APP-WIDE POLISH LAYER (10-Dec-2026)
+   Look and motion only: no selector here changes what a page shows or does. Built on the
+   tokens and keyframes above (fadeIn / fadeDown / popIn); the global prefers-reduced-motion
+   rule in MOTION already cuts every animation and transition here to nothing.
+   ============================================================ */
+:root{--ease-out:cubic-bezier(.2,0,0,1);--t-ui:170ms var(--ease-out);--t-layout:240ms var(--ease-out);}
+@keyframes menuIn{from{opacity:0;transform:translateY(-4px) scale(.98);}to{opacity:1;transform:none;}}
+@keyframes flyIn{from{opacity:0;transform:translateX(-4px);}to{opacity:1;transform:none;}}
+
+/* sidebar collapse: the bar and everything beside it move together; nav.js sets .nav-anim only
+   while collapsing / expanding, so switching pages never slides the filter bar or toolbar */
+.sidenav{transition:width var(--t-layout);}
+body.nav-anim .layout{transition:padding-left var(--t-layout);}
+body.nav-anim .rail,body.nav-anim .rail-resizer,body.nav-anim .grid-toolbar{transition:left var(--t-layout);}
+.sn-grp.open > .sn-items{animation:fadeDown .18s var(--ease-out);}
+body.nav-collapsed .sn-grp:hover > .sn-items,body.nav-collapsed .sn-grp:focus-within > .sn-items{animation:flyIn .16s var(--ease-out);}
+.sn-head,.sn-row > button,.sn-star,.sn-collapse,.tb-icon,.tb-search,.tb-profile{transition:background-color var(--t-ui),color var(--t-ui),box-shadow var(--t-ui),opacity var(--t-ui);}
+/* keyboard focus that shows on the dark bar too */
+.sidenav button:focus-visible,.topbar button:focus-visible{outline:none;box-shadow:0 0 0 2px var(--i-400);}
+.sn-backdrop:not([hidden]){animation:fadeIn .2s var(--ease-out);}
+
+/* menus, pop-ups, dialogs: a short fade in when they open */
+.tb-menu:not([hidden]){animation:menuIn .16s var(--ease-out);transform-origin:top right;}
+.psearch:not([hidden]){animation:fadeIn .15s var(--ease-out);}
+.psearch-box{animation:popIn .18s var(--ease-out);}
+.psearch-list li{transition:background-color var(--t-ui);}
+.filter-block.open .filter-pop{animation:menuIn .16s var(--ease-out);transform-origin:top left;}
+.colf-pop{animation:menuIn .14s var(--ease-out);transform-origin:top left;}
+.wk-modal:not([hidden]){animation:fadeIn .16s var(--ease-out);}
+.wk-modal:not([hidden]) > *{animation:popIn .2s var(--ease-out);}
+.ui-confirm{animation:fadeIn .15s var(--ease-out);}
+.ui-confirm-box{animation:popIn .2s var(--ease-out);}
+.sales-tip{animation:fadeIn .12s var(--ease-out);}
+
+/* buttons: one set of hover / pressed / disabled states */
+.dash-btn,.dash-seg button,.pager-btn,.filter-btn,.clear-filters,.adm-btn{transition:background-color var(--t-ui),border-color var(--t-ui),color var(--t-ui),box-shadow var(--t-ui),opacity var(--t-ui),transform 90ms var(--ease-out);}
+.dash-btn:active:not(:disabled),.dash-seg button:active:not(:disabled),.pager-btn:active:not(:disabled),.filter-btn:active,.clear-filters:active,.adm-btn:active:not(:disabled),.tb-search:active{transform:translateY(1px);}
+.dash-seg button:hover:not(.on):not(:disabled){background:var(--s-50);color:var(--ink);}
+.dash-btn:disabled{opacity:.45;cursor:not-allowed;pointer-events:none;}
+button:disabled{cursor:not-allowed;}
+
+/* cards and tables: calm hover feedback, no movement */
+.dash-card,.dash-kpi{transition:box-shadow var(--t-ui),border-color var(--t-ui);}
+.dash-kpi:hover{border-color:var(--line-strong);}
+.dash-table td{transition:background-color 120ms var(--ease-out);}
+.dash-table tbody tr.dash-pick:focus-within td{background:var(--primary-weak);}
+/* graphs: hover columns ease in and out */
+.sales-line .hit{transition:fill-opacity 120ms var(--ease-out);}
+.sales-line path,.sales-line rect:not(.hit),.sales-line circle{transition:opacity var(--t-ui);}
+
+/* Item Lookup on tablets and phones: the branch table scrolls inside its box instead of pushing the page sideways */
+@media (max-width:1300px){ .lookup-branch-main{align-self:stretch;width:100%;overflow-x:auto;} }

@@ -890,15 +890,15 @@ function applyRoute(route){
   if(route.view === 'salessum'){
     if(typeof renderSalesSum === 'function') renderSalesSum();
     setView('salessum');
-    window.scrollTo({ top: 0, left: 0 });
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });   // instant: the page's smooth scrolling made each new page glide up from where the last one was
   } else if(route.view === 'cpcfix'){
     if(typeof renderCpcFix === 'function') renderCpcFix();
     setView('cpcfix');
-    window.scrollTo({ top: 0, left: 0 });
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });   // instant: the page's smooth scrolling made each new page glide up from where the last one was
   } else if(route.view === 'dashboard'){
     setView('dashboard');
     if(typeof renderDashboard === 'function') renderDashboard();
-    window.scrollTo({ top: 0, left: 0 });
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });   // instant: the page's smooth scrolling made each new page glide up from where the last one was
   } else if(route.view === 'lookup'){
     if(route.code){
       const item = ITEMS.find(i => i['Item Code'] === route.code);
@@ -916,32 +916,32 @@ function applyRoute(route){
   } else if(route.view === 'po'){
     if(typeof renderPOPage === 'function') renderPOPage(route.po);
     setView('po');
-    window.scrollTo({ top: 0, left: 0 });
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });   // instant: the page's smooth scrolling made each new page glide up from where the last one was
   } else if(route.view === 'podata'){
     if(typeof poDataItem !== 'undefined') poDataItem = route.item || null;
     if(typeof renderPOData === 'function') renderPOData();
     setView('podata');
-    window.scrollTo({ top: 0, left: 0 });
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });   // instant: the page's smooth scrolling made each new page glide up from where the last one was
   } else if(route.view === 'simpim'){
     if(typeof renderSimPim === 'function') renderSimPim();
     setView('simpim');
-    window.scrollTo({ top: 0, left: 0 });
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });   // instant: the page's smooth scrolling made each new page glide up from where the last one was
   } else if(route.view === 'options'){
     if(typeof renderOptions === 'function') renderOptions();
     setView('options');
     if(typeof salesApplyFreeze === 'function') salesApplyFreeze();   // sizes the table box, now that the page is showing
-    window.scrollTo({ top: 0, left: 0 });
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });   // instant: the page's smooth scrolling made each new page glide up from where the last one was
   } else if(route.view === 'sales'){
     if(typeof renderSales === 'function') renderSales();
     setView('sales');
-    window.scrollTo({ top: 0, left: 0 });
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });   // instant: the page's smooth scrolling made each new page glide up from where the last one was
   } else if(route.view === 'gallery'){
     setView('gallery');                   // renderGrid() hands over to renderGallery()
-    window.scrollTo({ top: 0, left: 0 });
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });   // instant: the page's smooth scrolling made each new page glide up from where the last one was
   } else if(route.view === 'compare'){
     if(typeof renderCompare === 'function') renderCompare();
     setView('compare');
-    window.scrollTo({ top: 0, left: 0 });
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });   // instant: the page's smooth scrolling made each new page glide up from where the last one was
   } else {
     setView('all');                       // rebuilds the grid
     if(resumeCode) flashResumeRow(resumeCode);
