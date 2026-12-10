@@ -66,7 +66,7 @@
     if(typeof syncTopbarWidth === 'function') requestAnimationFrame(() => { syncTopbarWidth(); if(typeof syncStickyHeader === 'function') syncStickyHeader(); });
     window.dispatchEvent(new Event('resize'));   // charts and frozen tables re-measure
   }
-  setCollapsed(store.get('ii.navCollapsed', innerWidth < 1280));
+  setCollapsed(store.get('ii.navCollapsed', true));   // collapsed unless the person has expanded it (user, 10-Dec-2026)
   collapseBtn.addEventListener('click', () => { const c = !body.classList.contains('nav-collapsed'); store.set('ii.navCollapsed', c); setCollapsed(c); });
 
   const toggle = document.getElementById('navToggle'), backdrop = document.getElementById('navBackdrop');
