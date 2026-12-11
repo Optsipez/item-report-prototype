@@ -108,5 +108,5 @@ Places referred to below:
 - **Fix:** allow site storage for 2xlme.com. Users added in the admin's User Access are 2XL unless they are marked as OC in `js/auth.js` (`biz: 'oc'`).
 
 ### Moving the site to another host with a file-size limit
-- **Cause:** `js/data.js` is over 25 MB (Cloudflare Pages' per-file limit).
-- **Fix:** split the file or use object storage before such a move.
+- **Cause:** some hosts cap the size of one file (Cloudflare Pages: 25 MB). `js/data.js` was 38.8 MB in Oct 2026. The largest file is now about 12 MB (`js/data.js` and `js/sales-values.js`), so it fits today, but the data grows.
+- **Fix:** check the largest file in `js/` and `oc/js/` against the new host's limit before moving.
