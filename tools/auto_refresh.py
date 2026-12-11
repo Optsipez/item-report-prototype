@@ -11,7 +11,8 @@ Each run:
    retried because meta.json already has it)
    then the same for OC Home (onedrive_import.py --biz oc -> oc/js/), whose
    failure is logged and never stops the 2XL refresh
-2. runs images_import.py --upload (only new or changed pictures)
+2. runs images_import.py --upload (only new or changed pictures), then the
+   same with --biz oc for OC_Pics
 3. if anything in js/ changed: stamps a new ?v= on the data scripts in
    index.html (so Ctrl+R can't use a cached copy), commits js/ + index.html,
    pushes to GitHub and cPanel, waits for cPanel to copy the files, then tells
@@ -124,6 +125,8 @@ def main(force=False):
     if new or oc_new: set_status('running', stage=2)
     if run(PY, os.path.join(O.TOOLS, 'images_import.py'), '--upload').returncode: log('PICTURES FAILED')
     elif git('status', '--porcelain', 'js/img-index.js').stdout.strip(): what.append('new pictures')
+    if run(PY, os.path.join(O.TOOLS, 'images_import.py'), '--upload', '--biz', 'oc').returncode: log('OC PICTURES FAILED (2XL not affected)')
+    elif git('status', '--porcelain', 'oc/js/img-index.js').stdout.strip(): what.append('new OC pictures')
 
     if not git('status', '--porcelain', 'js/', 'oc/').stdout.strip():
         if new or oc_new: set_status('idle', result=None if failed_import(new) else {'ok': True, 'msg': 'Imported; nothing in the data changed, so nothing to publish.'})

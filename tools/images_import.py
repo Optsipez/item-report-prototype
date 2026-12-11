@@ -12,7 +12,11 @@ manifest.json). The images go to the server by ssh, NOT through git: they
 are ~250 MB, and the git deploy only copies files, so img/ survives deploys.
 js/img-index.js does go through git, with the normal commit + cPanel push.
 
-usage: python tools/images_import.py [--upload] [--upload-all]
+OC Home (user, 11-Dec-2026): --biz oc does the same from OC_Pics into the
+server's img/oc/ and oc/js/img-index.js, with its own manifest, so the two
+never touch each other's pictures.
+
+usage: python tools/images_import.py [--upload] [--upload-all] [--biz oc]
   --upload      also send the new/changed images to the server
   --upload-all  send every image again (e.g. after the server folder was lost)"""
 import sys, os, io, re, json, hashlib, tarfile, subprocess, urllib.request, urllib.parse, http.cookiejar, collections
@@ -21,11 +25,14 @@ from PIL import Image, ImageOps
 sys.argv, _args = sys.argv[:1], sys.argv[1:]
 import onedrive_import as O
 
-PICS = O.FOLDER + '/2XL_Pics'
-OUT = os.path.join(O.CACHE, 'img')
-MANIFEST = os.path.join(O.CACHE, 'img-manifest.json')
+OC = '--biz' in _args and (_args[_args.index('--biz') + 1:] + [''])[0] == 'oc'
+WORK = os.path.join(O.CACHE, 'oc') if OC else O.CACHE
+PICS = O.FOLDER + ('/OC_Pics' if OC else '/2XL_Pics')
+OUT = os.path.join(WORK, 'img')
+MANIFEST = os.path.join(WORK, 'img-manifest.json')
+INDEX = os.path.join(O.REPO, 'oc', 'js', 'img-index.js') if OC else os.path.join(O.REPO, 'js', 'img-index.js')
 SIZES = {'t': 96, 'm': 480}
-SERVER, SERVER_DIR = 'cpanel-2xl', 'public_html/2xlpurchase/img'
+SERVER, SERVER_DIR = 'cpanel-2xl', 'public_html/2xlpurchase/img' + ('/oc' if OC else '')
 
 def session():
     op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
@@ -88,12 +95,12 @@ def main():
     if bad: O.log('could not read %d images: %s' % (len(bad), bad[:10]))
 
     idx = {c: man[c]['ver'] for c in sorted(man)}
-    with open(os.path.join(O.REPO, 'js', 'img-index.js'), 'w', encoding='utf8', newline='\n') as f:
+    with open(INDEX, 'w', encoding='utf8', newline='\n') as f:
         f.write('/* PRODUCT IMAGES -- item codes with a picture on the server (img/t = 96 px,\n'
                 '   img/m = 480 px), each with a version for cache-busting. From IT\'s OneDrive\n'
-                '   2XL_Pics folder; built by tools/images_import.py. */\n'
-                'const IMG_VER = ' + json.dumps(idx, separators=(',', ':')) + ';\n')
-    O.log('js/img-index.js: %d items with a picture' % len(idx))
+                '   %s folder; built by tools/images_import.py. */\n'
+                % PICS.rsplit('/', 1)[1] + 'const IMG_VER = ' + json.dumps(idx, separators=(',', ':')) + ';\n')
+    O.log('%s: %d items with a picture' % (os.path.relpath(INDEX, O.REPO), len(idx)))
 
     if '--upload' in _args or '--upload-all' in _args:
         up = sorted(idx) if '--upload-all' in _args else [c for c in idx if not man[c].get('up')]
