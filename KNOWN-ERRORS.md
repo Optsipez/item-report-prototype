@@ -16,6 +16,11 @@ Places referred to below:
 - **Cause:** a security update on the hosting server disabled the web-serving feature, so the web server stopped answering. Nothing in our code or data caused it. The server could not even load its own site from inside (localhost).
 - **How to tell it's this:** `curl -v https://2xlme.com/` connects and then gets "Connection was reset" (or no answer). `git ls-remote cpanel refs/heads/master` still works.
 - **Fix:** the hosting company or IT re-enables the web service and checks the firewall. Our account can't restart services. Pushes to cPanel still land while the site is down and show once it's back.
+- **Message to send IT** (this is what pointed them to the fix in Dec 2026):
+
+  > 2xlme.com (67.23.235.254): HTTP/HTTPS on ports 80 and 443 accept the connection and immediately reset it, including from the server itself (localhost). cPanel on 2083 and SSH work. Please check and restart the web server service and the firewall in front of it.
+
+  It's worth mentioning any security update applied to the server just before the outage. That was the trigger this time.
 
 ### 403 Forbidden from outside the office
 - **What you see:** every page returns 403 Forbidden.
