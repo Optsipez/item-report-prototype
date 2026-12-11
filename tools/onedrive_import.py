@@ -34,7 +34,8 @@ Stops before building anything if a month is missing for UAE or Oman."""
 import sys, os, json, re, shutil, pickle, zipfile, subprocess, datetime, time, collections
 import urllib.request, urllib.parse, http.cookiejar
 import openpyxl
-BIZ = '2xl' if '--biz' not in sys.argv else 'oc' if sys.argv[sys.argv.index('--biz') + 1:][:1] == ['oc'] else sys.exit('--biz takes oc')
+BIZ = '2xl' if '--biz' not in sys.argv else (sys.argv[sys.argv.index('--biz') + 1:] + [''])[0]
+if BIZ not in ('2xl', 'oc'): sys.exit('--biz takes 2xl or oc')
 os.environ['BIZ'] = BIZ   # read by stocklogic (and every step run from here) to pick the business's stores
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from derive import SALES_COLUMNS, Lines, LinesWriter
