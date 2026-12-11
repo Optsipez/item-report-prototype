@@ -57,46 +57,15 @@ const admDaysOld = iso => iso ? Math.max(0, Math.floor((Date.now() - new Date(is
 const admDate = iso => iso ? new Date(iso.length > 10 ? iso : iso + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
 const admWhen = t => t ? new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
 
-/* One admin, two businesses (user, 11-Dec-2026): after signing in the admin picks 2XL Home or
-   OC Home, and can switch at any time from the sidebar. Each business has its own data, so a
-   switch reloads the page (index.html loads BIZ's data); the screen fades to the business's
-   name and back (html[data-switch], index.html + styles.css) so it reads as one move. People,
-   Page Access, sign-ins and the Activity Log show only that business's people. */
-const BIZ_NAME = { '2xl': '2XL Home', oc: 'OC Home' };
-function adminSwitchBiz(to){
-  if(to === BIZ) return;
-  try {
-    const s = JSON.parse(sessionStorage.getItem('empSession')) || {};
-    s.biz = to; sessionStorage.setItem('empSession', JSON.stringify(s)); sessionStorage.setItem('bizSwitch', to);
-  } catch(e){ return uiToast('This browser blocks session storage, so the business can’t be switched.', 'bad'); }
-  document.documentElement.setAttribute('data-switch', BIZ_NAME[to]);
-  setTimeout(() => location.reload(), 280);   // the fade-in's length (styles.css)
-}
-// After the admin's sign-in: the login card turns into the choice of business
-function adminPickBiz(done){
-  const ov = document.getElementById('loginOverlay'), form = document.getElementById('loginForm');
-  const card = document.createElement('div');
-  card.className = 'login-card biz-pick'; card.setAttribute('role', 'dialog'); card.setAttribute('aria-labelledby', 'bizPickT');
-  card.innerHTML = '<h2 id="bizPickT">Welcome, Admin</h2><p class="login-sub">Which business do you want to open?</p>' +
-    ['2xl', 'oc'].map(b => '<button type="button" class="biz-opt" data-b="' + b + '"><span class="biz-mono ' + b + '">' + (b === 'oc' ? 'OC' : '2XL') + '</span>' +
-      '<span class="biz-opt-t"><b>' + BIZ_NAME[b] + '</b><small>' + (b === 'oc' ? 'OC Home’s people, data and pictures' : '2XL’s people, data and pictures') + '</small></span><span class="biz-go" aria-hidden="true">→</span></button>').join('') +
-    '<p class="biz-note">You can switch at any time from the sidebar.</p>';
-  form.hidden = true; ov.appendChild(card);
-  card.querySelector('[data-b="' + BIZ + '"]').focus();
-  card.querySelectorAll('.biz-opt').forEach(b => b.onclick = () => {
-    card.querySelectorAll('.biz-opt').forEach(x => { x.disabled = true; x.classList.toggle('on', x === b); });
-    if(b.dataset.b !== BIZ) return done(b.dataset.b);
-    card.classList.add('leaving');
-    setTimeout(() => { card.remove(); form.hidden = false; done(BIZ); }, 180);
-  });
-}
+/* One admin, two businesses (user, 11-Dec-2026): BIZ_NAME, pickBiz() and switchBiz() are in auth.js
+   (Javaid gets the same choice); the console shows only the picked business's people. */
 // a sign-in, alert or log entry about this ID belongs to the business on screen (the admin's
 // own and IDs nobody has show in both)
 function admMine(id, access){
   const k = String(id || '').toUpperCase();
   if(!k || k === 'ADMIN') return true;
   const p = accessPeople(access || (adminState && adminState.access) || {}, true).find(e => e.id.toUpperCase() === k);
-  return !p || (p.biz || '2xl') === BIZ;
+  return !p || p.biz === 'both' || (p.biz || '2xl') === BIZ;
 }
 
 function buildAdminConsole(){
@@ -124,7 +93,7 @@ function buildAdminConsole(){
     if(b.dataset.b === BIZ) return;
     el.querySelectorAll('.adm-biz button').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', x === b); });
     el.querySelector('.adm-biz-thumb').classList.toggle('oc', b.dataset.b === 'oc');   // the pill slides across, then the screen fades
-    setTimeout(() => adminSwitchBiz(b.dataset.b), 160);
+    setTimeout(() => switchBiz(b.dataset.b), 160);
   });
   el.querySelector('#admLogout').onclick = () => { const b = document.getElementById('logoutBtn'); if(b) b.click(); else location.reload(); };
   el.querySelector('#admRefresh').onclick = () => { adminState = null; admActData = null; adminGo(adminSection); };

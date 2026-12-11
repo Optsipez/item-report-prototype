@@ -3724,3 +3724,14 @@ html.switch-leave[data-switch]::before,html.switch-leave[data-switch]::after{ani
 @keyframes bizFadeOut{to{opacity:0;}}
 @keyframes bizBar{from{background-position:-100% 0,0 0;}to{background-position:200% 0,0 0;}}
 @media (prefers-reduced-motion:reduce){ .adm-biz-thumb,.biz-opt,.biz-go{transition:none;} .biz-pick,html[data-switch]::before,html[data-switch]::after{animation:none !important;} }
+/* the same switch in the profile menu (auth.js initProfileBiz), light on the white menu */
+.tb-menu-biz{padding:4px 6px 10px;margin-bottom:4px;border-bottom:1px solid var(--line);}
+.tb-menu-biz[hidden]{display:none;}
+.tb-biz-l{display:block;margin:0 0 6px 4px;font-size:10.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-faint);}
+.tb-biz{position:relative;display:grid;grid-template-columns:1fr 1fr;padding:3px;border-radius:9px;background:var(--s-100,#f1f5f9);border:1px solid var(--line);}
+.topbar-user .tb-menu .tb-biz button{position:relative;z-index:1;display:block;width:auto;padding:6px 8px;border:0;border-radius:6px;background:none;color:var(--ink-soft);font-size:12.5px;font-weight:600;text-align:center;white-space:nowrap;cursor:pointer;transition:color .25s ease;}
+.topbar-user .tb-menu .tb-biz button:hover{background:none;color:var(--ink);}
+.topbar-user .tb-menu .tb-biz button.on{color:#1a1205;cursor:default;}
+.tb-biz-thumb{position:absolute;top:3px;bottom:3px;left:3px;width:calc(50% - 3px);border-radius:6px;background:linear-gradient(135deg,#d9b456,#caa142);box-shadow:0 1px 2px rgba(15,23,42,.2);transition:transform .32s cubic-bezier(.65,0,.35,1);}
+.tb-biz-thumb.oc{transform:translateX(100%);}
+@media (prefers-reduced-motion:reduce){ .tb-biz-thumb{transition:none;} }

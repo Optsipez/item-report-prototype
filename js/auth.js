@@ -31,7 +31,7 @@ const EMPLOYEES = [
   { id: '3082', name: 'Marifor', password: 'Buy@4567', role: 'buyer' },
   { id: '4027', name: 'Yahya', password: 'Buy@4567', role: 'buyer' },
   // add/remove Buyer IDs here, same password as the ones above
-  { id: '3111', name: 'Javaid', password: 'Jav@1113', role: 'manager' },
+  { id: '3111', name: 'Javaid', password: 'Jav@1113', role: 'manager', biz: 'both' },   // both: 2XL and OC Home (user, 11-Dec-2026)
   { id: 'CEO', name: 'CEO', password: 'CEO', role: 'ceo' },
   // OC Home (user, 10-Dec-2026): biz 'oc' signs in to OC's data (oc/js/). Placeholder until the real OC list comes.
   { id: 'OC1', name: 'OC Test', password: 'Oc@1234', role: 'manager', biz: 'oc' },
@@ -273,6 +273,40 @@ function setPerms(j){
   if(typeof applyRoute === 'function' && typeof routeFromHash === 'function') applyRoute(routeFromHash());   // redraw whatever page is showing
 }
 
+/* Two businesses, one sign-in (user, 11-Dec-2026): the admin and anyone with biz 'both' (Javaid) pick
+   2XL Home or OC Home after signing in, and can switch at any time (admin sidebar, profile menu). Each business has its own data, so a
+   switch reloads the page (index.html loads BIZ's data); the screen fades to the business's
+   name and back (html[data-switch], index.html + styles.css) so it reads as one move. */
+const BIZ_NAME = { '2xl': '2XL Home', oc: 'OC Home' };
+function switchBiz(to){
+  if(to === BIZ) return;
+  try {
+    const s = JSON.parse(sessionStorage.getItem('empSession')) || {};
+    s.biz = to; sessionStorage.setItem('empSession', JSON.stringify(s)); sessionStorage.setItem('bizSwitch', to);
+  } catch(e){ return uiToast('This browser blocks session storage, so the business can’t be switched.', 'bad'); }
+  document.documentElement.setAttribute('data-switch', BIZ_NAME[to]);
+  setTimeout(() => location.reload(), 280);   // the fade-in's length (styles.css)
+}
+// May this person open both businesses?
+const canSwitchBiz = () => CURRENT_ROLE === 'admin' || (findEmployee(CURRENT_EMPLOYEE_ID) || {}).biz === 'both';
+// After the sign-in: the login card turns into the choice of business
+function pickBiz(name, done){
+  const ov = document.getElementById('loginOverlay'), form = document.getElementById('loginForm');
+  const card = document.createElement('div');
+  card.className = 'login-card biz-pick'; card.setAttribute('role', 'dialog'); card.setAttribute('aria-labelledby', 'bizPickT');
+  card.innerHTML = '<h2 id="bizPickT">Welcome, ' + accessEsc(String(name || '').split(/\s+/)[0] || 'back') + '</h2><p class="login-sub">Which business do you want to open?</p>' +
+    ['2xl', 'oc'].map(b => '<button type="button" class="biz-opt" data-b="' + b + '"><span class="biz-mono ' + b + '">' + (b === 'oc' ? 'OC' : '2XL') + '</span>' +
+      '<span class="biz-opt-t"><b>' + BIZ_NAME[b] + '</b><small>' + (b === 'oc' ? 'OC Home’s ' : '2XL’s ') + (CURRENT_ROLE === 'admin' ? 'people, data and pictures' : 'stock, sales, orders and pictures') + '</small></span><span class="biz-go" aria-hidden="true">→</span></button>').join('') +
+    '<p class="biz-note">You can switch at any time from ' + (CURRENT_ROLE === 'admin' ? 'the sidebar' : 'your profile menu, top right') + '.</p>';
+  form.hidden = true; ov.appendChild(card);
+  card.querySelector('[data-b="' + BIZ + '"]').focus();
+  card.querySelectorAll('.biz-opt').forEach(b => b.onclick = () => {
+    card.querySelectorAll('.biz-opt').forEach(x => { x.disabled = true; x.classList.toggle('on', x === b); });
+    if(b.dataset.b !== BIZ) return done(b.dataset.b);
+    card.classList.add('leaving');
+    setTimeout(() => { card.remove(); form.hidden = false; done(BIZ); }, 180);
+  });
+}
 function findEmployee(id){
   const norm = String(id || '').trim().toUpperCase();
   if(!norm) return null;
@@ -280,7 +314,7 @@ function findEmployee(id){
 }
 
 function saveSession(emp){
-  try { sessionStorage.setItem('empSession', JSON.stringify({ id: emp.id, name: emp.name || '', role: emp.role, perms: CURRENT_PERMS, biz: emp.biz || BIZ })); } catch(e){}
+  try { sessionStorage.setItem('empSession', JSON.stringify({ id: emp.id, name: emp.name || '', role: emp.role, perms: CURRENT_PERMS, biz: emp.biz === 'oc' || emp.biz === '2xl' ? emp.biz : BIZ })); } catch(e){}
 }
 function clearSession(){
   try { sessionStorage.removeItem('empSession'); sessionStorage.removeItem('adminPass'); } catch(e){}
@@ -429,10 +463,10 @@ function hidePrimaryOverlay(){
 // removed, each with a Yes/No switch, all saved straight to the server. The admin
 // account itself can't be switched off or removed.
 // Everyone who can be given access: EMPLOYEES (less the admin and anyone removed) plus anyone added on the server
-// Only the business on screen's people (biz 'oc' or none = 2XL), unless all is set
+// Only the business on screen's people (biz 'oc', 'both', or none = 2XL), unless all is set
 function accessPeople(state, all){
   const added = (state.users || []).map(u => Object.assign({ added: true }, u)), gone = (state.removed || []).concat(added.map(u => u.id.toUpperCase()));
-  return EMPLOYEES.filter(e => e.role !== 'admin' && !gone.includes(e.id.toUpperCase())).concat(added).filter(e => all || (e.biz || '2xl') === BIZ);
+  return EMPLOYEES.filter(e => e.role !== 'admin' && !gone.includes(e.id.toUpperCase())).concat(added).filter(e => all || e.biz === 'both' || (e.biz || '2xl') === BIZ);
 }
 const accessEsc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 function openAccessScreen(){
@@ -598,6 +632,7 @@ function enterApp(emp){
   hideLoginOverlay();
   updateTopbarUser();
   applyRoleClass();
+  initProfileBiz();
   showPrimaryOverlay();
   // app.js already ran its first render before login happened (with
   // CURRENT_ROLE still null, which activeColumnLayout() treats as
@@ -616,6 +651,23 @@ function rerenderForUser(){
   if(typeof selectedItem !== 'undefined' && selectedItem && typeof renderReport === 'function') renderReport(selectedItem);
 }
 
+// The business switch in the profile menu (index.html #profileBiz), for those who may open both
+function initProfileBiz(){
+  const box = document.getElementById('profileBiz');
+  if(!box) return;
+  box.hidden = !canSwitchBiz();
+  if(box.hidden) return;
+  box.innerHTML = '<span class="tb-biz-l">Business</span><span class="tb-biz" role="radiogroup" aria-label="Business"><span class="tb-biz-thumb' + (IS_OC ? ' oc' : '') + '"></span>' +
+    ['2xl', 'oc'].map(b => '<button type="button" role="radio" data-b="' + b + '" aria-checked="' + (b === BIZ) + '"' + (b === BIZ ? ' class="on"' : '') + '>' + BIZ_NAME[b] + '</button>').join('') + '</span>';
+  box.querySelectorAll('button').forEach(b => b.onclick = e => {
+    e.stopPropagation();   // keep the menu open while the pill slides
+    if(b.dataset.b === BIZ) return;
+    box.querySelectorAll('button').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', x === b); });
+    box.querySelector('.tb-biz-thumb').classList.toggle('oc', b.dataset.b === 'oc');
+    setTimeout(() => switchBiz(b.dataset.b), 160);
+  });
+}
+
 (function initAuth(){
   if(IS_OC){ document.body.classList.add('biz-oc'); const b = document.querySelector('.brand'); if(b) b.lastChild.textContent = 'Inventory Intelligence · OC Home'; document.title = 'OC Home · ' + document.title; }
   checkRefreshStatus();
@@ -623,6 +675,7 @@ function rerenderForUser(){
     hideLoginOverlay();
     updateTopbarUser();
     applyRoleClass();
+    initProfileBiz();
     showPrimaryOverlay();
     signOutIfSwitchedOff();
     checkSignInAlerts();
@@ -656,8 +709,8 @@ function rerenderForUser(){
         saveSession(emp);
         saveAdminPass(j.token || '');   // only the admin's sign-in gets a pass
         recordSignIn(emp.id);
-        // the admin picks the business first (admin.js); a switch reloads with that business's data
-        if(emp.role === 'admin' && typeof adminPickBiz === 'function') return adminPickBiz(to => { if(to !== BIZ) return adminSwitchBiz(to); enterApp(emp); checkSignInAlerts(); });
+        // the admin and anyone with both businesses pick one first; a switch reloads with that business's data
+        if(emp.role === 'admin' || emp.biz === 'both'){ CURRENT_ROLE = emp.role; CURRENT_EMPLOYEE_ID = emp.id; return pickBiz(emp.name, to => { if(to !== BIZ) return switchBiz(to); enterApp(emp); checkSignInAlerts(); }); }
         if((emp.biz || '2xl') !== BIZ){ location.reload(); return; }   // the other business's data loads with the page (index.html)
         enterApp(emp);
         checkSignInAlerts();
