@@ -1720,10 +1720,11 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
 
 /* Product photos: img/t/<code>.jpg (96 px) and img/m/<code>.jpg (480 px) on
    the server, listed with a cache-busting version in IMG_VER (js/img-index.js,
-   built by tools/images_import.py). No entry = no picture, so nothing 404s. */
+   built by tools/images_import.py). No entry = no picture, so nothing 404s.
+   OC Home's are in img/oc/, listed in oc/js/img-index.js. */
 function itemImg(code, size){
   const v = typeof IMG_VER !== 'undefined' && IMG_VER[code];
-  return v ? 'img/' + size + '/' + encodeURIComponent(code) + '.jpg?v=' + v : '';
+  return v ? 'img/' + (IS_OC ? 'oc/' : '') + size + '/' + encodeURIComponent(code) + '.jpg?v=' + v : '';
 }
 // Small thumbnail (grid, Trip Requirement); hovering pops up the 480 px picture
 // (anything with data-big does: also the Item Lookup photo and the CPC tag on
