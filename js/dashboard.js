@@ -3541,6 +3541,7 @@ function renderCpcFix(){
 
 // Restore whatever the URL points at -- here rather than in app.js because
 // this is the last script to load, so every view's renderer now exists.
-applyRoute(routeFromHash());
+// Not for the admin, whose console covers the app: drawing a page behind it only slows a business switch.
+if(CURRENT_ROLE !== 'admin') applyRoute(routeFromHash());
 // The launcher may already be up showing "Loading data…" -- fill its counts.
 fillPrimaryStats();

@@ -3684,3 +3684,43 @@ button:disabled{cursor:not-allowed;}
 
 /* Item Lookup on tablets and phones: the branch table scrolls inside its box instead of pushing the page sideways */
 @media (max-width:1300px){ .lookup-branch-main{align-self:stretch;width:100%;overflow-x:auto;} }
+
+/* ===== One admin, two businesses (admin.js, 11-Dec-2026) ===== */
+/* the switch in the admin sidebar: a pill that slides to the business picked */
+.adm-biz{position:relative;display:grid;grid-template-columns:1fr 1fr;margin:8px 14px 4px;padding:3px;border-radius:10px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);flex:none;}
+.adm-biz button{position:relative;z-index:1;padding:7px 4px;border:0;background:none;color:#94a3b8;font:inherit;font-size:12.5px;font-weight:600;border-radius:7px;cursor:pointer;white-space:nowrap;transition:color .25s ease;}
+.adm-biz button:hover{color:#fff;}
+.adm-biz button.on{color:#1a1205;cursor:default;}
+.adm-biz button:focus-visible{outline:2px solid #caa142;outline-offset:1px;}
+.adm-biz-thumb{position:absolute;top:3px;bottom:3px;left:3px;width:calc(50% - 3px);border-radius:7px;background:linear-gradient(135deg,#d9b456,#caa142);box-shadow:0 1px 3px rgba(0,0,0,.35);transition:transform .32s cubic-bezier(.65,0,.35,1);}
+.adm-biz-thumb.oc{transform:translateX(100%);}
+@media (max-width:860px){ .adm-biz{margin:0 6px;min-width:170px;} }
+/* the choice after the admin signs in, in the login card's place */
+.biz-pick{width:min(400px,100%);animation:bizCardIn .28s cubic-bezier(.2,.7,.2,1) both;}
+.biz-pick.leaving{animation:bizCardOut .18s ease forwards;}
+.biz-pick .biz-opt{display:flex;align-items:center;gap:14px;width:100%;margin:0 0 10px;padding:14px 16px;border:1px solid var(--line-strong);border-radius:var(--r-md,10px);background:var(--panel);color:var(--ink);font:inherit;text-align:left;cursor:pointer;transition:border-color .18s ease,box-shadow .18s ease,transform .18s ease;}
+.biz-pick .biz-opt:hover,.biz-pick .biz-opt:focus-visible{border-color:var(--primary);box-shadow:0 4px 14px rgba(15,23,42,.08);transform:translateY(-1px);outline:none;}
+.biz-pick .biz-opt.on{border-color:var(--primary);box-shadow:0 0 0 3px rgba(202,161,66,.22);}
+.biz-pick .biz-opt:disabled{cursor:default;}
+.biz-pick .biz-opt:disabled:not(.on){opacity:.45;}
+.biz-mono{display:grid;place-items:center;width:44px;height:44px;border-radius:10px;flex:none;font-weight:700;font-size:13px;letter-spacing:.02em;color:#fff;background:var(--s-900);}
+.biz-mono.oc{background:linear-gradient(135deg,#d9b456,#a3781d);}
+.biz-pick .biz-opt-t{flex:1;min-width:0;}
+.biz-pick .biz-opt-t b{display:block;font-size:15px;font-weight:600;}
+.biz-pick .biz-opt-t small{display:block;margin-top:2px;font-size:12px;color:var(--ink-soft);}
+.biz-go{font-size:18px;color:var(--ink-faint);transition:transform .18s ease,color .18s ease;}
+.biz-pick .biz-opt:hover .biz-go,.biz-pick .biz-opt.on .biz-go{transform:translateX(3px);color:var(--primary);}
+.biz-note{margin:6px 0 0;font-size:12px;color:var(--ink-faint);text-align:center;}
+@keyframes bizCardIn{from{opacity:0;transform:translateY(8px) scale(.98);}to{opacity:1;transform:none;}}
+@keyframes bizCardOut{to{opacity:0;transform:translateY(-6px) scale(.98);}}
+/* the switch itself: the screen fades to the business's name, the page reloads behind it, and the
+   new page starts on the same screen (index.html) and fades it away, so it reads as one move */
+html[data-switch]::before{content:attr(data-switch);position:fixed;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;padding-bottom:28px;background:var(--canvas,#f6f6f4);color:var(--ink,#0f172a);font:600 26px/1.2 Inter,system-ui,sans-serif;letter-spacing:-.015em;animation:bizFadeIn .28s ease both;}
+html[data-switch]::after{content:"";position:fixed;z-index:100001;left:calc(50% - 60px);top:calc(50% + 14px);width:120px;height:3px;border-radius:3px;background:linear-gradient(90deg,transparent,#caa142,transparent) 0 0/50% 100% no-repeat,rgba(15,23,42,.08);animation:bizFadeIn .28s ease both,bizBar 1s linear infinite;}
+html.switch-arrive[data-switch]::before{animation:none;}
+html.switch-arrive[data-switch]::after{animation:bizBar 1s linear infinite;}
+html.switch-leave[data-switch]::before,html.switch-leave[data-switch]::after{animation:bizFadeOut .38s ease forwards;}
+@keyframes bizFadeIn{from{opacity:0;}to{opacity:1;}}
+@keyframes bizFadeOut{to{opacity:0;}}
+@keyframes bizBar{from{background-position:-100% 0,0 0;}to{background-position:200% 0,0 0;}}
+@media (prefers-reduced-motion:reduce){ .adm-biz-thumb,.biz-opt,.biz-go{transition:none;} .biz-pick,html[data-switch]::before,html[data-switch]::after{animation:none !important;} }

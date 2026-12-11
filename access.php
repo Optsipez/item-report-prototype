@@ -17,7 +17,7 @@
 //   POST {"action": "login", "id", "password"} -> {"allowed", "changed", "ok", "removed", "user"}
 //        (ok: the password matches the changed one; null when not changed.
 //         user: an added user's details, only once the password matches)
-//   POST {"token", "action": "addUser", "id", "name", "role", "title", "userPassword"} -> admin only
+//   POST {"token", "action": "addUser", "id", "name", "role", "title", "userPassword", "biz"} -> admin only (biz "oc" = an OC Home person)
 //        (title: a role name the admin typed, only shown; access follows "role")
 //   POST {"token", "action": "removeUser", "id"} -> admin only
 //   POST {"action": "adminPassword", "password", "newPassword"} -> changes the admin's
@@ -159,9 +159,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $data['users'][$id] = array('id' => $rawId, 'name' => $name, 'role' => $role);
     if ($role === 'buyer') $data['view'][$id] = $BUYER_OFF; else unset($data['view'][$id]);
     if ($title !== '') $data['users'][$id]['title'] = $title;
+    if (isset($in['biz']) && $in['biz'] === 'oc') $data['users'][$id]['biz'] = 'oc';   // OC Home's people (11-Dec-2026); none = 2XL
     $data['passwords'][$id] = password_hash($pw, PASSWORD_DEFAULT);
     $data['removed'] = array_values(array_diff($data['removed'], array($id)));   // an ID removed earlier can come back
-    $log = array('User added', $id, null, array('name' => $name, 'role' => $role, 'title' => $title));
+    $log = array('User added', $id, null, array('name' => $name, 'role' => $role, 'title' => $title, 'business' => isset($data['users'][$id]['biz']) ? 'OC Home' : '2XL Home'));
   } elseif ($action === 'removeUser') {
     $log = array('User removed', $id, isset($data['users'][$id]) ? $data['users'][$id] : array('id' => $id), null);
     unset($data['users'][$id]);

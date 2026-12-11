@@ -429,9 +429,10 @@ function hidePrimaryOverlay(){
 // removed, each with a Yes/No switch, all saved straight to the server. The admin
 // account itself can't be switched off or removed.
 // Everyone who can be given access: EMPLOYEES (less the admin and anyone removed) plus anyone added on the server
-function accessPeople(state){
+// Only the business on screen's people (biz 'oc' or none = 2XL), unless all is set
+function accessPeople(state, all){
   const added = (state.users || []).map(u => Object.assign({ added: true }, u)), gone = (state.removed || []).concat(added.map(u => u.id.toUpperCase()));
-  return EMPLOYEES.filter(e => e.role !== 'admin' && !gone.includes(e.id.toUpperCase())).concat(added);
+  return EMPLOYEES.filter(e => e.role !== 'admin' && !gone.includes(e.id.toUpperCase())).concat(added).filter(e => all || (e.biz || '2xl') === BIZ);
 }
 const accessEsc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 function openAccessScreen(){
@@ -527,7 +528,7 @@ function openAccessScreen(){
     if(people().some(p => p.id.toUpperCase() === id.toUpperCase()) || id.toUpperCase() === 'ADMIN') return fail('That ID is already in use.');
     // A typed role is only the name shown; access follows the Role picked (user's rule, 20-Nov-2026)
     const name = f.name.value.trim(), title = f.roleName.value.trim();
-    save({ action: 'addUser', id, name, role: f.role.value, title, userPassword: f.userPassword.value }, () => { addForm.reset(); note = name + ' has been added and can sign in now.'; });
+    save({ action: 'addUser', id, name, role: f.role.value, title, userPassword: f.userPassword.value, biz: BIZ }, () => { addForm.reset(); note = name + ' has been added and can sign in now.'; });
   };
   // Change the admin's own password: needs the current one, and signs the admin in again
   const pwForm = document.getElementById('accessAdminForm');
@@ -655,6 +656,8 @@ function rerenderForUser(){
         saveSession(emp);
         saveAdminPass(j.token || '');   // only the admin's sign-in gets a pass
         recordSignIn(emp.id);
+        // the admin picks the business first (admin.js); a switch reloads with that business's data
+        if(emp.role === 'admin' && typeof adminPickBiz === 'function') return adminPickBiz(to => { if(to !== BIZ) return adminSwitchBiz(to); enterApp(emp); checkSignInAlerts(); });
         if((emp.biz || '2xl') !== BIZ){ location.reload(); return; }   // the other business's data loads with the page (index.html)
         enterApp(emp);
         checkSignInAlerts();

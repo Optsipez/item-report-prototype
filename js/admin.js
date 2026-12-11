@@ -28,13 +28,13 @@ const ADMIN_SECTIONS = [
   { k: 'pageacc', label: 'Page Access', group: 'People', title: 'Page Access', sub: 'Per person: which sheets, and which tables and dashboards in them, they can see' },
   { k: 'activity', label: 'Activity Log', group: 'People', title: 'Activity Log', sub: 'Who changed what and when: users, Page Access, uploads and admin sign-ins, with the old and new values' },
   { k: 'signins', label: 'Sign-ins', group: 'People', title: 'Sign-ins', sub: 'Everyone’s last sign-in, and the history of every attempt' },
-  { k: 'po', label: 'PO Data', group: 'Data', title: 'Upload PO Data', sub: 'PO Data from IT and Logistics Status from logistics, each when it comes', panel: 'poUpOverlay', open: 'openPoUpload', needsData: true },
-  { k: 'cdgsp', label: 'Option CDGSP', group: 'Data', title: 'Upload Option CDGSP', sub: 'Benchmark options per PUDA, for the Option Count page', panel: 'poUpOverlay', open: 'openOptUpload', needsData: true },
+  { k: 'po', label: 'PO Data', group: 'Data', title: 'Upload PO Data', sub: 'PO Data from IT and Logistics Status from logistics, each when it comes', panel: 'poUpOverlay', open: 'openPoUpload', needsData: true, biz: '2xl' },
+  { k: 'cdgsp', label: 'Option CDGSP', group: 'Data', title: 'Upload Option CDGSP', sub: 'Benchmark options per PUDA, for the Option Count page', panel: 'poUpOverlay', open: 'openOptUpload', needsData: true, biz: '2xl' },
   { k: 'refresh', label: 'Refresh Data', group: 'Data', title: 'Refresh data now', sub: 'Bring in a corrected workbook or logistics file from SharePoint outside the automatic windows' },
-  { k: 'changes', label: 'Data Changes', group: 'Data', title: 'Data Changes', sub: 'What each data refresh added to and removed from the app: items and pictures' },
+  { k: 'changes', label: 'Data Changes', group: 'Data', title: 'Data Changes', sub: 'What each data refresh added to and removed from the app: items and pictures', biz: '2xl' },
   { k: 'ledger', label: 'Stock Ledger', group: 'Data', title: 'Stock Ledger', sub: 'Every item × every stock location, raw and as counted in SOH: the one source all stock figures come from' },
   { k: 'pics', label: 'Missing Pictures', group: 'Data', title: 'Missing Pictures', sub: 'Items with no product picture yet; the list empties as pictures are added', panel: 'picsOverlay', open: 'openMissingPics', needsData: true },
-];
+].filter(s => !s.biz || s.biz === BIZ);   // OC Home (user, 11-Dec-2026): the uploads and Data Changes are 2XL's own
 const ADMIN_PANELS = ['accessOverlay', 'poUpOverlay', 'picsOverlay'];
 let adminSection = 'overview', adminState = null, adminLoading = null, adminSigninFilter = 'all';
 const admEsc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -57,6 +57,48 @@ const admDaysOld = iso => iso ? Math.max(0, Math.floor((Date.now() - new Date(is
 const admDate = iso => iso ? new Date(iso.length > 10 ? iso : iso + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
 const admWhen = t => t ? new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
 
+/* One admin, two businesses (user, 11-Dec-2026): after signing in the admin picks 2XL Home or
+   OC Home, and can switch at any time from the sidebar. Each business has its own data, so a
+   switch reloads the page (index.html loads BIZ's data); the screen fades to the business's
+   name and back (html[data-switch], index.html + styles.css) so it reads as one move. People,
+   Page Access, sign-ins and the Activity Log show only that business's people. */
+const BIZ_NAME = { '2xl': '2XL Home', oc: 'OC Home' };
+function adminSwitchBiz(to){
+  if(to === BIZ) return;
+  try {
+    const s = JSON.parse(sessionStorage.getItem('empSession')) || {};
+    s.biz = to; sessionStorage.setItem('empSession', JSON.stringify(s)); sessionStorage.setItem('bizSwitch', to);
+  } catch(e){ return uiToast('This browser blocks session storage, so the business can’t be switched.', 'bad'); }
+  document.documentElement.setAttribute('data-switch', BIZ_NAME[to]);
+  setTimeout(() => location.reload(), 280);   // the fade-in's length (styles.css)
+}
+// After the admin's sign-in: the login card turns into the choice of business
+function adminPickBiz(done){
+  const ov = document.getElementById('loginOverlay'), form = document.getElementById('loginForm');
+  const card = document.createElement('div');
+  card.className = 'login-card biz-pick'; card.setAttribute('role', 'dialog'); card.setAttribute('aria-labelledby', 'bizPickT');
+  card.innerHTML = '<h2 id="bizPickT">Welcome, Admin</h2><p class="login-sub">Which business do you want to open?</p>' +
+    ['2xl', 'oc'].map(b => '<button type="button" class="biz-opt" data-b="' + b + '"><span class="biz-mono ' + b + '">' + (b === 'oc' ? 'OC' : '2XL') + '</span>' +
+      '<span class="biz-opt-t"><b>' + BIZ_NAME[b] + '</b><small>' + (b === 'oc' ? 'OC Home’s people, data and pictures' : '2XL’s people, data and pictures') + '</small></span><span class="biz-go" aria-hidden="true">→</span></button>').join('') +
+    '<p class="biz-note">You can switch at any time from the sidebar.</p>';
+  form.hidden = true; ov.appendChild(card);
+  card.querySelector('[data-b="' + BIZ + '"]').focus();
+  card.querySelectorAll('.biz-opt').forEach(b => b.onclick = () => {
+    card.querySelectorAll('.biz-opt').forEach(x => { x.disabled = true; x.classList.toggle('on', x === b); });
+    if(b.dataset.b !== BIZ) return done(b.dataset.b);
+    card.classList.add('leaving');
+    setTimeout(() => { card.remove(); form.hidden = false; done(BIZ); }, 180);
+  });
+}
+// a sign-in, alert or log entry about this ID belongs to the business on screen (the admin's
+// own and IDs nobody has show in both)
+function admMine(id, access){
+  const k = String(id || '').toUpperCase();
+  if(!k || k === 'ADMIN') return true;
+  const p = accessPeople(access || (adminState && adminState.access) || {}, true).find(e => e.id.toUpperCase() === k);
+  return !p || (p.biz || '2xl') === BIZ;
+}
+
 function buildAdminConsole(){
   if(document.getElementById('adminConsole')) return;
   let groups = '', last = null;
@@ -67,8 +109,10 @@ function buildAdminConsole(){
   const el = document.createElement('div');
   el.id = 'adminConsole'; el.className = 'adm'; el.hidden = true;
   el.innerHTML =
-    '<aside class="adm-side"><div class="adm-brand"><span class="adm-dot"></span><div><b>Inventory Intelligence</b><small>Admin console</small></div></div>' +
+    '<aside class="adm-side"><div class="adm-brand"><span class="adm-dot"></span><div><b>Inventory Intelligence</b><small>Admin · ' + BIZ_NAME[BIZ] + '</small></div></div>' +
       '<nav class="adm-nav" aria-label="Admin">' + groups + '</nav>' +
+      '<div class="adm-biz" role="radiogroup" aria-label="Business"><span class="adm-biz-thumb' + (IS_OC ? ' oc' : '') + '"></span>' +
+        ['2xl', 'oc'].map(b => '<button type="button" role="radio" data-b="' + b + '" aria-checked="' + (b === BIZ) + '"' + (b === BIZ ? ' class="on"' : '') + '>' + BIZ_NAME[b] + '</button>').join('') + '</div>' +
       '<div class="adm-me"><span class="adm-avatar">A</span><div class="adm-me-t"><b>Admin</b><small id="admMeSub">Signed in</small></div>' +
         '<button type="button" class="adm-icon-btn" id="admLogout" title="Log out" aria-label="Log out">' + admIcon('logout') + '</button></div></aside>' +
     '<div class="adm-main"><header class="adm-head"><div><h1 id="admTitle"></h1><p id="admSub"></p></div>' +
@@ -76,6 +120,12 @@ function buildAdminConsole(){
       '<div class="adm-body"><section id="admPage"></section><section id="admHost" class="adm-host"></section></div></div>';
   document.body.appendChild(el);
   el.querySelectorAll('.adm-nav-btn').forEach(b => b.addEventListener('click', () => adminGo(b.dataset.k)));
+  el.querySelectorAll('.adm-biz button').forEach(b => b.onclick = () => {
+    if(b.dataset.b === BIZ) return;
+    el.querySelectorAll('.adm-biz button').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', x === b); });
+    el.querySelector('.adm-biz-thumb').classList.toggle('oc', b.dataset.b === 'oc');   // the pill slides across, then the screen fades
+    setTimeout(() => adminSwitchBiz(b.dataset.b), 160);
+  });
   el.querySelector('#admLogout').onclick = () => { const b = document.getElementById('logoutBtn'); if(b) b.click(); else location.reload(); };
   el.querySelector('#admRefresh').onclick = () => { adminState = null; admActData = null; adminGo(adminSection); };
   // links inside the pages: data-go="section"
@@ -110,7 +160,9 @@ function adminLoad(){
   const get = url => fetch(url, { cache: 'no-store' }).then(r => r.json()).catch(() => null);
   adminLoading = Promise.all([get(ACCESS_URL), get(ACCESS_URL + '?alerts=0'), get('po-upload.php'), get('option-upload.php'), get(ACCESS_URL + '?refresh=1'), get('refresh-status.json?t=' + Date.now()),
     get(ACCESS_URL + '?signins=500&token=' + encodeURIComponent(getAdminPass()))])
-    .then(([access, alerts, po, opt, req, rs, sins]) => { adminLoading = null; adminState = { access, alerts: (alerts && alerts.alerts) || [], po, opt, req, rs: rs || {}, sins: sins && sins.signins }; return adminState; });
+    .then(([access, alerts, po, opt, req, rs, sins]) => { adminLoading = null;
+      const mine = e => admMine(e.id, access || {});
+      adminState = { access, alerts: ((alerts && alerts.alerts) || []).filter(mine), po: IS_OC ? {} : po, opt, req, rs: rs || {}, sins: sins && sins.signins && sins.signins.filter(mine) }; return adminState; });
   return adminLoading;
 }
 function adminGo(k){
@@ -215,9 +267,10 @@ function adminOverviewHtml(st){
   const feeds = '<div class="adm-card"><div class="adm-card-h"><h3>Data status</h3><span>what the app is running on</span></div>' +
     row('Stock', data ? 'Stock as of ' + admDate(STOCK_AS_OF) + ' · OneDrive import · expected every morning' : 'Loading…', tone(dStock, 1, 3), ageText(dStock)) +
     row('Sales', data ? 'Sales to ' + admDate(SALES_AS_OF) + ' · ' + admN(ITEMS.length) + ' items · normally runs to yesterday' : 'Loading…', tone(dSales, 2, 4), ageText(dSales)) +
-    row('PO Data (IT)', poText + ' · expected weekly at least', dPo != null ? tone(dPo, 3, 7) : 'off', ageText(dPo), 'po') +
-    row('Logistics Status', logText + ' · expected every week or two', dLog != null ? tone(dLog, 7, 14) : 'off', ageText(dLog), 'po') +
-    row('Option CDGSP', opt.live ? admEsc(opt.live.name) + ' · ' + admN(opt.live.rows) + ' PUDAs · uploaded ' + admWhen(opt.live.at) : st.opt ? 'Not uploaded yet: Option Count has no benchmark' : 'Server not reached', opt.live ? 'good' : st.opt ? 'bad' : 'off', '', 'cdgsp', opt.live ? 'In place' : st.opt ? 'Missing' : '') +
+    row('PO Data (IT)', poText + ' · expected weekly at least', dPo != null ? tone(dPo, 3, 7) : 'off', ageText(dPo), IS_OC ? '' : 'po') +
+    row('Logistics Status', logText + ' · expected every week or two', dLog != null ? tone(dLog, 7, 14) : 'off', ageText(dLog), IS_OC ? '' : 'po') +
+    (IS_OC ? row('Option CDGSP', typeof CDGSP !== 'undefined' && CDGSP.length ? 'OC Home-CDGSP on OneDrive · ' + admN(CDGSP.length) + ' PUDAs · automatic import' : 'Not in the OneDrive folder: Option Count has no benchmark', typeof CDGSP !== 'undefined' && CDGSP.length ? 'good' : 'bad', '', '', typeof CDGSP !== 'undefined' && CDGSP.length ? 'In place' : 'Missing') :
+    row('Option CDGSP', opt.live ? admEsc(opt.live.name) + ' · ' + admN(opt.live.rows) + ' PUDAs · uploaded ' + admWhen(opt.live.at) : st.opt ? 'Not uploaded yet: Option Count has no benchmark' : 'Server not reached', opt.live ? 'good' : st.opt ? 'bad' : 'off', '', 'cdgsp', opt.live ? 'In place' : st.opt ? 'Missing' : '')) +
     (() => { const rs = st.rs || {}, seen = [st.req && st.req.pc, rs.pc].filter(Boolean).sort().pop(), on = seen && Date.now() - Date.parse(seen) < 20 * 6e4, last = rs.last;
       const t = !st.req ? 'off' : on && (!last || last.ok) ? 'good' : 'bad';
       return row('Refresh PC', (seen ? (on ? 'Online · ' : 'Offline · ') + 'last checked in ' + admWhen(seen) : 'Not seen yet') + (last ? ' · last refresh ' + (last.ok ? 'OK' : 'FAILED') + ' ' + admAgo(last.at) : ''), t, seen ? admAgo(seen) : '', 'refresh',
@@ -237,9 +290,9 @@ function adminOverviewHtml(st){
   { const rs = st.rs || {}, seen = [st.req && st.req.pc, rs.pc].filter(Boolean).sort().pop();
     if(st.req && seen && Date.now() - Date.parse(seen) > 20 * 6e4) todo.push(['bad', 'The refresh PC is offline', 'Last checked in ' + admWhen(seen) + '. No refreshes happen until it is back on', 'refresh']);
     if(rs.last && !rs.last.ok) todo.push(['bad', 'The last data refresh failed', admEsc(rs.last.msg || '') + ' (' + admAgo(rs.last.at) + ')', 'refresh']); }
-  if(dPo != null && dPo > 7) todo.push(['warn', 'The PO file is ' + ageText(dPo), 'IT’s workbook hasn’t brought new PO data; check with IT, or upload it by hand', 'po']);
-  if(dLog != null && dLog > 7) todo.push(['warn', 'Logistics Status is ' + ageText(dLog), 'Logistics haven’t saved a new PO Logistic Status on SharePoint; ask them, or upload it by hand', 'po']);
-  if(st.opt && !opt.live) todo.push(['bad', 'Option CDGSP not uploaded', 'Option Count shows no benchmark until it is', 'cdgsp']);
+  if(dPo != null && dPo > 7) todo.push(['warn', 'The PO file is ' + ageText(dPo), 'IT’s workbook hasn’t brought new PO data; check with IT' + (IS_OC ? '' : ', or upload it by hand'), IS_OC ? '' : 'po']);
+  if(dLog != null && dLog > 7) todo.push(['warn', 'Logistics Status is ' + ageText(dLog), 'Logistics haven’t saved a new PO Logistic Status on SharePoint; ask them' + (IS_OC ? '' : ', or upload it by hand'), IS_OC ? '' : 'po']);
+  if(!IS_OC && st.opt && !opt.live) todo.push(['bad', 'Option CDGSP not uploaded', 'Option Count shows no benchmark until it is', 'cdgsp']);
   away30.slice(-3).reverse().forEach(a => todo.push(['bad', admEsc(a.name || a.id) + ' signed in from ' + admEsc(placeText(a)), admWhen(a.t) + ' (' + admAgo(a.t) + '). If it wasn’t them, switch their sign-in off on Users', 'signins', 'sin-away', 'See their sign-ins', a.id]));
   // failed sign-ins in the last 24 hours (sign-in history): 3+ for one ID is urgent
   if(st.sins){
@@ -384,18 +437,19 @@ function adminActivityPage(){
     const people = {}; adminState && adminState.access ? accessPeople(adminState.access).forEach(e => { people[e.id.toUpperCase()] = e.name || e.id; }) : EMPLOYEES.forEach(e => { people[e.id.toUpperCase()] = e.name || e.id; });
     const who = t => t ? (people[String(t).toUpperCase()] ? people[String(t).toUpperCase()] + ' (' + t + ')' : t) : '—';
     const q = admActF.q.trim().toLowerCase();
-    const rows = j.activity.filter(e => (!admActF.type || admActType(e.action) === admActF.type) &&
+    const mineAll = j.activity.filter(e => admMine(e.target));
+    const rows = mineAll.filter(e => (!admActF.type || admActType(e.action) === admActF.type) &&
       (!q || [e.action, e.target, who(e.target), e.by, JSON.stringify(e.before), JSON.stringify(e.after)].some(v => String(v || '').toLowerCase().includes(q))));
     const per = 50, pages = Math.max(1, Math.ceil(rows.length / per)); admActF.page = Math.min(admActF.page, pages - 1);
     const shown = rows.slice(admActF.page * per, admActF.page * per + per);
     const tone = a => /failed|removed|switched off/i.test(a) ? 'bad' : /undone/i.test(a) ? 'warn' : 'good';
     page.innerHTML = '<div class="adm-card"><div class="adm-act-tools"><input type="search" id="admActQ" class="adm-search" placeholder="Search action, person, file or value…" value="' + admEsc(admActF.q) + '" autocomplete="off">' +
         '<select id="admActType" class="adm-select">' + ADM_ACT_TYPES.map(([v, l]) => '<option value="' + v + '"' + (v === admActF.type ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>' +
-        '<span class="adm-act-count">' + admN(rows.length) + ' of ' + admN(j.activity.length) + ' entries</span></div>' +
+        '<span class="adm-act-count">' + admN(rows.length) + ' of ' + admN(mineAll.length) + ' entries</span></div>' +
       (shown.length ? '<div class="adm-table-wrap"><table class="adm-table adm-act"><thead><tr><th class="l">When</th><th class="l">By</th><th class="l">What</th><th class="l">Person or file</th><th class="l">Before</th><th class="l">After</th></tr></thead><tbody>' +
         shown.map(e => '<tr><td class="l"><b>' + admWhen(e.at) + '</b><small>' + admAgo(e.at) + '</small></td><td class="l">' + admEsc(e.by || '') + (e.ip ? '<small>' + admEsc(e.ip) + '</small>' : '') + '</td>' +
           '<td class="l"><span class="adm-pill ' + tone(e.action) + '">' + admEsc(e.action) + '</span></td><td class="l">' + admEsc(who(e.target)) + '</td><td class="l">' + admActValue(e.before) + '</td><td class="l">' + admActValue(e.after) + '</td></tr>').join('') +
-        '</tbody></table></div>' : '<p class="adm-empty">' + (j.activity.length ? 'Nothing matches.' : 'Nothing recorded yet. Every change from now on appears here.') + '</p>') +
+        '</tbody></table></div>' : '<p class="adm-empty">' + (mineAll.length ? 'Nothing matches.' : 'Nothing recorded yet. Every change from now on appears here.') + '</p>') +
       (pages > 1 ? '<div class="adm-pager"><button type="button" class="adm-btn ghost sm" id="admActPrev"' + (admActF.page ? '' : ' disabled') + '>‹ Newer</button><span>Page ' + (admActF.page + 1) + ' of ' + pages + '</span><button type="button" class="adm-btn ghost sm" id="admActNext"' + (admActF.page < pages - 1 ? '' : ' disabled') + '>Older ›</button></div>' : '') +
       '</div><p class="adm-note">Kept on the server outside the web folder. Passwords are never recorded, only that one was set. Uploads are made with the shared upload password, so they show “Upload password” rather than a name.</p>';
     const qi = document.getElementById('admActQ'); let t = null;
@@ -452,7 +506,7 @@ function adminRefreshPage(){
       '</div>' +
       '<div class="adm-card"><div class="adm-card-h"><h3>Progress</h3><span>' + (running ? 'updates every 20 seconds' : 'shown while a refresh runs') + '</span></div>' + steps + lastBox + '</div>' +
       '<div class="adm-card"><div class="adm-card-h"><h3>History</h3><span>the last ' + hist.length + ' runs</span></div>' + histTable + '</div>' +
-      '<p class="adm-note">Refresh now: use it when IT or logistics saved a corrected file on SharePoint, or new pictures were added to 2XL_Pics, after the automatic windows. Save the file on SharePoint first; the refresh PC must be on.</p>';
+      '<p class="adm-note">Refresh now: use it when IT or logistics saved a corrected file on SharePoint, or new pictures were added to 2XL_Pics or OC_Pics, after the automatic windows. Save the file on SharePoint first; the refresh PC must be on.</p>';
     const btn = document.getElementById('admRefreshNow');
     if(btn) btn.onclick = () => {
       uiConfirm('Ask for a data refresh now?', 'The refresh PC imports the latest workbook, logistics file and new pictures from SharePoint within 15 minutes and puts them live. Save the corrected file on SharePoint first.', { ok: 'Refresh now' }).then(yes => { if(!yes) return;
@@ -623,7 +677,7 @@ function adminSigninHistory(st){
     const wire = () => page.querySelectorAll('#admSinTabs button').forEach(b => b.onclick = () => { adminSigninView = b.dataset.v; adminSigninsPage(st); });
     if(!j || j.error){ page.innerHTML = admSigninTabs() + '<p class="adm-alert">' + admEsc(j && j.error ? j.error : 'Can’t reach the server. The sign-in history only works on the live site.') + '</p>'; return wire(); }
     admSinData = j;
-    const F = admSinF, all = j.signins, people = {};
+    const F = admSinF, all = j.signins.filter(e => admMine(e.id, st.access)), people = {};
     (st.access ? accessPeople(st.access) : EMPLOYEES).forEach(e => { people[String(e.id).toUpperCase()] = e.name || e.id; });
     const name = e => e.name || people[String(e.id).toUpperCase()] || (String(e.id).toUpperCase() === 'ADMIN' ? 'Admin' : '');
     const where = e => !e.country ? 'unknown' : e.country === 'AE' ? 'ae' : 'away';

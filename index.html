@@ -8,6 +8,16 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/styles.css">
+<!-- Admin switching business (admin.js adminSwitchBiz): the new page opens behind the same
+     "OC Home" / "2XL Home" screen the old one faded to, and fades it out once its data is in. -->
+<script>(function(){ var h = document.documentElement, to;
+  try { to = sessionStorage.getItem('bizSwitch'); sessionStorage.removeItem('bizSwitch'); } catch(e){}
+  if(!to) return;
+  h.setAttribute('data-switch', to === 'oc' ? 'OC Home' : '2XL Home'); h.classList.add('switch-arrive');
+  var done = function(){ if(!h.hasAttribute('data-switch') || h.classList.contains('switch-leave')) return; h.classList.add('switch-leave');
+    setTimeout(function(){ h.removeAttribute('data-switch'); h.classList.remove('switch-arrive', 'switch-leave'); }, 380); };
+  window.addEventListener('load', done); setTimeout(done, 8000);
+})();</script>
 </head>
 <body>
 
@@ -501,8 +511,15 @@
 <script src="js/auth.js"></script>
 <script>
 /* Which business's data (user, 10-Dec-2026): an OC Home sign-in loads oc/js/ (tools/onedrive_import.py --biz oc),
-   everyone else js/. The session's biz is set at sign-in (saveSession in auth.js); a switch reloads the page. */
-function loadData(files){ files.forEach(function(f){ document.write('<script src="' + (IS_OC ? 'oc/' : '') + f + '"><\/script>'); }); }
+   everyone else js/. The session's biz is set at sign-in (saveSession in auth.js); a switch reloads the page.
+   The admin's console never opens a report page, so an admin session leaves out the sales history
+   files only those use (~18 MB of ~45; sales-values stays, the console shows SALES_AS_OF) and stands in
+   empty values for what app.js and dashboard.js read as they load. */
+var ADMIN_LITE = (function(){ try { return (JSON.parse(sessionStorage.getItem('empSession')) || {}).role === 'admin'; } catch(e){ return false; } })();
+function loadData(files){ files.forEach(function(f){ if(ADMIN_LITE && /js\/(branch-monthly|sales-weekly|lead-times|sales-dept|sales-only|item-attrs|cpc-fix)\.js/.test(f)) return;
+  document.write('<script src="' + (IS_OC ? 'oc/' : '') + f + '"><\/script>'); }); }
+if(ADMIN_LITE) document.write('<script>var SALES_ONLY_ITEMS = [], BRANCH_MONTHLY_SOLD_BY_ITEM = {}, WEEKLY_SOLD_BY_ITEM = {}, BRANCH_WEEKLY_SOLD_BY_ITEM = {}, LEAD_TIMES = { overall: 0, vendors: {} },' +
+  ' SALES_DEPTS = [], SALES_STORES = [], SALES_DEPT_ROWS = [], SALES_DEPT_LYTD = [], SALES_DAY_GP = {}, ITEM_ATTRS = {}, CPC_FIX = [];<\/script>');
 loadData(['js/data.js?v=202612111403', 'js/branch-monthly.js?v=202612111403', 'js/sales-weekly.js?v=202612111403']);
 if(IS_OC) loadData(['js/po-data.js?v=202612111403']); else document.write('<script src="po-data.php"><\/script>');
 </script>
