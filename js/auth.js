@@ -247,8 +247,8 @@ function uiConfirm(title, body, { ok = 'Yes, go ahead', danger = false } = {}){
   });
 }
 // OC Home (user, 11-Dec-2026): Sales Dashboard, Trip Requirement and PO Data are off for every OC login
-// until the user asks for them back -- empty this list to bring them back.
-const OC_OFF = IS_OC ? ['sales', 'trip', 'podata'] : [];
+// until the user asks for them back -- empty OC_HIDDEN to bring them back.
+const OC_HIDDEN = ['sales', 'trip', 'podata'], OC_OFF = IS_OC ? OC_HIDDEN : [];   // OC_HIDDEN also leaves them out of the admin's Page Access for OC people
 function canSeeAcc(k){ return !OC_OFF.includes(k) && (CURRENT_ROLE === 'admin' || !(CURRENT_PERMS.off || []).includes(k)); }
 // CPC Corrections page (user, 8-Dec-2026): only these people, by employee ID (3111 Javaid, 2122 Test). A gate, not real security.
 const CPC_FIX_IDS = ['3111', '2122'];

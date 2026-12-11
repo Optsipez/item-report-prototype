@@ -294,7 +294,7 @@ function adminPageAccess(st){
     '<button type="button" class="adm-btn ghost xs" data-bulk="off" data-keys="' + admEsc(keys.join(' ')) + '" data-what="' + admEsc(what) + '">All No</button></span>';
   const person = people.find(e => e.id === admAccWho) || {};
   // totals for the summary
-  const sheets = ACC_TREE.map(P => { const G = admAccGroups(P), keys = G.flatMap(g => g.keys.map(x => x[0])); return { P, G, keys, nOff: keys.filter(k => !on(k)).length + (on(P.k) ? 0 : 1), total: keys.length + 1 }; });
+  const sheets = ACC_TREE.filter(P => !(person.biz === 'oc' && OC_HIDDEN.includes(P.k))).map(P => { const G = admAccGroups(P), keys = G.flatMap(g => g.keys.map(x => x[0])); return { P, G, keys, nOff: keys.filter(k => !on(k)).length + (on(P.k) ? 0 : 1), total: keys.length + 1 }; });
   const total = sheets.reduce((a, x) => a + x.total, 0), nOff = sheets.reduce((a, x) => a + x.nOff, 0);
   const opt = sel => people.map(e => '<option value="' + admEsc(e.id) + '"' + (e.id === sel ? ' selected' : '') + '>' + admEsc((e.name || e.id) + ' · ' + e.id + ' · ' + admRole(e)) + '</option>').join('');
   const top = '<div class="adm-card adm-acc-headcard"><div class="adm-acc-top">' +
