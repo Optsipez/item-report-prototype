@@ -246,7 +246,10 @@ function uiConfirm(title, body, { ok = 'Yes, go ahead', danger = false } = {}){
     w.querySelector(danger ? '[data-v="0"]' : '[data-v="1"]').focus();
   });
 }
-function canSeeAcc(k){ return CURRENT_ROLE === 'admin' || !(CURRENT_PERMS.off || []).includes(k); }
+// OC Home (user, 11-Dec-2026): Sales Dashboard, Trip Requirement and PO Data are off for every OC login
+// until the user asks for them back -- empty this list to bring them back.
+const OC_OFF = IS_OC ? ['sales', 'trip', 'podata'] : [];
+function canSeeAcc(k){ return !OC_OFF.includes(k) && (CURRENT_ROLE === 'admin' || !(CURRENT_PERMS.off || []).includes(k)); }
 // CPC Corrections page (user, 8-Dec-2026): only these people, by employee ID (3111 Javaid, 2122 Test). A gate, not real security.
 const CPC_FIX_IDS = ['3111', '2122'];
 const canSeeCpcFix = () => CPC_FIX_IDS.includes(String(CURRENT_EMPLOYEE_ID || ''));
@@ -255,7 +258,8 @@ const accTag = (k, html) => String(html || '').replace(/^(\s*<[a-zA-Z0-9]+)/, '$
 function accApplyStyle(){
   let el = document.getElementById('accStyle');
   if(!el){ el = document.createElement('style'); el.id = 'accStyle'; document.head.appendChild(el); }
-  el.textContent = CURRENT_ROLE === 'admin' ? '' : (CURRENT_PERMS.off || []).filter(k => /^[a-z0-9.]+$/.test(k)).map(k => '[data-acc="' + k + '"]').join(',') + ((CURRENT_PERMS.off || []).length ? '{display:none !important}' : '');
+  const off = OC_OFF.concat(CURRENT_ROLE === 'admin' ? [] : CURRENT_PERMS.off || []).filter(k => /^[a-z0-9.]+$/.test(k));
+  el.textContent = off.length ? off.map(k => '[data-acc="' + k + '"]').join(',') + '{display:none !important}' : '';
 }
 // the first sheet this person may open ('' = none)
 const accFirstPage = () => (ACC_TREE.find(p => canSeeAcc(p.k)) || {}).k || '';
