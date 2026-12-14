@@ -895,9 +895,11 @@ const poCancelled = po => (PO_SHIP[po] || [])[2] === 'Cancelled';
 let poDataSort = null;
 // Per-PO shipment fields (PO_SHIP in po-data.js): ship = Fnl ETD (logistics
 // New ETD, else Revised Ship Date, else Ship Date), status = logistics status.
+// IT types the same port several ways (OC's PO file, 14-Dec-2026): one spelling each on screen.
+const portName = p => !p ? null : /^J[AE]B[AE]L ALI$/i.test(p.trim()) ? 'JEBEL ALI' : /^SAJJ?AH?( WH)?$/i.test(p.trim()) ? 'SAJJA WH' : p.trim().toUpperCase();
 function poShipInfo(po){
   const s = PO_SHIP[po] || [];
-  return { ship: s[0] || null, revShip: s[1] || null, status: s[2] || null, territory: s[3] || null, container: s[4] || null, origin: s[5] || null, discharge: s[6] || null };
+  return { ship: s[0] || null, revShip: s[1] || null, status: s[2] || null, territory: s[3] || null, container: s[4] || null, origin: s[5] || null, discharge: portName(s[6]) };
 }
 // Page Access, PO Data columns (stage 2, 26-Nov-2026): 'podata.c.<key>' per column, the
 // PO page included; PO No and Item always show. 'podata.c.vendorname' = vendor names on

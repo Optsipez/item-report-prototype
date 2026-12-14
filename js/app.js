@@ -4279,6 +4279,7 @@ window.addEventListener('resize', syncTopbarWidth);
 function syncOmanToggle(){
   const btn = document.getElementById('omanToggleBtn');
   if(!btn) return;
+  if(IS_OC){ btn.style.display = 'none'; return; }   // OC Home has no Oman stock (user, 14-Dec-2026)
   btn.classList.toggle('incl-om', srQtyInclOman);
   btn.textContent = srQtyInclOman ? '+OM' : '−OM';
   btn.title = 'SR Qty ' + (srQtyInclOman

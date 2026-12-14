@@ -137,6 +137,8 @@ RETAIL = {'ALNML', 'BRSHA', 'DALMA', 'GALER', 'JUMRA', 'MARIN', 'PARKC', 'RAKMA'
 if BIZ == 'oc':   # OC Home: warehouse + every store column of stocklogic.STORES (user, 10-Dec-2026)
     BR = ['DCSHJ'] + [c for cols in STORES.values() for c in cols]
     RETAIL = {'KLDYA', 'DHMAL', 'ZAHYA', 'MCCML', 'DALML', 'ALAIN', 'MEGML'}
+# OC's Lifestyle is a name, typed in mixed case ('Vogue' / 'vogue'): one spelling each (user, 14-Dec-2026). 2XL's are codes, untouched.
+life = (lambda v: t(v).title()) if BIZ == 'oc' else t
 TEXT = {'Vendor Code': 'Vendor Code', 'Range Name': 'Range Name', 'Catg Code': 'Category Code', 'Category': 'Category Desc',
         'Department Code': 'Department Code', 'Department Desc': 'Department Desc', 'Group Code': 'Group Code', 'Group Desc': 'Group Desc',
         'Sub Group Code': 'Subgroup Code', 'Sub Group Desc': 'Subgroup Desc', 'PUDA Code': 'PUDA Code', 'PUDA Desc': 'PUDA Desc'}
@@ -161,7 +163,7 @@ for r in raw:
         'Disct%': round((was - now) / was, 4) if was else 0, 'MRG Factor': round(now / lc, 4) if lc else 0,
         'PO-Qty': as_num(round(n(r.get('U-Tot Pending Order Qty')), 6)),   # stock sheet's pending order qty (user, 7-Dec-2026); PO lines only where a PO No is shown
         'Item Code': code, 'Description': t(r.get('Description')), 'Item Color Name': t(r.get('Item Color Name')),
-        'Lifestyle': t(r.get('Lifestyle')), 'Event': t(r.get('Event')).upper(),   # IT mixes 'Common'/'COMMON'
+        'Lifestyle': life(r.get('Lifestyle')), 'Event': t(r.get('Event')).upper(),   # IT mixes 'Common'/'COMMON'
         'Vendor Name': t(r.get('Vendor Name')), 'Country Of Origin': t(r.get('Country Of Origin')),
         'Currency Code': t(r.get('Currency Code')), 'First FOB': as_num(round(n(r.get('First FOB')), 6)), 'Previous FOB Cost': as_num(round(n(r.get('Previous FOB Cost')), 6)),
         'Latest FOB Cost': as_num(round(n(r.get('Latest FOB Cost')), 6)),   # FOB decimals kept (user, 7-Dec-2026)
@@ -250,7 +252,7 @@ for y in sales_years(SA):
                              'Category': t(r[six['Category Desc']]), 'Department Desc': t(r[six['Department Desc']]), 'Group Desc': t(r[six['Group Desc']]),
                              'Sub Group Desc': t(r[six['Subgroup Desc']]), 'PUDA Desc': t(r[six['PUDA Desc']]), 'Range Name': t(r[six['Range Name']]), 'Vendor Code': t(r[six['Vendor Code']]),
                              'Current Plan Code': t(r[six['Current Plan Code']]).upper(),
-                             'Event': t(r[six['Event']]).upper(), 'Lifestyle': t(r[six['Lifestyle']]), 'Price Point': 'EMPTY'}
+                             'Event': t(r[six['Event']]).upper(), 'Lifestyle': life(r[six['Lifestyle']]), 'Price Point': 'EMPTY'}
 only_codes = sales_codes - kept
 vend_all = {t(r['Item Code']): t(r.get('Vendor Code')) for r in raw}   # lead times use every item's receipts
 R = derive(SA, stock_codes | only_codes, vend_all, RETAIL)
@@ -270,7 +272,7 @@ for c in sorted(only_codes):
     a = ({'Item Code': c, 'Description': t(r.get('Description')), 'Catg Code': t(r.get('Category Code')), 'Category': t(r.get('Category Desc')),
           'Department Desc': t(r.get('Department Desc')), 'Group Desc': t(r.get('Group Desc')), 'Sub Group Desc': t(r.get('Subgroup Desc')),
           'PUDA Desc': t(r.get('PUDA Desc')), 'Range Name': t(r.get('Range Name')), 'Vendor Code': t(r.get('Vendor Code')), 'Current Plan Code': evals[c]['cpc'],   # corrected, as for kept items
-          'Event': t(r.get('Event')).upper(), 'Lifestyle': t(r.get('Lifestyle')), 'Price Point': t(r.get('Price Point')) or 'EMPTY'}
+          'Event': t(r.get('Event')).upper(), 'Lifestyle': life(r.get('Lifestyle')), 'Price Point': t(r.get('Price Point')) or 'EMPTY'}
          if r else dict(sales_attr[c], **{'Current Plan Code': cpc_fix(sales_attr[c]['Current Plan Code'], c, 'sales sheet only')}))
     a['years'] = ys
     sales_only.append(a)
