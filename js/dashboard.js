@@ -2256,7 +2256,7 @@ function salesStockHtml(){
 }
 
 /* ---------- Stores month on month: every category, all stores then each one ---------- */
-const SALES_STORE_NAMES = IS_OC ? [['DHMAL', 'DHMAL'], ['ALAIN', 'ALAIN'], ['MCCML', 'MCCML'], ['KLDYA', 'KLDYA'], ['DALML', 'DALML'], ['ZAHYA', 'ZAHYA'], ['MEGML', 'MEGML'],
+const SALES_STORE_NAMES = IS_OC ? [['DHMAL', 'DHMAL'], ['ALAIN', 'ALAIN'], ['MCCML', 'MCCML'], ['KLDYA', 'KLDYA'], ['DALML', 'DALML'], ['ZAHYA', 'ZAHYA'],
   ['OUTLT', 'OUTLT'], ['OUTDR', 'OUTDR'], ['BKOFM', 'BACK OFC'], ['BKOFD', 'BACK OFC D'], ['WEBSTR', 'U-ONLINE'], ['OMNWEB', 'M-ONLINE']] : [['GALER', 'GALER'], ['BRSHA', 'BARSHA'], ['DALMA', 'DALMA'], ['REGUS', 'REGUS'], ['ZAHIA', 'ZAHIA'], ['JUMRA', 'JUMRA'], ['MARIN', 'MARIN'], ['ALNML', 'ALNML'], ['RAKMA', 'RAKMA'], ['PARKC', 'PARKC'], ['CLRNC', 'CLRNC'], ['BKOF1', 'BACK OFC'], ['WEBSTR', 'U-ONLINE'], ['MOMAN', 'MUSCAT'], ['OMNWEB', 'M-ONLINE']];
 function salesStoresHtml(){
   const P = salesPeriod();

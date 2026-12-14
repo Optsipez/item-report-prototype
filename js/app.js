@@ -508,7 +508,7 @@ const OMAN_LOCS = IS_OC ? ['M-AVNML', 'M-OMNWH'] : ['M-MOMAN', 'M-WHOMN'];   // 
 /* UAE retail stores (from the branch data / Stk Data). Excludes the Sharjah
    warehouse + DC (SAJWH, DCSHJ) and the Oman market (M-SOH). "Displayed in a
    store" = holds positive stock there. */
-const UAE_STORES = IS_OC ? ['KLDYA','DHMAL','ZAHYA','MCCML','DALML','ALAIN','MEGML']   // OC Home (user, 10-Dec-2026)
+const UAE_STORES = IS_OC ? ['KLDYA','DHMAL','ZAHYA','MCCML','DALML','ALAIN']   // OC Home (user, 10-Dec-2026); MEGML (Mega Mall) closed, out 14-Dec-2026
   : ['REGUS','MARIN','JUMRA','DALMA','ALNML','GALER','RAKMA','ZAHIA','PARKC','BRSHA'];
 function uaeStoreCount(item){
   const b = BRANCH_BY_ITEM[item['Item Code']] || {};
@@ -1433,7 +1433,6 @@ function closeWeekModal(){
 const BRANCH_GROUPS = IS_OC ? [   // OC Home (user, 10-Dec-2026): warehouse group, then each store with its display stock
   { color: 'tan', codes: ['DCSHJ', 'CLRNC', 'CL-DCSHJ'] },
   ...['KLDYA', 'DHMAL', 'ZAHYA', 'MCCML', 'DALML', 'ALAIN'].map(s => ({ color: 'blue', codes: [s, s + '-DM'] })),
-  { color: 'grey', codes: ['MEGML'] },
   { color: 'grey', codes: ['WEBSTR'] },
 ] : [
   { color: 'tan', codes: ['SAJWH', 'DCSHJ', 'CLRNC', 'CL-DCSHJ'] },

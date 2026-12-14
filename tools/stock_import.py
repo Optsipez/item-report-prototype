@@ -64,7 +64,7 @@ BR = ['SAJWH', 'DCSHJ', 'REGUS', 'MARIN', 'JUMRA', 'DALMA', 'ALNML', 'GALER', 'R
 RETAIL = {'ALNML', 'BRSHA', 'DALMA', 'GALER', 'JUMRA', 'MARIN', 'PARKC', 'RAKMA', 'REGUS', 'ZAHIA'}
 if BIZ == 'oc':   # OC Home: warehouse + every store column of stocklogic.STORES (user, 10-Dec-2026)
     BR = ['DCSHJ'] + [c for cols in STORES.values() for c in cols]
-    RETAIL = {'KLDYA', 'DHMAL', 'ZAHYA', 'MCCML', 'DALML', 'ALAIN', 'MEGML'}
+    RETAIL = {'KLDYA', 'DHMAL', 'ZAHYA', 'MCCML', 'DALML', 'ALAIN'}   # MEGML (Mega Mall) closed, out (user, 14-Dec-2026)
 SOH_IN = set(BR) | {OMAN_STORE, OMAN_WH, 'M-Tot Pending Order Qty'}   # the app's SOH locations
 def grn_min(r):
     """Pieces a GRN day needs to count as the Lrcv receipt (2026-11-12): Furniture,

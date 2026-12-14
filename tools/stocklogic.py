@@ -53,7 +53,7 @@ MAIN_CATS = ('A', 'F', 'K')   # Keep-1 categories; the rest go through the WOS r
 BIZ = os.environ.get('BIZ', '2xl')
 if BIZ == 'oc':
     OC_SHOPS = ('KLDYA', 'DHMAL', 'ZAHYA', 'MCCML', 'DALML', 'ALAIN')   # the six with a display column
-    STORES = dict({s: (s, s + '-DM') for s in OC_SHOPS}, MEGML=('MEGML',), WEBSTR=('WEBSTR',), CLRNC=('CLRNC', 'CL-DCSHJ'))
+    STORES = dict({s: (s, s + '-DM') for s in OC_SHOPS}, WEBSTR=('WEBSTR',), CLRNC=('CLRNC', 'CL-DCSHJ'))   # MEGML (Mega Mall) closed: out of SOH (user, 14-Dec-2026)
     DISPLAY = tuple(s + '-DM' for s in OC_SHOPS)
     WH_OTHER = ('EXSTK', 'SPA-DC', 'INTRANSIT', 'WRKSH-DIP', 'OUTDR', 'PR-DCSHJ', 'STUDIO-DC', 'SAMPLE')
     OMAN_WH, OMAN_STORE = 'M-OMNWH', 'M-AVNML'
