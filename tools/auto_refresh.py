@@ -136,8 +136,9 @@ def main(force=False):
     # what this refresh added/removed (admin console > Data Changes)
     ft = lambda n: (datetime.datetime.strptime(files[n]['TimeLastModified'], '%Y-%m-%dT%H:%M:%SZ') + O.DUBAI).strftime('%d-%b %H:%M') if n in files else '?'
     rd = lambda p: open(os.path.join(O.REPO, p), encoding='utf8').read()
-    L.add(L.entry(L.at_commit('HEAD', 'js/data.js'), L.at_commit('HEAD', 'js/img-index.js'), rd('js/data.js'), rd('js/img-index.js'),
-                  datetime.datetime.now().strftime('%Y-%m-%dT%H:%M'), 'IT workbook %s · PO Logistic Status %s' % (ft(O.BOOK), ft(O.LOGI))))
+    if git('status', '--porcelain', 'js/').stdout.strip():   # 2XL's own entry only when 2XL changed (an OC-only run left an empty one, 14-Dec-2026)
+      L.add(L.entry(L.at_commit('HEAD', 'js/data.js'), L.at_commit('HEAD', 'js/img-index.js'), rd('js/data.js'), rd('js/img-index.js'),
+                    datetime.datetime.now().strftime('%Y-%m-%dT%H:%M'), 'IT workbook %s · PO Logistic Status %s' % (ft(O.BOOK), ft(O.LOGI))))
     # OC Home's own (14-Dec-2026), when its items or pictures changed: oc/refresh-log.json
     if git('status', '--porcelain', 'oc/js/data.js', 'oc/js/img-index.js').stdout.strip():
         L.add(L.entry(L.at_commit('HEAD', 'oc/js/data.js'), L.at_commit('HEAD', 'oc/js/img-index.js'), rd('oc/js/data.js'), rd('oc/js/img-index.js'),
