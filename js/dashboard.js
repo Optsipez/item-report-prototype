@@ -1483,7 +1483,7 @@ function simReportHtml(C){
   };
   const name = r => !L ? r.k : L[0] === 'life' ? lifestyleLabel(r.k) : r.k || '(blank)';
   const rowName = r => !L ? '<b class="mono">' + dashEsc(r.k) + '</b> ' + dashEsc(r.it['Description'] || '') : '<b>' + dashEsc(name(r)) + '</b>';
-  const table = '<div class="band-wrap"><table class="dash-table band-table sim-table" data-cols="simpim.main"><thead><tr class="band-grp"><th></th><th colspan="2">Stock</th><th colspan="2" class="band-split">On order</th><th colspan="2" class="band-split">Avg sales / month</th><th class="band-split" title="Consignment + Mattress">Cons + Mattress</th><th colspan="2" class="band-split">SIM (months)</th><th colspan="2" class="band-split">PIM (months)</th><th colspan="2" class="band-split">Contribution</th></tr>' +
+  const table = '<div class="band-wrap"><table class="dash-table band-table sim-table" data-cols="simpim.main"><thead><tr class="band-grp"><th></th><th colspan="2">Stock</th><th colspan="2" class="band-split">On order</th><th colspan="2" class="band-split">Avg sales / month</th><th class="band-split" title="' + (IS_OC ? 'Consignment' : 'Consignment + Mattress') + '">' + (IS_OC ? 'Consignment' : 'Cons + Mattress') + '</th><th colspan="2" class="band-split">SIM (months)</th><th colspan="2" class="band-split">PIM (months)</th><th colspan="2" class="band-split">Contribution</th></tr>' +
     '<tr><th class="l">' + dashEsc(label) + '</th><th>Qty</th><th>Cost</th><th class="band-split">Qty</th><th>PO Cost</th><th class="band-split">Qty</th><th>COGS</th><th class="band-split" title="Net sales × 25% × non-consignment margin, a month">Calculated COGS</th><th class="band-split">Qty</th><th>Value</th><th class="band-split">Qty</th><th>Value</th><th class="band-split">% of stock</th><th>% of sales</th></tr></thead><tbody>' +
     C.list.map(r => '<tr><td class="l">' + rowName(r) + '</td>' + cells(r) + '</tr>').join('') + '<tr class="band-total"><td class="l"><b>Total</b></td>' + cells(T) + '</tr></tbody></table></div>';
   return { table };
@@ -1658,7 +1658,7 @@ function renderSimPim(){
       '<div class="dash-links"><button type="button" class="dash-btn ghost" id="simHeaderToggle">' + (simHeaderCollapsed ? 'Expand &#9662;' : 'Collapse &#9652;') + '</button></div>' +
     '</div>' +
     (simHeaderCollapsed ? '' : dashScopeBar({ ...simScope, event: '', life: '', pp: '' }, simVendorAmbiguous, { headless: true, listPrefix: 'sim', vendorBox: true, multi: true, noAttr: true, subGroup: true,
-      grpExtra: '<div class="dash-seg sim-basis" id="simBasisSeg" role="group" aria-label="Quantity or value">' + [['qty', 'Quantity', 'Graphs in units'], ['value', 'Value', 'Graphs at cost and COGS']].map(([v, l, t]) => '<button type="button" data-b="' + v + '" title="' + t + '" class="' + (simBasis === v ? 'on' : '') + '">' + l + '</button>').join('') + '</div>' + consSelect('simConsSel', simCons, 'Consignment + Mattress', 'Out (default): consignment items and the Mattress department are left out of stock, orders and sales. All: both count.') })) +
+      grpExtra: '<div class="dash-seg sim-basis" id="simBasisSeg" role="group" aria-label="Quantity or value">' + [['qty', 'Quantity', 'Graphs in units'], ['value', 'Value', 'Graphs at cost and COGS']].map(([v, l, t]) => '<button type="button" data-b="' + v + '" title="' + t + '" class="' + (simBasis === v ? 'on' : '') + '">' + l + '</button>').join('') + '</div>' + consSelect('simConsSel', simCons, IS_OC ? 'Consignment' : 'Consignment + Mattress', IS_OC ? 'Out (default): consignment items are left out of stock, orders and sales. All: they count.' : 'Out (default): consignment items and the Mattress department are left out of stock, orders and sales. All: both count.') })) +
     '</div>' +
     '<div class="sim-stack">' + accTag('simpim.chart', simChartHtml(CG, simFilterLine(simScope))) + accTag('simpim.main', card) + '</div>';
   accDropCols(root);   // Page Access columns
@@ -1948,7 +1948,11 @@ window.addEventListener('scroll', () => { if(!optBrRaf) optBrRaf = requestAnimat
      Rank      = by Net, within the category (months: within the category's months)
      L4L Growth = this year's Net / last year's Net - 1, same months and stores
      YTD Growth = this year's like-for-like Net / last full year's Net - 1, as the workbook has it */
-const SALES_SCOPES = {
+const SALES_SCOPES = IS_OC ? {   // OC Home (14-Dec-2026): F, H (Homeware), K and S (Service); no Mattress
+  KAF: { label: 'F+H+K', cats: ['F', 'H', 'K'], sub: 'Furniture, Homeware and Kids', note: '' },
+  WOS: { label: 'Service', cats: ['S'], sub: 'Service (non-trading)', note: '' },
+  ALL: { label: 'ALL', cats: ['F', 'H', 'K', 'S'], sub: 'Every category', note: '' }
+} : {
   KAF: { label: 'K+A+F', cats: ['F', 'A', 'K'], sub: 'Furniture, Accessories and Kids, without Mattress', note: ', without Mattress' },
   WOS: { label: 'W+O+S', cats: ['W', 'O', 'S'], sub: 'Wall Paper & Window Décor, Office Furniture and Services', note: '' },
   ALL: { label: 'ALL', cats: ['F', 'A', 'K', 'M', 'W', 'O', 'S'], sub: 'Every category, Mattress included', note: '' }
@@ -2174,7 +2178,7 @@ function salesStockCompute(scope){
     const R = rows[key] || (rows[key] = Object.assign(blank(), { cat, name: dept, code: (SALES_DEPTS.find(d => d[0] === cat && d[3] === dept) || [])[2] || '' }));
     if(!it._salesOnly){
       const wh = Math.max(0, whSohValue(it)), sr = srQtyValue(it), soh = wh + sr, cost = Number(it['L-Cost (Aed)']) || 0, p = po[it['Item Code']] || { qty: 0, cost: 0 };
-      const cut = k => SALES_OPT_CUT[k][cat === 'A' ? 1 : 0];
+      const cut = k => SALES_OPT_CUT[k][cat === SMALL_CAT ? 1 : 0];
       R.sC += soh * cost; R.wC += wh * cost; R.rC += sr * cost; R.pC += p.cost;
       R.sQ += soh; R.wQ += wh; R.rQ += sr; R.pQ += p.qty;
       if(soh > cut('soh')) R.oS++;
@@ -2194,7 +2198,7 @@ function salesStockCompute(scope){
   const inGroup = g => g === 'M' ? list.filter(R => R.name === 'Mattress') : list.filter(R => R.cat === g && R.name !== 'Mattress');
   const group = (g, name) => { const sub = inGroup(g).filter(R => SALES_STOCK_FIELDS.some(f => R[f]) || R.cur.net || R.prev.net || R.fy.net).sort((a, b) => Number(a.code) - Number(b.code)); return { g, name, list: sub, T: sum(sub) }; };
   const catName = c => (SALES_DEPTS.find(d => d[0] === c) || [])[1] || c;
-  const kaf = ['A', 'F', 'K'].map(c => group(c, catName(c))), other = [group('M', 'Mattress'), ...['W', 'O', 'S'].map(c => group(c, catName(c)))];
+  const kaf = [SMALL_CAT, 'F', 'K'].map(c => group(c, catName(c))), other = [...(IS_OC ? [] : [group('M', 'Mattress')]), ...SALES_SCOPES.WOS.cats.map(c => group(c, catName(c)))];
   return { kaf, other, K: sum(kaf.map(g => g.T)), G: sum(list) };
 }
 function salesStockTable(S){
@@ -2215,7 +2219,7 @@ function salesStockTable(S){
   return '<div class="band-wrap"><table class="dash-table band-table sales-table sales-stock" data-hide-cols="sales"><thead><tr class="band-grp"><th></th><th colspan="' + (nc ? 3 : 7) + '" class="band-split" data-k="simpim">SIM / PIM · ' + salesAvgMonths + '-month average</th>' + H.grp + '<th colspan="6" class="band-split" data-k="stockcost">Stock Cost</th><th colspan="4" class="band-split" data-k="stockqty">Stock Qty</th><th colspan="4" class="band-split" data-k="stockopt">Stock Options</th></tr>' +
     '<tr><th class="l">Department</th><th class="band-split">Avg Sold Qty</th><th>SIM Qty</th><th>PIM Qty</th>' + (nc ? '' : '<th>SIM COGS</th><th>PIM COGS</th><th>Avg Cont %</th><th>Avg COGS</th>') + H.cols +
     '<th class="band-split">Stock Rank</th><th>Stock Cont %</th><th>SOH Cost</th><th>PO Cost</th><th>W-H Cost</th><th>S-R Cost</th><th class="band-split">SOH</th><th>PO</th><th>W-H</th><th>S-R</th><th class="band-split">SOH</th><th>PO</th><th>W-H</th><th>S-R</th></tr></thead><tbody>' +
-    (kaf.length ? salesSection('Categories', cols) + kaf.map((g, i) => row(g.name, kafT[i], S.K, rk, sr)).join('') + total('K+A+F Total', S.K, S.K) : '') +
+    (kaf.length ? salesSection('Categories', cols) + kaf.map((g, i) => row(g.name, kafT[i], S.K, rk, sr)).join('') + total(SALES_SCOPES.KAF.label + ' Total', S.K, S.K) : '') +
     (other.length ? salesSection('Other categories', cols) + other.map(g => row(g.name, g.T, S.G)).join('') + total('Grand Total', S.G, S.G).replace('band-total', 'band-total sales-grand') : '') +
     kaf.concat(other.filter(g => g.g !== 'M')).map(section).join('') +
     '</tbody></table></div>';
@@ -2229,11 +2233,11 @@ function salesStockHtml(){
   const pick = (k, get, label, show) => '<label>' + label + '<select data-k="' + k + '"><option value="">All</option>' + uniq(k, get).map(v => '<option value="' + dashEsc(v) + '"' + (v === sc[k] ? ' selected' : '') + '>' + dashEsc(show ? show(v) : v) + '</option>').join('') + '</select></label>';
   const P = salesPeriod(), S = salesStockCompute(sc);
   // with a filter on Mattress or W, O, S there is no K+A+F, so the tiles and charts follow what is left
-  const kafDepts = S.kaf.flatMap(g => g.list), K = kafDepts.length ? S.K : S.G, scopeName = kafDepts.length ? 'K+A+F' : 'Selected';
+  const kafDepts = S.kaf.flatMap(g => g.list), K = kafDepts.length ? S.K : S.G, scopeName = kafDepts.length ? SALES_SCOPES.KAF.label : 'Selected';
   const picked = [sc.cat, sc.dept, sc.group, sc.puda, sc.plan && 'CPC ' + sc.plan, sc.range, sc.life && lifestyleLabel(sc.life), sc.event].filter(Boolean).join(' · ');
   const kn = K.cur.net - K.cur.cNet, share = (a, b) => b ? a / b * 100 : 0, nc = salesNoCogs();
   const depts = (kafDepts.length ? kafDepts : S.other.flatMap(g => g.list)).sort((a, b) => b.cur.net - a.cur.net);
-  return salesReportHead('Sales & Stock Report', 'K+A+F by category and department, with Mattress, Wall Paper, Office and Services below · ' + salesPerLabel(P) + ' against last year') +
+  return salesReportHead('Sales & Stock Report', (IS_OC ? 'F+H+K by category and department, with Service below · ' : 'K+A+F by category and department, with Mattress, Wall Paper, Office and Services below · ') + salesPerLabel(P) + ' against last year') +
     '<section class="dash-card wide sales-filter-card"><div class="band-period sales-filters">' +
       pick('cat', it => it['Category'], 'Category') + pick('dept', it => it['Department Desc'], 'Department') + text('group', 'Group Desc', 'Group') + text('puda', 'PUDA Desc', 'PUDA') + pick('plan', dashPlan, 'CPC') + text('range', 'Range Name', 'Range') + pick('life', it => it['Lifestyle'], 'Lifestyle', lifestyleLabel) + pick('event', it => it['Event'], 'Event') + '</div></section>' +
     '<div class="dash-kpis">' + salesKpi(scopeName + ' Net Sales', dashCompact(K.cur.net), salesPerLabel(P), '', 'AED ' + dashInt(K.cur.net)) + salesGrowthKpi('L-4-L Growth', K.cur.net, K.prev.net, 'on the same months last year') +
@@ -2246,7 +2250,7 @@ function salesStockHtml(){
     '</div>' +
     '<section class="dash-card wide tone-pos dash-bands"><h3>' + dashEsc(picked || 'All categories and departments') + ' <span>Margin ' + dashEsc(salesPct(kn - (K.cur.cost - K.cur.cCost), kn, 1)) + ' on ' + scopeName + '</span>' + '</h3>' +
       '<div class="sales-ctl sales-blocks"><span>Columns</span><div class="dash-seg" id="salesBlocks">' + salesStockBlocks().map(([n]) => '<button type="button" data-b="' + dashEsc(n) + '" class="' + (salesHiddenBlocks.has(n) ? '' : 'on') + '">' + dashEsc(n) + '</button>').join('') + '</div></div>' + salesStockTable(S) +
-      '<p class="band-period-note sales-foot">' + 'Margin leaves consignment sales out, all values keep them in · ' + 'Cont %, Rank: within the category; categories against K+A+F; other categories against the Grand Total.</p></section>';
+      '<p class="band-period-note sales-foot">' + 'Margin leaves consignment sales out, all values keep them in · ' + 'Cont %, Rank: within the category; categories against ' + SALES_SCOPES.KAF.label + '; other categories against the Grand Total.</p></section>';
 }
 
 /* ---------- Stores month on month: every category, all stores then each one ---------- */
@@ -2282,7 +2286,7 @@ function salesStoresHtml(){
     salesChartCard('Net Sales by store', salesPerLabel(P) + ' against the same months last year', salesPairBars([...stores].sort((a, b) => b.T.cur.net - a.T.cur.net).map(s => ({ label: s.name, a: s.T.cur.net, b: s.T.prev.net, aText: dashCompact(s.T.cur.net), bText: dashCompact(s.T.prev.net), on: s.code === salesStoreShow })), [String(P.cy), '--chart-a'], [String(P.cy - 1), '--chart-b'])) +
   '</div>';
   const H = salesWideHead('RSP Sales', 'Net Sales');
-  return salesReportHead('Month on Month Sales Report', 'K+A+F+W+O+S, all stores and each store · ' + salesPerLabel(P) + ' against last year') +
+  return salesReportHead('Month on Month Sales Report', (IS_OC ? 'F+H+K+S' : 'K+A+F+W+O+S') + ', all stores and each store · ' + salesPerLabel(P) + ' against last year') +
     '<div class="dash-kpis">' + salesKpi('All Stores Net Sales', dashCompact(T.cur.net), salesPerLabel(P), '', 'AED ' + dashInt(T.cur.net)) + salesGrowthKpi('L-4-L Growth', T.cur.net, T.prev.net, 'on the same months last year') +
       salesKpi('Margin', salesPct(an - (T.cur.cost - T.cur.cCost), an, 1), 'without consignment sales') + salesKpi('Top store', top.name, dashCompact(top.T.cur.net) + ' Net · ' + up.length + ' of ' + traded.length + ' stores growing', top.code === salesStoreShow ? 'sales-pick' : '') + '</div>' + charts +
     '<section class="dash-card wide tone-pos dash-bands"><h3>' + (salesStoreShow ? '<b class="sales-pick">' + dashEsc((byCode[salesStoreShow] || {}).name || '') + '</b> by month' : 'All stores, then each store') + ' <span>Jan to Dec, every category</span></h3><div class="band-wrap"><table class="dash-table band-table sales-table"><thead><tr class="band-grp"><th></th>' + H.grp + '</tr><tr><th class="l">Month</th>' + H.cols + '</tr></thead><tbody>' +
@@ -3517,7 +3521,7 @@ function renderCpcFix(){
     '<div class="dash-hero"><div class="dash-hero-line">' +
       '<span class="dash-date">CPC Corrections</span>' +
       '<h1 class="dash-greet">Items whose CPC should change</h1>' +
-      '<p class="dash-sub">N with stock becomes A · B with stock becomes U · H or D with low stock (1 to 6 Furniture / Kids Furniture, 1 to 14 Accessory / other Kids, 1 to 4 Mattress) becomes U · D, H or U with no stock becomes B, or ? when a PO is still open (check it). WOS and SAPSA are left out. ' +
+      '<p class="dash-sub">N with stock becomes A · B with stock becomes U · H or D with low stock (' + (IS_OC ? '1 to 6 Furniture / Kids Furniture, 1 to 14 Homeware / other Kids' : '1 to 6 Furniture / Kids Furniture, 1 to 14 Accessory / other Kids, 1 to 4 Mattress') + ') becomes U · D, H or U with no stock becomes B, or ? when a PO is still open (check it). ' + (IS_OC ? 'Service is left out. ' : 'WOS and SAPSA are left out. ') +
         'SOH is the app\'s SOH, a negative location counted as 0; PO Qty is IT\'s pending order qty. <span class="dash-asof">' + dashEsc(dashAsOfText()) + '.</span></p>' +
     '</div></div>' +
     '<section class="dash-card wide cpc-card"><div class="band-period">' +

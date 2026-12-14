@@ -45,6 +45,7 @@ RAW_COLUMNS = (
     'RAKMA-DM', 'ZAHIA-DM', 'PARKC-DM', 'BRSHA-DM', 'Size Master', 'Fabric', 'Scond Mtrl',
 )
 OMAN_WH, OMAN_STORE = 'M-WHOMN', 'M-MOMAN'
+MAIN_CATS = ('A', 'F', 'K')   # Keep-1 categories; the rest go through the WOS rule (kept only with stock or PO)
 
 # OC Home (user, 10-Dec-2026): the same rules on OC's own stores, picked by BIZ=oc
 # (tools/onedrive_import.py --biz oc). Mapping agreed with the user that day: warehouse
@@ -56,6 +57,7 @@ if BIZ == 'oc':
     DISPLAY = tuple(s + '-DM' for s in OC_SHOPS)
     WH_OTHER = ('EXSTK', 'SPA-DC', 'INTRANSIT', 'WRKSH-DIP', 'OUTDR', 'PR-DCSHJ', 'STUDIO-DC', 'SAMPLE')
     OMAN_WH, OMAN_STORE = 'M-OMNWH', 'M-AVNML'
+    MAIN_CATS = ('H', 'F', 'K')   # OC has no Accessory: Homeware takes its place (user, 14-Dec-2026); S (Service) stays WOS
     RAW_COLUMNS = RAW_COLUMNS[:36] + (
         'Available Sizes', 'Feature 1', 'Feature 2', 'Feature 3', 'Feature 4', 'QR CODE', 'Item Creation Date', 'U-Landede Unit Cost (Aed)', 'U-WAS Unit Price (Aed)',
         'U-Now Unit Price (Aed)', 'U-SOH', 'U-Last Purchase Date', 'U-Last Purchase Date Old', 'U-First Transfer Date', 'U-Last Transfer Date', 'U-UOM',
@@ -109,7 +111,7 @@ def cpc_correction(r, R):
 def actions(r, R, cpc):
     """GV Action-1, GU Action-2, GT Action-3, GW Action- FINAL."""
     plan, catg, sp = t(r.get('Current Plan Code')), t(r.get('Category Code')), R['stock_po']
-    a1 = 'Out-N-0' if plan == 'N' and sp <= 0 else 'Out-MR' if plan in ('M', 'R') else 'Keep-1' if catg in ('A', 'F', 'K') else 'WOS'
+    a1 = 'Out-N-0' if plan == 'N' and sp <= 0 else 'Out-MR' if plan in ('M', 'R') else 'Keep-1' if catg in MAIN_CATS else 'WOS'
     a2 = a1 if a1 != 'WOS' else ('Keep-WOS' if sp > 0 else 'Out-WOS')
     if t(r.get('Cons. Status')) == 'Yes': a3 = 'Out-Consgn'
     elif a2 in ('Out-N-0', 'Out-WOS', 'Keep-WOS'): a3 = a2

@@ -111,7 +111,7 @@ def grn_min(r):
     Kids departments 15+ ("more than 14"); everything else 5+."""
     cat, dept = t(r.get('Category Desc')), t(r.get('Department Desc'))
     if cat in ('Furniture', 'Office Furniture') or dept == 'Kids Furniture': return 7
-    if cat in ('Accessory', 'Kids'): return 15
+    if cat in ('Accessory', 'Homeware', 'Kids'): return 15   # Homeware = OC's Accessory (14-Dec-2026)
     return 5
 def last_receipt(code, r, cpc):
     """Lrcv Date, Lrcv Qty, source. 1) CPC N -> New Launch, 0. 2) GRN: the

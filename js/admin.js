@@ -542,7 +542,7 @@ function adminChangesPage(log){
 /* Stock Ledger (user, 7-Dec-2026): stock-ledger.js, the one source of stock, as totals by
    location and as Excel. Counted = what the app's SOH adds up: an item the app shows (Keep,
    Consignment), a location in SOH, a negative counted as 0, Oman in (the Oman switch's default). */
-const ledgerGroup = c => CAT_GROUPS.KAF.includes(c) ? 'KAF' : CAT_GROUPS.WOS.includes(c) ? 'WOS' : c || '—';
+const ledgerGroup = c => CAT_GROUPS.KAF.includes(c) ? CAT_GROUP_LABEL.KAF : CAT_GROUPS.WOS.includes(c) ? CAT_GROUP_LABEL.WOS : c || '—';
 function ledgerLines(){
   const out = [];
   for(let i = 0; i < LEDGER.length; i += 3){
@@ -555,7 +555,7 @@ function ledgerLines(){
 function ledgerByLoc(lines){
   const by = new Map(LEDGER_LOCS.map(l => [l, [0, 0, 0, 0, 0]]));
   lines.forEach(({ it, loc, raw, counted }) => { const r = by.get(loc), keep = it[1] === 'Keep';
-    if(keep){ r[ledgerGroup(it[2]) === 'WOS' ? 1 : 0] += counted; r[2] += counted; r[3] += raw; } r[4] += raw; });
+    if(keep){ r[ledgerGroup(it[2]) === CAT_GROUP_LABEL.WOS ? 1 : 0] += counted; r[2] += counted; r[3] += raw; } r[4] += raw; });
   return by;
 }
 function adminLedgerPage(){
@@ -571,7 +571,7 @@ function adminLedgerPage(){
       '<button type="button" class="adm-btn sm" id="admLedgerXl">Download Excel</button></div>' +
       '<p class="adm-chg-sum">The app\'s SOH counts the Keep items at the locations marked “In SOH”, a negative counted as 0. ' +
       'Counted, Keep items: <b>' + admN(T[2]) + '</b> (= All Products SOH) · Raw, Keep items, every location: <b>' + admN(T[3]) + '</b> · Navision U-SOH + M-SOH, Keep items: <b>' + admN(nav) + '</b></p></div>' +
-    '<div class="adm-card"><div class="adm-table-wrap"><table class="adm-table"><thead><tr><th class="l">Location</th><th class="l">Type</th><th>In SOH</th><th>KAF counted</th><th>WOS counted</th><th>Counted</th><th>Raw, Keep items</th><th>Raw, every item</th></tr></thead><tbody>' +
+    '<div class="adm-card"><div class="adm-table-wrap"><table class="adm-table"><thead><tr><th class="l">Location</th><th class="l">Type</th><th>In SOH</th><th>' + CAT_GROUP_LABEL.KAF + ' counted</th><th>' + CAT_GROUP_LABEL.WOS + ' counted</th><th>Counted</th><th>Raw, Keep items</th><th>Raw, every item</th></tr></thead><tbody>' +
       [...by].map(([l, r]) => '<tr><td class="l mono"><b>' + admEsc(l[0]) + '</b></td><td class="l">' + admEsc(l[1]) + '</td><td>' + (l[2] ? 'Yes' : 'No') + '</td>' + r.map(n).map(v => '<td>' + v + '</td>').join('') + '</tr>').join('') +
       '<tr class="adm-total"><td class="l"><b>Total</b></td><td></td><td></td>' + T.map(v => '<td><b>' + admN(v) + '</b></td>').join('') + '</tr></tbody></table></div></div>';
   document.getElementById('admLedgerXl').onclick = () => ledgerExport(lines, by);
@@ -581,13 +581,13 @@ function ledgerExport(lines, by){
     const wb = XLSX.utils.book_new();
     const sheet = (name, head, rows, widths) => { const ws = XLSX.utils.aoa_to_sheet([head].concat(rows)); ws['!cols'] = widths.map(w => ({ wch: w })); ws['!autofilter'] = { ref: ws['!ref'] }; XLSX.utils.book_append_sheet(wb, ws, name); };
     const desc = it => [it[0], it[4], it[2], ledgerGroup(it[2]), it[3], it[1]];
-    sheet('Lines', ['Item Code', 'Description', 'Catg', 'KAF/WOS', 'Department', 'Status', 'Location', 'Location type', 'In SOH', 'Raw qty', 'Counted in SOH'],
+    sheet('Lines', ['Item Code', 'Description', 'Catg', CAT_GROUP_LABEL.KAF + '/' + CAT_GROUP_LABEL.WOS, 'Department', 'Status', 'Location', 'Location type', 'In SOH', 'Raw qty', 'Counted in SOH'],
       lines.map(({ it, loc, raw, counted }) => desc(it).concat([loc[0], loc[1], loc[2] ? 'Yes' : 'No', raw, counted])), [12, 44, 6, 9, 22, 12, 12, 18, 8, 10, 14]);
     const per = new Map(LEDGER_ITEMS.map(it => [it, [0, 0, 0]]));
     lines.forEach(({ it, loc, raw, counted }) => { const p = per.get(it); p[0] += counted; if(loc[2]) p[1] += raw; p[2] += raw; });
-    sheet('Items', ['Item Code', 'Description', 'Catg', 'KAF/WOS', 'Department', 'Status', 'SOH (counted)', 'Raw, In-SOH locations', 'Raw, every location', 'Navision U-SOH', 'Navision M-SOH', 'Navision total', 'Navision - raw every location', 'PO Qty (U-Tot Pending Order Qty)'],
+    sheet('Items', ['Item Code', 'Description', 'Catg', CAT_GROUP_LABEL.KAF + '/' + CAT_GROUP_LABEL.WOS, 'Department', 'Status', 'SOH (counted)', 'Raw, In-SOH locations', 'Raw, every location', 'Navision U-SOH', 'Navision M-SOH', 'Navision total', 'Navision - raw every location', 'PO Qty (U-Tot Pending Order Qty)'],
       [...per].map(([it, p]) => desc(it).concat([p[0], p[1], p[2], it[5], it[6], it[5] + it[6], it[5] + it[6] - p[2], it[7] || 0])), [12, 44, 6, 9, 22, 12, 13, 13, 13, 12, 12, 12, 14, 16]);
-    sheet('Locations', ['Location', 'Type', 'In SOH', 'KAF counted', 'WOS counted', 'Counted', 'Raw, Keep items', 'Raw, every item'],
+    sheet('Locations', ['Location', 'Type', 'In SOH', CAT_GROUP_LABEL.KAF + ' counted', CAT_GROUP_LABEL.WOS + ' counted', 'Counted', 'Raw, Keep items', 'Raw, every item'],
       [...by].map(([l, r]) => [l[0], l[1], l[2] ? 'Yes' : 'No'].concat(r)), [14, 18, 8, 12, 12, 12, 14, 14]);
     XLSX.writeFile(wb, 'Stock Ledger ' + STOCK_AS_OF + '.xlsx', { compression: true });
   };

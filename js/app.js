@@ -31,12 +31,18 @@ function lifestyleLabel(code){
 
 /* Range groups for the per-page All / KAF / WOS switch, by category code:
    KAF = Kids, Accessory, Furniture; WOS = Wall Paper & Window Décor, Office
-   Furniture, Services. '' = All. An item with no category code is only in All. */
-const CAT_GROUPS = { KAF: ['K', 'A', 'F'], WOS: ['W', 'O', 'S'] };
-const CAT_DESC_CODE = { 'kids': 'K', 'accessory': 'A', 'furniture': 'F', 'wall paper & window décor': 'W', 'wall paper & window decor': 'W', 'office furniture': 'O', 'services': 'S' };
+   Furniture, Services. '' = All. An item with no category code is only in All.
+   OC Home (14-Dec-2026): its categories are F, H (Homeware), K and S (Service); Homeware
+   takes Accessory's place everywhere, so the main group is F+H+K and the other is S.
+   The keys stay KAF / WOS in code; CAT_GROUP_LABEL is what people see. */
+const CAT_GROUPS = IS_OC ? { KAF: ['K', 'H', 'F'], WOS: ['S'] } : { KAF: ['K', 'A', 'F'], WOS: ['W', 'O', 'S'] };
+const CAT_GROUP_LABEL = IS_OC ? { KAF: 'FHK', WOS: 'Service' } : { KAF: 'KAF', WOS: 'WOS' };
+const CAT_GROUP_TITLE = IS_OC ? { KAF: 'Furniture, Homeware, Kids', WOS: 'Service (non-trading)' } : { KAF: 'Kids, Accessory, Furniture', WOS: 'Wall Paper, Office Furniture, Services' };
+const SMALL_CAT = IS_OC ? 'H' : 'A';   // the small-goods category: Accessory in 2XL, Homeware in OC
+const CAT_DESC_CODE = { 'kids': 'K', 'accessory': 'A', 'homeware': 'H', 'furniture': 'F', 'wall paper & window décor': 'W', 'wall paper & window decor': 'W', 'office furniture': 'O', 'services': 'S', 'service': 'S' };
 function inCatGroup(code, g){ return !g || CAT_GROUPS[g].includes(String(code || '').trim().toUpperCase()); }
 const catGroupSeg = (id, g) => '<div class="dash-seg cat-seg" id="' + id + '" role="group" aria-label="Display filter">' +
-  [['', 'All'], ['KAF', 'KAF'], ['WOS', 'WOS']].map(([v, l]) => '<button type="button" data-g="' + v + '" class="' + (v === (g || '') ? 'on' : '') + '" title="' + (v === 'KAF' ? 'Kids, Accessory, Furniture' : v === 'WOS' ? 'Wall Paper, Office Furniture, Services' : 'Every category') + '">' + l + '</button>').join('') + '</div>';
+  [['', 'All'], ['KAF', CAT_GROUP_LABEL.KAF], ['WOS', CAT_GROUP_LABEL.WOS]].map(([v, l]) => '<button type="button" data-g="' + v + '" class="' + (v === (g || '') ? 'on' : '') + '" title="' + (CAT_GROUP_TITLE[v] || 'Every category') + '">' + l + '</button>').join('') + '</div>';
 
 /* Consignment items that pass every other keep step (tools/stock_import.py). Not in ITEMS:
    All Products and Option Count add them when their Consignment switch is All (default Out).
@@ -2802,7 +2808,7 @@ function buildGridHeader(){
         gth.classList.add('sroty-head');
         gth.classList.toggle('incl-om', srQtyInclOman);
         gth.title = (srQtyInclOman
-          ? 'SR Qty = store stock + Oman (M-Tot Pending Order Qty + M-MOMAN + M-WHOMN).'
+          ? 'SR Qty = store stock + Oman (M-Tot Pending Order Qty + ' + OMAN_LOCS.join(' + ') + ').'
           : 'SR Qty = store stock only (Oman excluded).')
           + '\nSOH = WH SOH + SR Qty, so it moves with this toggle too.'
           + '\nClick the header to sort.';
@@ -4276,7 +4282,7 @@ function syncOmanToggle(){
   btn.classList.toggle('incl-om', srQtyInclOman);
   btn.textContent = srQtyInclOman ? '+OM' : '−OM';
   btn.title = 'SR Qty ' + (srQtyInclOman
-    ? 'includes Oman (M-Tot Pending Order Qty + M-MOMAN + M-WHOMN) — click to drop it (store stock only).'
+    ? 'includes Oman (M-Tot Pending Order Qty + ' + OMAN_LOCS.join(' + ') + ') — click to drop it (store stock only).'
     : 'excludes Oman — click to add it back.')
     + '\nSOH = WH SOH + SR Qty, so it moves with this toggle too.';
 }
@@ -4363,8 +4369,8 @@ const FILTER_FIELD_MAP = {
 // happens to be in the current sample data — show the full list and grey
 // out codes that aren't present yet, rather than only listing what's loaded.
 const FULL_VALUE_LISTS = {
-  'Category Code': ['A','F','K','O','S','W'],
-  'Current Plan Code': ['A','B','C','D','H','K','N','O','P','R','S','U','W'],
+  'Category Code': IS_OC ? ['F','H','K','S'] : ['A','F','K','O','S','W'],
+  'Current Plan Code': IS_OC ? ['A','B','C','D','H','K','N','P','T','U'] : ['A','B','C','D','H','K','N','O','P','R','S','U','W'],
 };
 // Per-filter display names for coded values. The checkbox value stays the raw
 // code (that's what the item data holds); only the visible label changes.
@@ -4372,9 +4378,10 @@ const FILTER_VALUE_LABELS = {
   'Category Code': {
     A: 'Accessory',
     F: 'Furniture',
+    H: 'Homeware',
     K: 'Kids',
     O: 'Office Furniture',
-    S: 'Services',
+    S: IS_OC ? 'Service' : 'Services',
     W: 'Wall Paper & Window Décor',
   },
   'Lifestyle': LIFESTYLE_LABELS,
