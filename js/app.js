@@ -32,12 +32,12 @@ function lifestyleLabel(code){
 /* Range groups for the per-page All / KAF / WOS switch, by category code:
    KAF = Kids, Accessory, Furniture; WOS = Wall Paper & Window Décor, Office
    Furniture, Services. '' = All. An item with no category code is only in All.
-   OC Home (14-Dec-2026): its categories are F, H (Homeware), K and S (Service); Homeware
-   takes Accessory's place everywhere, so the main group is F+H+K and the other is S.
+   OC Home (14-Dec-2026): its categories are F, H (Homeware), K, W (Wall Paper) and S (Service);
+   Homeware takes Accessory's place everywhere, so the groups are FHK and WS (user).
    The keys stay KAF / WOS in code; CAT_GROUP_LABEL is what people see. */
-const CAT_GROUPS = IS_OC ? { KAF: ['K', 'H', 'F'], WOS: ['S'] } : { KAF: ['K', 'A', 'F'], WOS: ['W', 'O', 'S'] };
-const CAT_GROUP_LABEL = IS_OC ? { KAF: 'FHK', WOS: 'Service' } : { KAF: 'KAF', WOS: 'WOS' };
-const CAT_GROUP_TITLE = IS_OC ? { KAF: 'Furniture, Homeware, Kids', WOS: 'Service (non-trading)' } : { KAF: 'Kids, Accessory, Furniture', WOS: 'Wall Paper, Office Furniture, Services' };
+const CAT_GROUPS = IS_OC ? { KAF: ['K', 'H', 'F'], WOS: ['W', 'S'] } : { KAF: ['K', 'A', 'F'], WOS: ['W', 'O', 'S'] };
+const CAT_GROUP_LABEL = IS_OC ? { KAF: 'FHK', WOS: 'WS' } : { KAF: 'KAF', WOS: 'WOS' };
+const CAT_GROUP_TITLE = IS_OC ? { KAF: 'Furniture, Homeware, Kids', WOS: 'Wall Paper, Service' } : { KAF: 'Kids, Accessory, Furniture', WOS: 'Wall Paper, Office Furniture, Services' };
 const SMALL_CAT = IS_OC ? 'H' : 'A';   // the small-goods category: Accessory in 2XL, Homeware in OC
 const CAT_DESC_CODE = { 'kids': 'K', 'accessory': 'A', 'homeware': 'H', 'furniture': 'F', 'wall paper & window décor': 'W', 'wall paper & window decor': 'W', 'office furniture': 'O', 'services': 'S', 'service': 'S' };
 function inCatGroup(code, g){ return !g || CAT_GROUPS[g].includes(String(code || '').trim().toUpperCase()); }
@@ -4369,7 +4369,7 @@ const FILTER_FIELD_MAP = {
 // happens to be in the current sample data — show the full list and grey
 // out codes that aren't present yet, rather than only listing what's loaded.
 const FULL_VALUE_LISTS = {
-  'Category Code': IS_OC ? ['F','H','K','S'] : ['A','F','K','O','S','W'],
+  'Category Code': IS_OC ? ['F','H','K','S','W'] : ['A','F','K','O','S','W'],
   'Current Plan Code': IS_OC ? ['A','B','C','D','H','K','N','P','T','U'] : ['A','B','C','D','H','K','N','O','P','R','S','U','W'],
 };
 // Per-filter display names for coded values. The checkbox value stays the raw

@@ -57,7 +57,7 @@ if BIZ == 'oc':
     DISPLAY = tuple(s + '-DM' for s in OC_SHOPS)
     WH_OTHER = ('EXSTK', 'SPA-DC', 'INTRANSIT', 'WRKSH-DIP', 'OUTDR', 'PR-DCSHJ', 'STUDIO-DC', 'SAMPLE')
     OMAN_WH, OMAN_STORE = 'M-OMNWH', 'M-AVNML'
-    MAIN_CATS = ('H', 'F', 'K')   # OC has no Accessory: Homeware takes its place (user, 14-Dec-2026); S (Service) stays WOS
+    MAIN_CATS = ('H', 'F', 'K')   # OC has no Accessory: Homeware takes its place (user, 14-Dec-2026); W (Wall Paper) and S (Service) stay WOS
     RAW_COLUMNS = RAW_COLUMNS[:36] + (
         'Available Sizes', 'Feature 1', 'Feature 2', 'Feature 3', 'Feature 4', 'QR CODE', 'Item Creation Date', 'U-Landede Unit Cost (Aed)', 'U-WAS Unit Price (Aed)',
         'U-Now Unit Price (Aed)', 'U-SOH', 'U-Last Purchase Date', 'U-Last Purchase Date Old', 'U-First Transfer Date', 'U-Last Transfer Date', 'U-UOM',

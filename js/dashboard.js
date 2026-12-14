@@ -1948,10 +1948,10 @@ window.addEventListener('scroll', () => { if(!optBrRaf) optBrRaf = requestAnimat
      Rank      = by Net, within the category (months: within the category's months)
      L4L Growth = this year's Net / last year's Net - 1, same months and stores
      YTD Growth = this year's like-for-like Net / last full year's Net - 1, as the workbook has it */
-const SALES_SCOPES = IS_OC ? {   // OC Home (14-Dec-2026): F, H (Homeware), K and S (Service); no Mattress
+const SALES_SCOPES = IS_OC ? {   // OC Home (14-Dec-2026): F, H (Homeware), K, W (Wall Paper) and S (Service); no Mattress
   KAF: { label: 'F+H+K', cats: ['F', 'H', 'K'], sub: 'Furniture, Homeware and Kids', note: '' },
-  WOS: { label: 'Service', cats: ['S'], sub: 'Service (non-trading)', note: '' },
-  ALL: { label: 'ALL', cats: ['F', 'H', 'K', 'S'], sub: 'Every category', note: '' }
+  WOS: { label: 'W+S', cats: ['W', 'S'], sub: 'Wall Paper & Window Decor and Service', note: '' },
+  ALL: { label: 'ALL', cats: ['F', 'H', 'K', 'W', 'S'], sub: 'Every category', note: '' }
 } : {
   KAF: { label: 'K+A+F', cats: ['F', 'A', 'K'], sub: 'Furniture, Accessories and Kids, without Mattress', note: ', without Mattress' },
   WOS: { label: 'W+O+S', cats: ['W', 'O', 'S'], sub: 'Wall Paper & Window Décor, Office Furniture and Services', note: '' },
@@ -2237,7 +2237,7 @@ function salesStockHtml(){
   const picked = [sc.cat, sc.dept, sc.group, sc.puda, sc.plan && 'CPC ' + sc.plan, sc.range, sc.life && lifestyleLabel(sc.life), sc.event].filter(Boolean).join(' · ');
   const kn = K.cur.net - K.cur.cNet, share = (a, b) => b ? a / b * 100 : 0, nc = salesNoCogs();
   const depts = (kafDepts.length ? kafDepts : S.other.flatMap(g => g.list)).sort((a, b) => b.cur.net - a.cur.net);
-  return salesReportHead('Sales & Stock Report', (IS_OC ? 'F+H+K by category and department, with Service below · ' : 'K+A+F by category and department, with Mattress, Wall Paper, Office and Services below · ') + salesPerLabel(P) + ' against last year') +
+  return salesReportHead('Sales & Stock Report', (IS_OC ? 'F+H+K by category and department, with Wall Paper and Service below · ' : 'K+A+F by category and department, with Mattress, Wall Paper, Office and Services below · ') + salesPerLabel(P) + ' against last year') +
     '<section class="dash-card wide sales-filter-card"><div class="band-period sales-filters">' +
       pick('cat', it => it['Category'], 'Category') + pick('dept', it => it['Department Desc'], 'Department') + text('group', 'Group Desc', 'Group') + text('puda', 'PUDA Desc', 'PUDA') + pick('plan', dashPlan, 'CPC') + text('range', 'Range Name', 'Range') + pick('life', it => it['Lifestyle'], 'Lifestyle', lifestyleLabel) + pick('event', it => it['Event'], 'Event') + '</div></section>' +
     '<div class="dash-kpis">' + salesKpi(scopeName + ' Net Sales', dashCompact(K.cur.net), salesPerLabel(P), '', 'AED ' + dashInt(K.cur.net)) + salesGrowthKpi('L-4-L Growth', K.cur.net, K.prev.net, 'on the same months last year') +
@@ -2286,7 +2286,7 @@ function salesStoresHtml(){
     salesChartCard('Net Sales by store', salesPerLabel(P) + ' against the same months last year', salesPairBars([...stores].sort((a, b) => b.T.cur.net - a.T.cur.net).map(s => ({ label: s.name, a: s.T.cur.net, b: s.T.prev.net, aText: dashCompact(s.T.cur.net), bText: dashCompact(s.T.prev.net), on: s.code === salesStoreShow })), [String(P.cy), '--chart-a'], [String(P.cy - 1), '--chart-b'])) +
   '</div>';
   const H = salesWideHead('RSP Sales', 'Net Sales');
-  return salesReportHead('Month on Month Sales Report', (IS_OC ? 'F+H+K+S' : 'K+A+F+W+O+S') + ', all stores and each store · ' + salesPerLabel(P) + ' against last year') +
+  return salesReportHead('Month on Month Sales Report', (IS_OC ? 'F+H+K+W+S' : 'K+A+F+W+O+S') + ', all stores and each store · ' + salesPerLabel(P) + ' against last year') +
     '<div class="dash-kpis">' + salesKpi('All Stores Net Sales', dashCompact(T.cur.net), salesPerLabel(P), '', 'AED ' + dashInt(T.cur.net)) + salesGrowthKpi('L-4-L Growth', T.cur.net, T.prev.net, 'on the same months last year') +
       salesKpi('Margin', salesPct(an - (T.cur.cost - T.cur.cCost), an, 1), 'without consignment sales') + salesKpi('Top store', top.name, dashCompact(top.T.cur.net) + ' Net · ' + up.length + ' of ' + traded.length + ' stores growing', top.code === salesStoreShow ? 'sales-pick' : '') + '</div>' + charts +
     '<section class="dash-card wide tone-pos dash-bands"><h3>' + (salesStoreShow ? '<b class="sales-pick">' + dashEsc((byCode[salesStoreShow] || {}).name || '') + '</b> by month' : 'All stores, then each store') + ' <span>Jan to Dec, every category</span></h3><div class="band-wrap"><table class="dash-table band-table sales-table"><thead><tr class="band-grp"><th></th>' + H.grp + '</tr><tr><th class="l">Month</th>' + H.cols + '</tr></thead><tbody>' +
@@ -3521,7 +3521,7 @@ function renderCpcFix(){
     '<div class="dash-hero"><div class="dash-hero-line">' +
       '<span class="dash-date">CPC Corrections</span>' +
       '<h1 class="dash-greet">Items whose CPC should change</h1>' +
-      '<p class="dash-sub">N with stock becomes A · B with stock becomes U · H or D with low stock (' + (IS_OC ? '1 to 6 Furniture / Kids Furniture, 1 to 14 Homeware / other Kids' : '1 to 6 Furniture / Kids Furniture, 1 to 14 Accessory / other Kids, 1 to 4 Mattress') + ') becomes U · D, H or U with no stock becomes B, or ? when a PO is still open (check it). ' + (IS_OC ? 'Service is left out. ' : 'WOS and SAPSA are left out. ') +
+      '<p class="dash-sub">N with stock becomes A · B with stock becomes U · H or D with low stock (' + (IS_OC ? '1 to 6 Furniture / Kids Furniture, 1 to 14 Homeware / other Kids' : '1 to 6 Furniture / Kids Furniture, 1 to 14 Accessory / other Kids, 1 to 4 Mattress') + ') becomes U · D, H or U with no stock becomes B, or ? when a PO is still open (check it). ' + (IS_OC ? 'W and S are left out. ' : 'WOS and SAPSA are left out. ') +
         'SOH is the app\'s SOH, a negative location counted as 0; PO Qty is IT\'s pending order qty. <span class="dash-asof">' + dashEsc(dashAsOfText()) + '.</span></p>' +
     '</div></div>' +
     '<section class="dash-card wide cpc-card"><div class="band-period">' +
