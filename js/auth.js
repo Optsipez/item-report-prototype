@@ -250,8 +250,9 @@ function uiConfirm(title, body, { ok = 'Yes, go ahead', danger = false } = {}){
 // Sales Dashboard, Trip Requirement and PO Data were off 11-Dec-2026, back on 14-Dec-2026 (user).
 const OC_HIDDEN = [], OC_OFF = IS_OC ? OC_HIDDEN : [];   // OC_HIDDEN also leaves them out of the admin's Page Access for OC people
 function canSeeAcc(k){ return !OC_OFF.includes(k) && (CURRENT_ROLE === 'admin' || !(CURRENT_PERMS.off || []).includes(k)); }
-// CPC Corrections page (user, 8-Dec-2026): only these people, by employee ID (3111 Javaid, 2122 Test). A gate, not real security.
-const CPC_FIX_IDS = ['3111', '2122'];
+// CPC Corrections page (user, 8-Dec-2026): only these people, by employee ID (3111 Javaid, 2122 Test, OC1 the OC Home
+// test login, user 14-Dec-2026). A gate, not real security.
+const CPC_FIX_IDS = ['3111', '2122', 'OC1'];
 const canSeeCpcFix = () => CPC_FIX_IDS.includes(String(CURRENT_EMPLOYEE_ID || ''));
 // html's first tag gets data-acc="k", so the style sheet below can hide it
 const accTag = (k, html) => String(html || '').replace(/^(\s*<[a-zA-Z0-9]+)/, '$1 data-acc="' + k + '"');

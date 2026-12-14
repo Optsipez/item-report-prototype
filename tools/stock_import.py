@@ -59,6 +59,48 @@ def cpc_fix(cpc, code, kind):
     return new
 for c, E in evals.items(): E['cpc'] = cpc_fix(E['cpc'], c, 'stock sheet')
 
+BR = ['SAJWH', 'DCSHJ', 'REGUS', 'MARIN', 'JUMRA', 'DALMA', 'ALNML', 'GALER', 'RAKMA', 'ZAHIA', 'PARKC', 'BRSHA', 'CLRNC', 'CL-DCSHJ', 'WEBSTR',
+      'REGUS-DM', 'MARIN-DM', 'JUMRA-DM', 'DALMA-DM', 'ALNML-DM', 'GALER-DM', 'RAKMA-DM', 'ZAHIA-DM', 'PARKC-DM', 'BRSHA-DM', 'CL-JUMRA', 'CL-MARIN', 'CL-REGUS']
+RETAIL = {'ALNML', 'BRSHA', 'DALMA', 'GALER', 'JUMRA', 'MARIN', 'PARKC', 'RAKMA', 'REGUS', 'ZAHIA'}
+if BIZ == 'oc':   # OC Home: warehouse + every store column of stocklogic.STORES (user, 10-Dec-2026)
+    BR = ['DCSHJ'] + [c for cols in STORES.values() for c in cols]
+    RETAIL = {'KLDYA', 'DHMAL', 'ZAHYA', 'MCCML', 'DALML', 'ALAIN', 'MEGML'}
+SOH_IN = set(BR) | {OMAN_STORE, OMAN_WH, 'M-Tot Pending Order Qty'}   # the app's SOH locations
+def grn_min(r):
+    """Pieces a GRN day needs to count as the Lrcv receipt (2026-11-12): Furniture,
+    Office Furniture, Kids Furniture 7+ ("more than 6"); Accessory and the other
+    Kids departments 15+ ("more than 14"); everything else 5+."""
+    cat, dept = t(r.get('Category Desc')), t(r.get('Department Desc'))
+    if cat in ('Furniture', 'Office Furniture') or dept == 'Kids Furniture': return 7
+    if cat in ('Accessory', 'Homeware', 'Kids'): return 15   # Homeware = OC's Accessory (14-Dec-2026)
+    return 5
+
+# ---- CPC Corrections rules (user, 8-Dec-2026), from IT's own CPC; SOH = the app's SOH (in-SOH
+# locations, a negative counted as 0), PO = U-Tot Pending Order Qty. Service codes (Out-Code),
+# W/O/S and SAPSA (V2286, 2XL) are left out.
+#   N and SOH > 0 -> A;  B and SOH > 0 -> U;  D/H/U and SOH <= 0 -> B, or '?' when PO > 0.
+#   H/D with SOH 1 to the category's limit -> U (little stock left, made active to sell through):
+#   Furniture / Kids Furniture 6, Accessory or Homeware / other Kids 14, the rest 4 -- grn_min less one.
+def cpc_correction_row(r):
+    """-> (to, soh, po), or None when the item is off the list or keeps its CPC."""
+    if evals[t(r['Item Code'])]['action3'] == 'Out-Code': return None
+    if t(r.get('Category Code')).upper() in ('W', 'O', 'S') or t(r.get('Vendor Code')).upper() == 'V2286' and BIZ != 'oc': return None   # SAPSA is a 2XL vendor code
+    cpc = t(r.get('Current Plan Code')).upper()
+    if cpc not in ('N', 'B', 'D', 'H', 'U'): return None
+    soh = round(sum(max(0.0, n(r.get(c))) for c in SOH_IN), 6)
+    po = round(n(r.get('U-Tot Pending Order Qty')), 6)
+    to = ('A' if cpc == 'N' else 'U' if cpc == 'B' or (cpc in ('H', 'D') and soh <= grn_min(r) - 1) else None) if soh > 0 \
+        else (('?' if po > 0 else 'B') if cpc in ('D', 'H', 'U') else None)
+    return (to, soh, po) if to else None
+# The app shows the corrected CPC too (user, 14-Dec-2026): the A and U results go onto the item's one
+# CPC (stock, POs, sales). The B results stay a report: those items have no stock, and the stock vs
+# sale rule above puts a B item's sales under U.
+for r in raw:
+    x = cpc_correction_row(r)
+    if x and x[0] in ('A', 'U'):
+        E = evals[t(r['Item Code'])]
+        if E['cpc'] != x[0]: cpc_changes[E['cpc'] + '->' + x[0] + ' (CPC Corrections)'] += 1; E['cpc'] = x[0]
+
 # ---- POs ----
 # With a PO Data sheet: PO lines rebuilt from the raw PO columns via
 # pologic.py (logistics status, Fnl ETD/ETA, corrected CPC; the SetUp status
@@ -105,14 +147,6 @@ for r in grows:
     if isinstance(d, (datetime.datetime, datetime.date)): grn_days[t(r[gix['SKU']])][d.date() if isinstance(d, datetime.datetime) else d] += n(r[qcol])
 # Not the transfer dates: a recent transfer would look like a fresh receipt and break the ageing.
 LRCV_FALLBACK = ('U-Last Purchase Date', 'U-Last Purchase Date Old')
-def grn_min(r):
-    """Pieces a GRN day needs to count as the Lrcv receipt (2026-11-12): Furniture,
-    Office Furniture, Kids Furniture 7+ ("more than 6"); Accessory and the other
-    Kids departments 15+ ("more than 14"); everything else 5+."""
-    cat, dept = t(r.get('Category Desc')), t(r.get('Department Desc'))
-    if cat in ('Furniture', 'Office Furniture') or dept == 'Kids Furniture': return 7
-    if cat in ('Accessory', 'Homeware', 'Kids'): return 15   # Homeware = OC's Accessory (14-Dec-2026)
-    return 5
 def last_receipt(code, r, cpc):
     """Lrcv Date, Lrcv Qty, source. 1) CPC N -> New Launch, 0. 2) GRN: the
     latest day (all that day's lines added up) with at least grn_min(r) pieces;
@@ -131,12 +165,6 @@ def last_receipt(code, r, cpc):
         if isinstance(r.get(c), (datetime.datetime, datetime.date)): return ddmmyyyy(r.get(c)), None, c
     return '01-01-2015', None, 'Default 2015'
 
-BR = ['SAJWH', 'DCSHJ', 'REGUS', 'MARIN', 'JUMRA', 'DALMA', 'ALNML', 'GALER', 'RAKMA', 'ZAHIA', 'PARKC', 'BRSHA', 'CLRNC', 'CL-DCSHJ', 'WEBSTR',
-      'REGUS-DM', 'MARIN-DM', 'JUMRA-DM', 'DALMA-DM', 'ALNML-DM', 'GALER-DM', 'RAKMA-DM', 'ZAHIA-DM', 'PARKC-DM', 'BRSHA-DM', 'CL-JUMRA', 'CL-MARIN', 'CL-REGUS']
-RETAIL = {'ALNML', 'BRSHA', 'DALMA', 'GALER', 'JUMRA', 'MARIN', 'PARKC', 'RAKMA', 'REGUS', 'ZAHIA'}
-if BIZ == 'oc':   # OC Home: warehouse + every store column of stocklogic.STORES (user, 10-Dec-2026)
-    BR = ['DCSHJ'] + [c for cols in STORES.values() for c in cols]
-    RETAIL = {'KLDYA', 'DHMAL', 'ZAHYA', 'MCCML', 'DALML', 'ALAIN', 'MEGML'}
 # OC's Lifestyle is a name, typed in mixed case ('Vogue' / 'vogue'): one spelling each (user, 14-Dec-2026). 2XL's are codes, untouched.
 life = (lambda v: t(v).title()) if BIZ == 'oc' else t
 TEXT = {'Vendor Code': 'Vendor Code', 'Range Name': 'Range Name', 'Catg Code': 'Category Code', 'Category': 'Category Desc',
@@ -182,7 +210,6 @@ cons_codes = {it['Item Code'] for it in cons_list}
 # kept). Each location is marked in or out of the app's SOH; app.js builds
 # BRANCH_BY_ITEM / SR_QTY_OMAN_BY_ITEM / NAV_STK_BY_ITEM from it, so every page
 # and every answer adds up the same lines. Items carry why they are in or out.
-SOH_IN = set(BR) | {OMAN_STORE, OMAN_WH, 'M-Tot Pending Order Qty'}
 def loc_type(c):
     if c in ('SAJWH', 'DCSHJ'): return 'Warehouse'
     if c in retail_stores: return 'Store'
@@ -213,29 +240,15 @@ for r in raw:
     ledger_items.append([code, status, t(r.get('Category Code')), t(r.get('Department Desc')), ' '.join(t(r.get('Description')).split()),
                          xl_round(n(r.get('U-SOH'))), xl_round(n(r.get('M-SOH'))), pend])
     for i, q in qs: ledger += [k, i, q]
-# ---- CPC Corrections page (user, 8-Dec-2026): every raw item but service codes (Out-Code), IT's own CPC,
-# SOH = the app's SOH (in-SOH locations, a negative counted as 0), PO = U-Tot Pending Order Qty.
-#   N and SOH > 0 -> A;  B and SOH > 0 -> U;  D/H/U and SOH <= 0 -> B, or '?' when PO > 0.
-#   H/D with SOH 1 to the category's limit -> U (user, 8-Dec-2026: little stock left, made active to sell
-#   through): Furniture / Kids Furniture 6, Accessory / other Kids 14, the rest (Mattress) 4 -- the
-#   GRN minimums (grn_min) less one.
-#   WOS (category W, O, S) and SAPSA (vendor V2286) items are left off the list entirely (same day).
-# Only changed items are written. A report: the data's own CPC is not touched here.
-soh_ix = [i for i, c in enumerate(ledger_locs) if c in SOH_IN]
+# ---- CPC Corrections page (user, 8-Dec-2026): every item cpc_correction_row() changes, IT's own CPC -> the new one.
 cpc_fix_rows = []
+num = lambda v: int(v) if v == int(v) else v
 for r in raw:
-    code = t(r['Item Code'])
-    if evals[code]['action3'] == 'Out-Code': continue
-    if t(r.get('Category Code')).upper() in ('W', 'O', 'S') or t(r.get('Vendor Code')).upper() == 'V2286' and BIZ != 'oc': continue   # SAPSA is a 2XL vendor code
-    cpc = t(r.get('Current Plan Code')).upper()
-    if cpc not in ('N', 'B', 'D', 'H', 'U'): continue
-    soh = round(sum(max(0.0, n(r.get(ledger_locs[i]))) for i in soh_ix), 6)
-    po = round(n(r.get('U-Tot Pending Order Qty')), 6)
-    to = ('A' if cpc == 'N' else 'U' if cpc == 'B' or (cpc in ('H', 'D') and soh <= grn_min(r) - 1) else None) if soh > 0         else (('?' if po > 0 else 'B') if cpc in ('D', 'H', 'U') else None)
-    if not to: continue
-    num = lambda v: int(v) if v == int(v) else v
-    cpc_fix_rows.append([code, t(r.get('Category Desc')), t(r.get('Department Desc')), ' '.join(t(r.get('Description')).split()),
-                         num(round(n(r.get('U-SOH')) + n(r.get('M-SOH')), 6)), num(soh), num(po), cpc, to])
+    x = cpc_correction_row(r)
+    if not x: continue
+    to, soh, po = x
+    cpc_fix_rows.append([t(r['Item Code']), t(r.get('Category Desc')), t(r.get('Department Desc')), ' '.join(t(r.get('Description')).split()),
+                         num(round(n(r.get('U-SOH')) + n(r.get('M-SOH')), 6)), num(soh), num(po), t(r.get('Current Plan Code')).upper(), to])
 print('CPC corrections', dict(collections.Counter(x[7] + '->' + x[8] for x in cpc_fix_rows)))
 stock_codes = kept | cons_codes   # every item built with full stock + history
 # ---- sales: kept items get full history; every other item that ever sold becomes sales-only ----
