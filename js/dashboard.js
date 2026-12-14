@@ -1485,7 +1485,7 @@ function simReportHtml(C){
   };
   const name = r => !L ? r.k : L[0] === 'life' ? lifestyleLabel(r.k) : r.k || '(blank)';
   const rowName = r => !L ? '<b class="mono">' + dashEsc(r.k) + '</b> ' + dashEsc(r.it['Description'] || '') : '<b>' + dashEsc(name(r)) + '</b>';
-  const table = '<div class="band-wrap"><table class="dash-table band-table sim-table" data-cols="simpim.main"><thead><tr class="band-grp"><th></th><th colspan="2">Stock</th><th colspan="2" class="band-split">On order</th><th colspan="2" class="band-split">Avg sales / month</th><th class="band-split" title="' + (IS_OC ? 'Consignment' : 'Consignment + Mattress') + '">' + (IS_OC ? 'Consignment' : 'Cons + Mattress') + '</th><th colspan="2" class="band-split">SIM (months)</th><th colspan="2" class="band-split">PIM (months)</th><th colspan="2" class="band-split">Contribution</th></tr>' +
+  const table = '<div class="band-wrap"><table class="dash-table band-table sim-table" data-cols="simpim.main"><thead><tr class="band-grp"><th></th><th colspan="2">Stock</th><th colspan="2" class="band-split">On order</th><th colspan="2" class="band-split">Avg sales / month</th><th class="band-split" title="Consignment + Mattress">Cons + Mattress</th><th colspan="2" class="band-split">SIM (months)</th><th colspan="2" class="band-split">PIM (months)</th><th colspan="2" class="band-split">Contribution</th></tr>' +
     '<tr><th class="l">' + dashEsc(label) + '</th><th>Qty</th><th>Cost</th><th class="band-split">Qty</th><th>PO Cost</th><th class="band-split">Qty</th><th>COGS</th><th class="band-split" title="Net sales × 25% × non-consignment margin, a month">Calculated COGS</th><th class="band-split">Qty</th><th>Value</th><th class="band-split">Qty</th><th>Value</th><th class="band-split">% of stock</th><th>% of sales</th></tr></thead><tbody>' +
     C.list.map(r => '<tr><td class="l">' + rowName(r) + '</td>' + cells(r) + '</tr>').join('') + '<tr class="band-total"><td class="l"><b>Total</b></td>' + cells(T) + '</tr></tbody></table></div>';
   return { table };
@@ -1660,7 +1660,7 @@ function renderSimPim(){
       '<div class="dash-links"><button type="button" class="dash-btn ghost" id="simHeaderToggle">' + (simHeaderCollapsed ? 'Expand &#9662;' : 'Collapse &#9652;') + '</button></div>' +
     '</div>' +
     (simHeaderCollapsed ? '' : dashScopeBar({ ...simScope, event: '', life: '', pp: '' }, simVendorAmbiguous, { headless: true, listPrefix: 'sim', vendorBox: true, multi: true, noAttr: true, subGroup: true,
-      grpExtra: '<div class="dash-seg sim-basis" id="simBasisSeg" role="group" aria-label="Quantity or value">' + [['qty', 'Quantity', 'Graphs in units'], ['value', 'Value', 'Graphs at cost and COGS']].map(([v, l, t]) => '<button type="button" data-b="' + v + '" title="' + t + '" class="' + (simBasis === v ? 'on' : '') + '">' + l + '</button>').join('') + '</div>' + consSelect('simConsSel', simCons, IS_OC ? 'Consignment' : 'Consignment + Mattress', IS_OC ? 'Out (default): consignment items are left out of stock, orders and sales. All: they count.' : 'Out (default): consignment items and the Mattress department are left out of stock, orders and sales. All: both count.') })) +
+      grpExtra: '<div class="dash-seg sim-basis" id="simBasisSeg" role="group" aria-label="Quantity or value">' + [['qty', 'Quantity', 'Graphs in units'], ['value', 'Value', 'Graphs at cost and COGS']].map(([v, l, t]) => '<button type="button" data-b="' + v + '" title="' + t + '" class="' + (simBasis === v ? 'on' : '') + '">' + l + '</button>').join('') + '</div>' + consSelect('simConsSel', simCons, 'Consignment + Mattress', 'Out (default): consignment items and the Mattress department are left out of stock, orders and sales. All: both count.') })) +
     '</div>' +
     '<div class="sim-stack">' + accTag('simpim.chart', simChartHtml(CG, simFilterLine(simScope))) + accTag('simpim.main', card) + '</div>';
   accDropCols(root);   // Page Access columns
@@ -1950,10 +1950,10 @@ window.addEventListener('scroll', () => { if(!optBrRaf) optBrRaf = requestAnimat
      Rank      = by Net, within the category (months: within the category's months)
      L4L Growth = this year's Net / last year's Net - 1, same months and stores
      YTD Growth = this year's like-for-like Net / last full year's Net - 1, as the workbook has it */
-const SALES_SCOPES = IS_OC ? {   // OC Home (14-Dec-2026): F, H (Homeware), K, W (Wall Paper) and S (Service); no Mattress
-  KAF: { label: 'F+H+K', cats: ['F', 'H', 'K'], sub: 'Furniture, Homeware and Kids', note: '' },
+const SALES_SCOPES = IS_OC ? {   // OC Home (14-Dec-2026): F, H (Homeware), K, W (Wall Paper), S (Service); Mattress apart, as in 2XL
+  KAF: { label: 'F+H+K', cats: ['F', 'H', 'K'], sub: 'Furniture, Homeware and Kids, without Mattress', note: ', without Mattress' },
   WOS: { label: 'W+S', cats: ['W', 'S'], sub: 'Wall Paper & Window Decor and Service', note: '' },
-  ALL: { label: 'ALL', cats: ['F', 'H', 'K', 'W', 'S'], sub: 'Every category', note: '' }
+  ALL: { label: 'ALL', cats: ['F', 'H', 'K', 'M', 'W', 'S'], sub: 'Every category, Mattress included', note: '' }
 } : {
   KAF: { label: 'K+A+F', cats: ['F', 'A', 'K'], sub: 'Furniture, Accessories and Kids, without Mattress', note: ', without Mattress' },
   WOS: { label: 'W+O+S', cats: ['W', 'O', 'S'], sub: 'Wall Paper & Window Décor, Office Furniture and Services', note: '' },
@@ -2200,7 +2200,7 @@ function salesStockCompute(scope){
   const inGroup = g => g === 'M' ? list.filter(R => R.name === 'Mattress') : list.filter(R => R.cat === g && R.name !== 'Mattress');
   const group = (g, name) => { const sub = inGroup(g).filter(R => SALES_STOCK_FIELDS.some(f => R[f]) || R.cur.net || R.prev.net || R.fy.net).sort((a, b) => Number(a.code) - Number(b.code)); return { g, name, list: sub, T: sum(sub) }; };
   const catName = c => (SALES_DEPTS.find(d => d[0] === c) || [])[1] || c;
-  const kaf = [SMALL_CAT, 'F', 'K'].map(c => group(c, catName(c))), other = [...(IS_OC ? [] : [group('M', 'Mattress')]), ...SALES_SCOPES.WOS.cats.map(c => group(c, catName(c)))];
+  const kaf = [SMALL_CAT, 'F', 'K'].map(c => group(c, catName(c))), other = [group('M', 'Mattress'), ...SALES_SCOPES.WOS.cats.map(c => group(c, catName(c)))];
   return { kaf, other, K: sum(kaf.map(g => g.T)), G: sum(list) };
 }
 function salesStockTable(S){
@@ -2239,7 +2239,7 @@ function salesStockHtml(){
   const picked = [sc.cat, sc.dept, sc.group, sc.puda, sc.plan && 'CPC ' + sc.plan, sc.range, sc.life && lifestyleLabel(sc.life), sc.event].filter(Boolean).join(' · ');
   const kn = K.cur.net - K.cur.cNet, share = (a, b) => b ? a / b * 100 : 0, nc = salesNoCogs();
   const depts = (kafDepts.length ? kafDepts : S.other.flatMap(g => g.list)).sort((a, b) => b.cur.net - a.cur.net);
-  return salesReportHead('Sales & Stock Report', (IS_OC ? 'F+H+K by category and department, with Wall Paper and Service below · ' : 'K+A+F by category and department, with Mattress, Wall Paper, Office and Services below · ') + salesPerLabel(P) + ' against last year') +
+  return salesReportHead('Sales & Stock Report', (IS_OC ? 'F+H+K by category and department, with Mattress, Wall Paper and Service below · ' : 'K+A+F by category and department, with Mattress, Wall Paper, Office and Services below · ') + salesPerLabel(P) + ' against last year') +
     '<section class="dash-card wide sales-filter-card"><div class="band-period sales-filters">' +
       pick('cat', it => it['Category'], 'Category') + pick('dept', it => it['Department Desc'], 'Department') + text('group', 'Group Desc', 'Group') + text('puda', 'PUDA Desc', 'PUDA') + pick('plan', dashPlan, 'CPC') + text('range', 'Range Name', 'Range') + pick('life', it => it['Lifestyle'], 'Lifestyle', lifestyleLabel) + pick('event', it => it['Event'], 'Event') + '</div></section>' +
     '<div class="dash-kpis">' + salesKpi(scopeName + ' Net Sales', dashCompact(K.cur.net), salesPerLabel(P), '', 'AED ' + dashInt(K.cur.net)) + salesGrowthKpi('L-4-L Growth', K.cur.net, K.prev.net, 'on the same months last year') +
