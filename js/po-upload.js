@@ -5,7 +5,9 @@
    the browser and sends plain rows to po-upload.php, which works out the PO
    lines and puts them live; the sheet not sent stays as last uploaded.
    ============================================================ */
-const PO_UP_URL = 'po-upload.php', PO_UP_MAX_MB = 60;
+const PO_UP_URL = 'po-upload.php' + (IS_OC ? '?biz=oc' : ''), PO_UP_MAX_MB = 60;   // OC Home keeps its own upload (14-Dec-2026)
+// OC's PO sheet names two columns its own way (as tools/onedrive_import.py's PO_RENAME)
+const PO_UP_ALIAS = { 'Item Category': 'Category Desc', 'Item Department': 'Department Desc' };
 const PO_UP_COLS = { po: 'PO No', item: 'Item Code', desc: 'Description', qty: 'PO Qty', created: 'PO Creation Date', ship: 'Ship Date', rev: 'Revised Ship Date', arr: 'Arrival Date',
   fob: 'FOB Cost LCY', plan: 'Current Plan Code', vendor: 'Vendor Code', dept: 'Department Desc', cat: 'Category Desc', terr: 'Territorry', cont: 'Container Size', porto: 'Port Origin', portd: 'Port Of Discharge' };
 const PO_UP_DATES = ['created', 'ship', 'rev', 'arr'];
@@ -23,7 +25,7 @@ function poUpReadSheets(wb){
   wb.SheetNames.forEach(name => {
     const rows = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: true, defval: null, blankrows: true });
     // headers may end in "-FNL" (logistics renamed theirs that way on 24-Nov-26)
-    const hdr = r => (r || []).map(v => poUpText(v).replace(/-FNL$/i, ''));
+    const hdr = r => (r || []).map(v => { const t = poUpText(v).replace(/-FNL$/i, ''); return PO_UP_ALIAS[t] || t; });
     const headAt = test => { for(let i = Math.min(4, rows.length - 1); i >= 0; i--) if(test(hdr(rows[i]))) return i; return -1; };
     const poAt = headAt(h => h.includes('PO No') && h.includes('PO Qty'));
     if(poAt >= 0 && !out.po){

@@ -138,6 +138,10 @@ def main(force=False):
     rd = lambda p: open(os.path.join(O.REPO, p), encoding='utf8').read()
     L.add(L.entry(L.at_commit('HEAD', 'js/data.js'), L.at_commit('HEAD', 'js/img-index.js'), rd('js/data.js'), rd('js/img-index.js'),
                   datetime.datetime.now().strftime('%Y-%m-%dT%H:%M'), 'IT workbook %s · PO Logistic Status %s' % (ft(O.BOOK), ft(O.LOGI))))
+    # OC Home's own (14-Dec-2026), when its items or pictures changed: oc/refresh-log.json
+    if git('status', '--porcelain', 'oc/js/data.js', 'oc/js/img-index.js').stdout.strip():
+        L.add(L.entry(L.at_commit('HEAD', 'oc/js/data.js'), L.at_commit('HEAD', 'oc/js/img-index.js'), rd('oc/js/data.js'), rd('oc/js/img-index.js'),
+                      datetime.datetime.now().strftime('%Y-%m-%dT%H:%M'), 'IT workbook %s · OC PO Logistic Status %s' % (ft(O.BOOK), ft(O.OC_LOGI))), os.path.join(O.REPO, 'oc', 'refresh-log.json'))
     if new or what: RUN['start'] = RUN['start'] or time.time(); set_status('running', stage=3)
     if git('add', 'js/', 'oc/', 'index.html', 'refresh-log.json').returncode or git('commit', '-q', '-m', ', '.join(what), '--', 'js/', 'oc/', 'index.html', 'refresh-log.json').returncode:
         set_status('idle', result={'ok': False, 'msg': 'Could not save the new data on the PC (git commit failed). Nothing was published.'}); return log('COMMIT FAILED')

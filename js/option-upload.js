@@ -6,7 +6,7 @@
    header at all it reads J (code), K (desc), O (benchmark). Shares the PO
    upload's pop-up, reader and password; option-upload.php keeps the rows.
    ============================================================ */
-const OPT_UP_URL = 'option-upload.php';
+const OPT_UP_URL = 'option-upload.php' + (IS_OC ? '?biz=oc' : '');   // OC Home keeps its own upload (14-Dec-2026)
 // Header row = the first of the top 30 rows with a "PUDA Code" or "Bench..." cell
 // (any case or spacing). PUDA Code column by its header, else the column whose
 // values look like PUDA codes (A01005). Returns { error } listing the headers it
@@ -106,7 +106,7 @@ function openOptUpload(){
         neg.length ? [neg.length + ' benchmark(s) are below zero (' + ex(neg.map(r => r[0])) + ').'] : [],
         got.rows.length - byCode - byName ? [(got.rows.length - byCode - byName) + ' PUDA(s) match nothing in the stock data, so their benchmark will not show.'] : [],
         got.header ? [] : ['No "PUDA Code" header found: read columns J (code), K (name) and O (benchmark).']);
-      return fetch(OPT_UP_URL + '?data=1', { cache: 'no-store' }).then(r => r.json()).catch(() => []).then(live => {
+      return fetch(OPT_UP_URL + (IS_OC ? '&' : '?') + 'data=1', { cache: 'no-store' }).then(r => r.json()).catch(() => []).then(live => {
         const was = {}; (live || []).forEach(r => { if(!(r[0] in was)) was[r[0]] = r[2]; });
         const now = {}; got.rows.forEach(r => { if(!(r[0] in now)) now[r[0]] = r[2]; });
         const add = Object.keys(now).filter(k => !(k in was)), gone = Object.keys(was).filter(k => !(k in now)), chg = Object.keys(now).filter(k => k in was && was[k] !== now[k]);

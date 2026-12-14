@@ -3,9 +3,11 @@ and pictures (IMG_VER in js/img-index.js). Kept in refresh-log.json at the repo
 root, newest run first, the last 100 runs. The admin console's Data Changes
 section shows it (adminChangesHtml in js/admin.js).
 
+OC Home (14-Dec-2026) has its own, oc/refresh-log.json, from oc/js/.
+
 auto_refresh.py calls add() before each refresh commit, comparing HEAD with
 the new js/. By hand, for a refresh already committed:
-  python tools/refresh_log.py <old commit> <new commit> "<when, YYYY-MM-DDTHH:MM>" "<source>"
+  python tools/refresh_log.py <old commit> <new commit> "<when, YYYY-MM-DDTHH:MM>" "<source>" [--biz oc]
 """
 import os, re, sys, json, subprocess
 
@@ -39,14 +41,15 @@ def entry(old_data, old_img, new_data, new_img, at, source):
                      'replaced': [[c, desc(c)] for c in srt(c for c in set(np) & set(op) if np[c] != op[c])]},
     }
 
-def add(e):
-    log = json.load(open(LOG, encoding='utf8')) if os.path.exists(LOG) else []
+def add(e, path=LOG):
+    log = json.load(open(path, encoding='utf8')) if os.path.exists(path) else []
     log = [e] + [x for x in log if x.get('at') != e['at']]
-    with open(LOG, 'w', encoding='utf8', newline='\n') as f: json.dump(log[:KEEP], f, ensure_ascii=False, separators=(',', ':'))
+    with open(path, 'w', encoding='utf8', newline='\n') as f: json.dump(log[:KEEP], f, ensure_ascii=False, separators=(',', ':'))
 
 if __name__ == '__main__':
     old, new, at, source = sys.argv[1:5]
-    e = entry(at_commit(old, 'js/data.js'), at_commit(old, 'js/img-index.js'), at_commit(new, 'js/data.js'), at_commit(new, 'js/img-index.js'), at, source)
-    add(e)
+    pre = 'oc/' if sys.argv[5:7] == ['--biz', 'oc'] else ''
+    e = entry(at_commit(old, pre + 'js/data.js'), at_commit(old, pre + 'js/img-index.js'), at_commit(new, pre + 'js/data.js'), at_commit(new, pre + 'js/img-index.js'), at, source)
+    add(e, os.path.join(REPO, pre + 'refresh-log.json'))
     print('items +%d -%d | pictures +%d -%d, %d replaced' % (len(e['items']['added']), len(e['items']['removed']),
           len(e['pictures']['added']), len(e['pictures']['removed']), len(e['pictures']['replaced'])))

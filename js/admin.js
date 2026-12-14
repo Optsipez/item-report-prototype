@@ -28,13 +28,13 @@ const ADMIN_SECTIONS = [
   { k: 'pageacc', label: 'Page Access', group: 'People', title: 'Page Access', sub: 'Per person: which sheets, and which tables and dashboards in them, they can see' },
   { k: 'activity', label: 'Activity Log', group: 'People', title: 'Activity Log', sub: 'Who changed what and when: users, Page Access, uploads and admin sign-ins, with the old and new values' },
   { k: 'signins', label: 'Sign-ins', group: 'People', title: 'Sign-ins', sub: 'Everyone’s last sign-in, and the history of every attempt' },
-  { k: 'po', label: 'PO Data', group: 'Data', title: 'Upload PO Data', sub: 'PO Data from IT and Logistics Status from logistics, each when it comes', panel: 'poUpOverlay', open: 'openPoUpload', needsData: true, biz: '2xl' },
-  { k: 'cdgsp', label: 'Option CDGSP', group: 'Data', title: 'Upload Option CDGSP', sub: 'Benchmark options per PUDA, for the Option Count page', panel: 'poUpOverlay', open: 'openOptUpload', needsData: true, biz: '2xl' },
+  { k: 'po', label: 'PO Data', group: 'Data', title: 'Upload PO Data', sub: 'PO Data from IT and Logistics Status from logistics, each when it comes', panel: 'poUpOverlay', open: 'openPoUpload', needsData: true },
+  { k: 'cdgsp', label: 'Option CDGSP', group: 'Data', title: 'Upload Option CDGSP', sub: 'Benchmark options per PUDA, for the Option Count page', panel: 'poUpOverlay', open: 'openOptUpload', needsData: true },
   { k: 'refresh', label: 'Refresh Data', group: 'Data', title: 'Refresh data now', sub: 'Bring in a corrected workbook or logistics file from SharePoint outside the automatic windows' },
-  { k: 'changes', label: 'Data Changes', group: 'Data', title: 'Data Changes', sub: 'What each data refresh added to and removed from the app: items and pictures', biz: '2xl' },
+  { k: 'changes', label: 'Data Changes', group: 'Data', title: 'Data Changes', sub: 'What each data refresh added to and removed from the app: items and pictures' },
   { k: 'ledger', label: 'Stock Ledger', group: 'Data', title: 'Stock Ledger', sub: 'Every item × every stock location, raw and as counted in SOH: the one source all stock figures come from' },
   { k: 'pics', label: 'Missing Pictures', group: 'Data', title: 'Missing Pictures', sub: 'Items with no product picture yet; the list empties as pictures are added', panel: 'picsOverlay', open: 'openMissingPics', needsData: true },
-].filter(s => !s.biz || s.biz === BIZ);   // OC Home (user, 11-Dec-2026): the uploads and Data Changes are 2XL's own
+];   // OC Home has every section too (14-Dec-2026): its uploads (?biz=oc) and change log (oc/refresh-log.json) are its own
 const ADMIN_PANELS = ['accessOverlay', 'poUpOverlay', 'picsOverlay'];
 let adminSection = 'overview', adminState = null, adminLoading = null, adminSigninFilter = 'all';
 const admEsc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -127,11 +127,11 @@ function adminLoad(){
   if(adminState) return Promise.resolve(adminState);
   if(adminLoading) return adminLoading;
   const get = url => fetch(url, { cache: 'no-store' }).then(r => r.json()).catch(() => null);
-  adminLoading = Promise.all([get(ACCESS_URL), get(ACCESS_URL + '?alerts=0'), get('po-upload.php'), get('option-upload.php'), get(ACCESS_URL + '?refresh=1'), get('refresh-status.json?t=' + Date.now()),
+  adminLoading = Promise.all([get(ACCESS_URL), get(ACCESS_URL + '?alerts=0'), get('po-upload.php' + (IS_OC ? '?biz=oc' : '')), get('option-upload.php' + (IS_OC ? '?biz=oc' : '')),   // po-upload.js loads after this can run get(ACCESS_URL + '?refresh=1'), get('refresh-status.json?t=' + Date.now()),
     get(ACCESS_URL + '?signins=500&token=' + encodeURIComponent(getAdminPass()))])
     .then(([access, alerts, po, opt, req, rs, sins]) => { adminLoading = null;
       const mine = e => admMine(e.id, access || {});
-      adminState = { access, alerts: ((alerts && alerts.alerts) || []).filter(mine), po: IS_OC ? {} : po, opt, req, rs: rs || {}, sins: sins && sins.signins && sins.signins.filter(mine) }; return adminState; });
+      adminState = { access, alerts: ((alerts && alerts.alerts) || []).filter(mine), po, opt, req, rs: rs || {}, sins: sins && sins.signins && sins.signins.filter(mine) }; return adminState; });
   return adminLoading;
 }
 function adminGo(k){
@@ -161,7 +161,7 @@ function adminGo(k){
   if(S.k === 'activity'){ adminActivityPage(); return; }
   if(S.k === 'pageacc'){ adminLoad().then(st => { if(adminSection === 'pageacc') adminPageAccess(st); }); return; }
   if(S.k === 'changes'){
-    fetch('refresh-log.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.json() : []).catch(() => null)
+    fetch((IS_OC ? 'oc/' : '') + 'refresh-log.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.json() : []).catch(() => null)
       .then(log => { if(adminSection === 'changes') adminChangesPage(log); });
     return;
   }
@@ -236,9 +236,9 @@ function adminOverviewHtml(st){
   const feeds = '<div class="adm-card"><div class="adm-card-h"><h3>Data status</h3><span>what the app is running on</span></div>' +
     row('Stock', data ? 'Stock as of ' + admDate(STOCK_AS_OF) + ' · OneDrive import · expected every morning' : 'Loading…', tone(dStock, 1, 3), ageText(dStock)) +
     row('Sales', data ? 'Sales to ' + admDate(SALES_AS_OF) + ' · ' + admN(ITEMS.length) + ' items · normally runs to yesterday' : 'Loading…', tone(dSales, 2, 4), ageText(dSales)) +
-    row('PO Data (IT)', poText + ' · expected weekly at least', dPo != null ? tone(dPo, 3, 7) : 'off', ageText(dPo), IS_OC ? '' : 'po') +
-    row('Logistics Status', logText + ' · expected every week or two', dLog != null ? tone(dLog, 7, 14) : 'off', ageText(dLog), IS_OC ? '' : 'po') +
-    (IS_OC ? row('Option CDGSP', typeof CDGSP !== 'undefined' && CDGSP.length ? 'OC Home-CDGSP on OneDrive · ' + admN(CDGSP.length) + ' PUDAs · automatic import' : 'Not in the OneDrive folder: Option Count has no benchmark', typeof CDGSP !== 'undefined' && CDGSP.length ? 'good' : 'bad', '', '', typeof CDGSP !== 'undefined' && CDGSP.length ? 'In place' : 'Missing') :
+    row('PO Data (IT)', poText + ' · expected weekly at least', dPo != null ? tone(dPo, 3, 7) : 'off', ageText(dPo), 'po') +
+    row('Logistics Status', logText + ' · expected every week or two', dLog != null ? tone(dLog, 7, 14) : 'off', ageText(dLog), 'po') +
+    (IS_OC ? row('Option CDGSP', typeof CDGSP !== 'undefined' && CDGSP.length ? 'OC Home-CDGSP on OneDrive · ' + admN(CDGSP.length) + ' PUDAs · automatic import' + (opt.live ? ' · last upload here ' + admEsc(opt.live.name) + ', ' + admWhen(opt.live.at) : '') : 'Not in the OneDrive folder: Option Count has no benchmark', typeof CDGSP !== 'undefined' && CDGSP.length ? 'good' : 'bad', '', 'cdgsp', typeof CDGSP !== 'undefined' && CDGSP.length ? 'In place' : 'Missing') :
     row('Option CDGSP', opt.live ? admEsc(opt.live.name) + ' · ' + admN(opt.live.rows) + ' PUDAs · uploaded ' + admWhen(opt.live.at) : st.opt ? 'Not uploaded yet: Option Count has no benchmark' : 'Server not reached', opt.live ? 'good' : st.opt ? 'bad' : 'off', '', 'cdgsp', opt.live ? 'In place' : st.opt ? 'Missing' : '')) +
     (() => { const rs = st.rs || {}, seen = [st.req && st.req.pc, rs.pc].filter(Boolean).sort().pop(), on = seen && Date.now() - Date.parse(seen) < 20 * 6e4, last = rs.last;
       const t = !st.req ? 'off' : on && (!last || last.ok) ? 'good' : 'bad';
@@ -259,8 +259,8 @@ function adminOverviewHtml(st){
   { const rs = st.rs || {}, seen = [st.req && st.req.pc, rs.pc].filter(Boolean).sort().pop();
     if(st.req && seen && Date.now() - Date.parse(seen) > 20 * 6e4) todo.push(['bad', 'The refresh PC is offline', 'Last checked in ' + admWhen(seen) + '. No refreshes happen until it is back on', 'refresh']);
     if(rs.last && !rs.last.ok) todo.push(['bad', 'The last data refresh failed', admEsc(rs.last.msg || '') + ' (' + admAgo(rs.last.at) + ')', 'refresh']); }
-  if(dPo != null && dPo > 7) todo.push(['warn', 'The PO file is ' + ageText(dPo), 'IT’s workbook hasn’t brought new PO data; check with IT' + (IS_OC ? '' : ', or upload it by hand'), IS_OC ? '' : 'po']);
-  if(dLog != null && dLog > 7) todo.push(['warn', 'Logistics Status is ' + ageText(dLog), 'Logistics haven’t saved a new PO Logistic Status on SharePoint; ask them' + (IS_OC ? '' : ', or upload it by hand'), IS_OC ? '' : 'po']);
+  if(dPo != null && dPo > 7) todo.push(['warn', 'The PO file is ' + ageText(dPo), 'IT’s workbook hasn’t brought new PO data; check with IT, or upload it by hand', 'po']);
+  if(dLog != null && dLog > 7) todo.push(['warn', 'Logistics Status is ' + ageText(dLog), 'Logistics haven’t saved a new PO Logistic Status on SharePoint; ask them, or upload it by hand', 'po']);
   if(!IS_OC && st.opt && !opt.live) todo.push(['bad', 'Option CDGSP not uploaded', 'Option Count shows no benchmark until it is', 'cdgsp']);
   away30.slice(-3).reverse().forEach(a => todo.push(['bad', admEsc(a.name || a.id) + ' signed in from ' + admEsc(placeText(a)), admWhen(a.t) + ' (' + admAgo(a.t) + '). If it wasn’t them, switch their sign-in off on Users', 'signins', 'sin-away', 'See their sign-ins', a.id]));
   // failed sign-ins in the last 24 hours (sign-in history): 3+ for one ID is urgent
