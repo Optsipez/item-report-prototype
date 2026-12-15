@@ -3210,7 +3210,7 @@ function drMultiSelectHtml(F, key, label, options){
 }
 document.addEventListener('click', e => {
   if(e.target.closest('.dr-ms-field')) return;
-  [DR_F, PR_F].forEach(F => { if(F.open){ F.open = null; renderDrScopeBar(F); } });
+  if(DR_F.open){ DR_F.open = null; renderDrScopeBar(DR_F); }
 });
 function drVendorAmbiguousTip(F){
   if(!F.amb) return '';
@@ -3594,7 +3594,10 @@ function closeDateRangeModal(){
 let prMode = 'lrcv';
 let prFrom = null, prTo = null;                         // 'YYYY-MM-DD' (the date inputs' own format)
 let prSort = { key: 'sold', dir: 'desc' };
-const PR_F = drFilterState('prScopeBar', 'pr', () => buildProductReview());
+// The Show me bar of SIM PIM / Option Count (dashScopeBar, dashboard.js): Display Filter, Vendor box,
+// Category > Department > Group > Sub Group > PUDA > CPC, tick-box lists (user, 15-Dec-2026)
+let prScope = null, prAmb = null;
+const PR_SLOT = { get: () => prScope, set: s => { prScope = s; }, getAmb: () => prAmb, setAmb: a => { prAmb = a; } };
 const prIso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 const prDate = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
 // [net sales, COGS] over the given months (SALES_VALUES month 0 = Jan 2024)
@@ -3628,7 +3631,7 @@ function buildProductReview(){
     return;
   }
   const from = prDate(prFrom), to = prDate(prTo), months = monthsBetween(from, to);
-  let rows = ITEMS.filter(it => dashItemInScope(it, PR_F.scope)).map(it => {
+  let rows = ITEMS.filter(it => dashItemInScope(it, prScope)).map(it => {
     const sold = rangeSum(it, months, 'sales');
     if(prMode === 'sales' ? !(sold > 0) : !(d => d && d >= from && d <= to)(parseLrcvDate(it['Lrcv Date']))) return null;
     const soh = sohValue(it), lrcvQty = Number(it['Lrcv Qty']) || 0, since = tripSoldSinceReceipt(it);
@@ -3655,7 +3658,7 @@ function buildProductReview(){
     kpi('SOH', fmtInt(sum(r => r.soh)), 'units on hand now') +
     kpi('PO Qty', fmtInt(sum(r => r.po)), 'units on order') +
     kpi('Avg Recovery %', withRec.length ? Math.round(withRec.reduce((a, r) => a + r.rec, 0) / withRec.length) + '%' : '—', 'Sold since Lrcv ÷ Lrcv Qty');
-  if(!rows.length){ body.innerHTML = '<p class="dr-empty">No items ' + (prMode === 'sales' ? 'sold' : 'received') + ' in this range' + (drScopeIsSet(PR_F) ? ' with these filters' : '') + '.</p>'; return; }
+  if(!rows.length){ body.innerHTML = '<p class="dr-empty">No items ' + (prMode === 'sales' ? 'sold' : 'received') + ' in this range' + (dashScopeIsSet(prScope) ? ' with these filters' : '') + '.</p>'; return; }
 
   const head = PR_COLS.map(([k, label, cls, sv]) => '<th class="' + cls + (sv ? ' dr-sort' : '') + '"' + (sv ? ' data-k="' + k + '"' : '') + '>' + label +
     (prSort.key === k ? ' <span class="dr-sort-ind">' + (prSort.dir === 'asc' ? '▲' : '▼') + '</span>' : '') + '</th>').join('');
@@ -3689,6 +3692,7 @@ function buildProductReview(){
 function renderProductReview(){
   const root = document.getElementById('reviewRoot');
   if(!root) return;
+  if(!prScope) prScope = { ...DASH_SCOPE_DEFAULTS };
   if(!prFrom){   // first visit: the last three months, up to today
     const now = new Date();
     prFrom = prIso(new Date(now.getFullYear(), now.getMonth() - 2, 1)); prTo = prIso(now);
@@ -3706,7 +3710,7 @@ function renderProductReview(){
       '<label>From<input type="date" id="prFrom" value="' + prFrom + '"></label>' +
       '<label>To<input type="date" id="prTo" value="' + prTo + '"></label>' +
     '</div>' +
-    '<div id="prScopeBar"></div>' +
+    dashScopeBar(prScope, prAmb, { headless: true, listPrefix: 'pr', vendorBox: true, multi: true, subGroup: true }) +
     '<div class="dash-kpis trip-kpis pr-kpis" id="prKpis"></div>' +
     '<div id="prBody" class="dr-wrap trip-wrap pr-wrap"></div>';
   root.querySelectorAll('#prModeSeg button').forEach(b => b.addEventListener('click', () => {
@@ -3718,7 +3722,7 @@ function renderProductReview(){
     if(id === 'prFrom') prFrom = e.target.value; else prTo = e.target.value;
     buildProductReview();
   }));
-  renderDrScopeBar(PR_F);
+  dashWireScopeBar(root, renderProductReview, PR_SLOT);
   buildProductReview();
 }
 
