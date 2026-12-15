@@ -3472,7 +3472,7 @@ function buildDateRangeTable(){
     ? '<tr>' + DR_CLASS_COLS.map(c => '<th class="dr-sort dr-class-field" data-sort-key="' + c.key + '">' + c.label + sortInd(c.key) + '</th>').join('') + '</tr>'
     : '';
   const cols =
-    '<th class="branch-sno"' + (twoRow ? ' rowspan="2"' : '') + '>S.No</th>' + sh('code', 'Item Code') + sh('desc', 'Description') +
+    '<th class="branch-sno"' + (twoRow ? ' rowspan="2"' : '') + '>S.No</th>' + sh('code', 'Item Code') + '<th class="c"' + (twoRow ? ' rowspan="2"' : '') + '>Photo</th>' + sh('desc', 'Description') +
     sh('vendor', 'Vendor', 'Vendor Code') + sh('range', 'Range', 'Range Name') +
     classHeader +
     sh('pudaCode', 'PUDA Code') + sh('pudaDesc', 'PUDA Desc') + sh('plan', 'CPC', null, 'dr-plan') +
@@ -3494,6 +3494,7 @@ function buildDateRangeTable(){
     return '<tr>' +
       '<td class="branch-sno">' + (i + 1) + '</td>' +
       '<td>' + escHtml(it['Item Code']) + '</td>' +
+      '<td class="c">' + itemThumb(it['Item Code']) + '</td>' +   // picture, hover / click to enlarge (user, 15-Dec-2026)
       '<td class="l">' + escHtml(it['Description']) + '</td>' +
       '<td>' + escHtml(it['Vendor Code']) + '</td>' +
       '<td>' + escHtml(it['Range Name']) + '</td>' +

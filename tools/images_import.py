@@ -79,6 +79,11 @@ def main():
         if c not in pick or int(x.get('owshiddenversion') or 0) > int(pick[c].get('owshiddenversion') or 0): pick[c] = x
     todo = [c for c, x in pick.items() if man.get(c, {}).get('ver') != x['ver'] or not os.path.exists(os.path.join(OUT, 't', c + '.jpg'))]
     O.log('images %d files -> %d codes | new or changed %d | unreadable names %s' % (len(rows), len(pick), len(todo), skipped))
+    # A listing that suddenly finds nothing, or under half the pictures already listed, is OneDrive not
+    # answering properly (OC_Pics, 14-Dec-2026: 0 of its 9,306 items readable, which wiped OC's pictures).
+    # Stop and keep the current list; the refresh logs it as PICTURES FAILED.
+    if man and len(pick) < len(man) / 2:
+        sys.exit('images: the listing found %d pictures against %d already listed -- nothing changed' % (len(pick), len(man)))
     bad = []
     def fetch(c):
         try:
