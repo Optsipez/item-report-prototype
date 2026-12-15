@@ -408,11 +408,10 @@ function renderPrimaryOverlay(){
     if(typeof navigate === 'function') navigate(btn.dataset.hash);
     else location.hash = btn.dataset.hash;
   }));
-  // Vendor code -> name box above the tiles (user, 15-Dec-2026): one exact code, one name. Shown only to
-  // people allowed vendor names on some sheet, since buyers must never see them (canSeeVendorName).
+  // Vendor code -> name box above the tiles (user, 15-Dec-2026): one exact code, one name, for EVERYONE --
+  // buyers included, even with every Vendor names switch off; that's the one place they may see a name.
   const vbox = document.getElementById('primaryVendor'), vin = document.getElementById('primaryVendorIn'), vout = document.getElementById('primaryVendorOut');
   if(vbox){
-    vbox.hidden = !(CURRENT_ROLE === 'admin' || Object.values(ACC_VENDOR_KEY).concat(['dashboard', 'simpim', 'options', 'sales', 'compare', 'gallery', 'trip'].map(k => k + '.vendorname')).some(canSeeAcc));
     vin.oninput = () => {
       const q = vin.value.trim().toUpperCase(), code = /^\d+$/.test(q) ? 'V' + q.padStart(4, '0') : q;   // "1892" finds V1892
       if(!q){ vout.textContent = ''; vout.className = ''; return; }
