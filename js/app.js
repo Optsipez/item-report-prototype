@@ -3439,6 +3439,9 @@ let prSort = { key: 'sold', dir: 'desc' };
 // Column filters, All Products' ▾ popup (user, 15-Dec-2026): field -> { col, keep: Set of shown texts }; prBase = the rows before them
 const prColFilters = new Map();
 let prBase = [];
+// the oldest 6 of the 13 Sold by Month columns start folded, as All Products' Sold by Month — Older (user, 15-Dec-2026)
+let prOldOpen = false;
+const prColShown = k => prOldOpen || !/^m[0-5]$/.test(k);
 // The Show me bar of SIM PIM / Option Count (dashScopeBar, dashboard.js): Display Filter, Vendor box,
 // Category > Department > Group > Sub Group > PUDA > CPC, tick-box lists (user, 15-Dec-2026)
 let prScope = null, prAmb = null, prRows = [];   // prRows: the table as last shown, for the Excel export
@@ -3544,9 +3547,11 @@ function buildProductReview(){
     kpi('Avg Recovery %', withRec.length ? Math.round(withRec.reduce((a, r) => a + r.rec, 0) / withRec.length) + '%' : '—', 'Sold since Lrcv ÷ Lrcv Qty');
   if(!rows.length){ body.innerHTML = '<p class="dr-empty">No items ' + (prMode === 'sales' ? 'sold' : 'received') + ' in this range' + (dashScopeIsSet(prScope) || prColFilters.size ? ' with these filters' : '') + '.</p>'; return; }
 
-  const head = PR_COLS.map(([k, label, cls, sv]) => '<th class="' + cls + (sv ? ' dr-sort' : '') + '"' + (sv ? ' data-k="' + k + '"' : '') + '>' + label +
+  const lastMon = prOldOpen ? 'm0' : 'm6';
+  const head = PR_COLS.filter(c => prColShown(c[0])).map(([k, label, cls, sv]) => '<th class="' + cls + (sv ? ' dr-sort' : '') + '"' + (sv ? ' data-k="' + k + '"' : '') + '>' + label +
     (prSort.key === k ? ' <span class="dr-sort-ind">' + (prSort.dir === 'asc' ? '▲' : '▼') + '</span>' : '') +
-    (sv ? '<span class="colf-btn' + (prColFilters.has(prColOf(k).field) ? ' on' : '') + '" data-k="' + k + '" title="Filter this column"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 2h13l-5 6.2V14l-3-1.6V8.2z" fill="currentColor"/></svg></span>' : '') + '</th>').join('');
+    (sv ? '<span class="colf-btn' + (prColFilters.has(prColOf(k).field) ? ' on' : '') + '" data-k="' + k + '" title="Filter this column"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 2h13l-5 6.2V14l-3-1.6V8.2z" fill="currentColor"/></svg></span>' : '') +
+    (k === lastMon ? '<button type="button" class="pr-mon-tog" title="' + (prOldOpen ? 'Hide the 6 older months' : 'Show the 6 older months') + '">' + (prOldOpen ? '‹ Hide 6' : '+6 older ›') + '</button>' : '') + '</th>').join('');
   const html = rows.map(r => {
     const it = r.it, code = it['Item Code'];
     const recTitle = r.rec == null ? 'No Lrcv Date or Lrcv Qty on record'
@@ -3566,7 +3571,7 @@ function buildProductReview(){
       '<td class="trip-po' + lrcvCls(it) + '"' + lrcvTitle(it) + '>' + fmtLrcvDate(it['Lrcv Date']) + '</td>' +
       '<td class="trip-po">' + fmtInt(r.lrcvQty) + '</td>' +
       '<td>' + pctBar(r.rec, recTitle, recTitle) + '</td>' +
-      r.mon.map(v => '<td class="pr-mon' + (v ? '' : ' zero') + '">' + (v ? fmtInt(v) : '—') + '</td>').reverse().join('') +
+      r.mon.map(v => '<td class="pr-mon' + (v ? '' : ' zero') + '">' + (v ? fmtInt(v) : '—') + '</td>').reverse().slice(0, prOldOpen ? 13 : 7).join('') +
       '</tr>';
   }).join('');
   body.innerHTML = '<table class="matrix dr-table"><thead><tr>' + head + '</tr></thead><tbody>' + html + '</tbody></table>';
@@ -3574,6 +3579,8 @@ function buildProductReview(){
     b.addEventListener('mousedown', e => e.stopPropagation());
     b.addEventListener('click', e => { e.stopPropagation(); const col = prColOf(b.dataset.k), had = document.querySelector('.colf-pop[data-f="' + CSS.escape(col.field) + '"]'); closeColFilter(); if(!had) openColFilter(b, col, true, PR_COLF); });
   });
+  const tog = body.querySelector('.pr-mon-tog');
+  if(tog){ tog.addEventListener('mousedown', e => e.stopPropagation()); tog.addEventListener('click', e => { e.stopPropagation(); prOldOpen = !prOldOpen; buildProductReview(); }); }
   body.querySelectorAll('th.dr-sort').forEach(th => th.addEventListener('click', () => {
     const k = th.dataset.k;
     prSort = prSort.key === k ? { key: k, dir: prSort.dir === 'desc' ? 'asc' : 'desc' } : { key: k, dir: 'desc' };

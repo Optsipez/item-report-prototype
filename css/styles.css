@@ -729,6 +729,8 @@ table.grid td.img-cell .item-thumb, table.grid td.img-cell .trip-photo-ph{width:
 .dr-wrap.pr-wrap table.matrix thead th.pr-mon{background:var(--soldby-tint-head);color:var(--ink-soft);}
 .dr-wrap.pr-wrap table.matrix td.pr-mon{background:var(--soldby-2026);text-align:right;}
 .dr-wrap.pr-wrap table.matrix td.pr-mon.zero{color:var(--ink-faint,#94a3b8);}
+.pr-mon-tog{display:block;margin:4px auto 0;padding:1px 6px;border:1px solid var(--line,#cbd5e1);border-radius:999px;background:#fff;color:var(--ink-soft);font:600 10px/1.4 inherit;letter-spacing:0;text-transform:none;white-space:nowrap;cursor:pointer;}
+.pr-mon-tog:hover{border-color:var(--accent,#a16207);color:var(--accent,#a16207);}
 .pr-code{color:var(--primary);font-weight:600;text-decoration:none;}
 .pr-code:hover{text-decoration:underline;}
 /* Hide-this-line checkbox -- narrow, no header label needed (its purpose is
