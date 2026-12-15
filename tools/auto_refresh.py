@@ -88,14 +88,19 @@ def in_window():
     t = datetime.datetime.now(); m = t.hour * 60 + t.minute
     return any(a <= m <= b for a, b in WINDOWS)
 
+# Refresh one file (admin console, 15-Dec-2026): what each choice runs. 'all' is the old Refresh now.
+ONE = {'all': 'everything', 'book': 'the IT workbook (2XL and OC)', '2xl-logi': '2XL-PO Logistic Status', '2xl-cdgsp': '2XL-CDGSP',
+       'oc-logi': 'OC-PO Logistic Status', 'oc-cdgsp': 'OC Home-CDGSP', '2xl-pics': '2XL pictures', 'oc-pics': 'OC pictures'}
+
 def admin_request():
-    """The time the admin asked for a refresh, or None. Taken off the server as it's read."""
+    """(time, what) the admin asked for a refresh, or (None, None). Taken off the server as it's read."""
     beat = json.dumps({'at': utcnow()}).replace('"', '\\"')
     r = run('ssh', SERVER, 'echo "%s" > 2xlpurchase-data/refresh-pc.json; cat %s 2>/dev/null && rm -f %s' % (beat, REQUEST, REQUEST))
-    try: return json.loads(r.stdout).get('at') if r.returncode == 0 and r.stdout.strip() else None
-    except ValueError: return None
+    try: j = json.loads(r.stdout) if r.returncode == 0 and r.stdout.strip() else {}
+    except ValueError: j = {}
+    return j.get('at'), j.get('what') if j.get('what') in ONE else 'all'
 
-def main(force=False):
+def main(force=False, only='all'):
     if git('branch', '--show-current').stdout.strip() != 'main': return log('SKIP: not on main')
     if git('status', '--porcelain', 'js/', 'oc/', 'index.html', 'refresh-log.json').stdout.strip(): return log('SKIP: js/, oc/, index.html or refresh-log.json has uncommitted changes')
 
@@ -104,12 +109,19 @@ def main(force=False):
     new = [n for n in (O.BOOK, O.LOGI) if n in files and files[n]['TimeLastModified'] != meta.get(n)]
     if force and not new: new = ['(admin asked for a refresh)']
     oc_new = O.OC_LOGI in files and files[O.OC_LOGI]['TimeLastModified'] != oc_meta().get(O.OC_LOGI)
+    run_oc, pics, keep_book = bool(new or oc_new), ('2xl', 'oc'), False
+    if force and only != 'all':   # one file only: the 2XL import (logistics / CDGSP keep the cached workbook), OC's, or one picture folder
+        new = ['(admin: %s)' % ONE[only]] if only in ('book', '2xl-logi', '2xl-cdgsp') else []
+        keep_book = only in ('2xl-logi', '2xl-cdgsp')
+        run_oc = only in ('book', 'oc-logi', 'oc-cdgsp')
+        pics = tuple(b for b in ('2xl', 'oc') if only == b + '-pics')
+        if pics: RUN['start'] = time.time(); set_status('running', stage=2)
     what = []
     if new:
         log('new on SharePoint:', new, '-> importing')
         RUN['start'] = time.time()
         set_status('running', stage=1)
-        imp = run(PY, os.path.join(O.TOOLS, 'onedrive_import.py'))
+        imp = run(PY, os.path.join(O.TOOLS, 'onedrive_import.py'), *(['--keep-book'] if keep_book else []))
         if imp.returncode:
             log('IMPORT FAILED, nothing published (see onedrive-cache/check-report.txt)')
             set_status('running', stage=2, result={'ok': False, 'msg': 'Import stopped: ' + import_problem(imp.stderr) + ' Nothing was published; the site keeps the previous data.'})
@@ -117,19 +129,21 @@ def main(force=False):
     # OC Home (user, 10-Dec-2026): after 2XL, from the workbook copy 2XL downloaded, into oc/js/ only; also
     # on its own when only OC's logistics file changed. A failure is logged and changes nothing of the 2XL
     # refresh; oc/js/ keeps its last good data.
-    if new or oc_new:
-        if not new: log('new on SharePoint:', O.OC_LOGI, '-> OC import'); RUN['start'] = time.time(); set_status('running', stage=1)
+    if run_oc:
+        if not new: log('OC import:', ONE[only] if force and only != 'all' else O.OC_LOGI); RUN['start'] = time.time(); set_status('running', stage=1)
         oc = run(PY, os.path.join(O.TOOLS, 'onedrive_import.py'), '--biz', 'oc')
         if oc.returncode: log('OC IMPORT FAILED (2XL not affected): ' + (oc.stderr.strip().splitlines() or ['?'])[-1][:240])
         elif git('status', '--porcelain', 'oc/').stdout.strip(): what.append('OC Home data')
-    if new or oc_new: set_status('running', stage=2)
-    if run(PY, os.path.join(O.TOOLS, 'images_import.py'), '--upload').returncode: log('PICTURES FAILED')
-    elif git('status', '--porcelain', 'js/img-index.js').stdout.strip(): what.append('new pictures')
-    if run(PY, os.path.join(O.TOOLS, 'images_import.py'), '--upload', '--biz', 'oc').returncode: log('OC PICTURES FAILED (2XL not affected)')
-    elif git('status', '--porcelain', 'oc/js/img-index.js').stdout.strip(): what.append('new OC pictures')
+    if new or run_oc: set_status('running', stage=2)
+    if '2xl' in pics:
+        if run(PY, os.path.join(O.TOOLS, 'images_import.py'), '--upload').returncode: log('PICTURES FAILED')
+        elif git('status', '--porcelain', 'js/img-index.js').stdout.strip(): what.append('new pictures')
+    if 'oc' in pics:
+        if run(PY, os.path.join(O.TOOLS, 'images_import.py'), '--upload', '--biz', 'oc').returncode: log('OC PICTURES FAILED (2XL not affected)')
+        elif git('status', '--porcelain', 'oc/js/img-index.js').stdout.strip(): what.append('new OC pictures')
 
     if not git('status', '--porcelain', 'js/', 'oc/').stdout.strip():
-        if new or oc_new: set_status('idle', result=None if failed_import(new) else {'ok': True, 'msg': 'Imported; nothing in the data changed, so nothing to publish.'})
+        if new or run_oc or (force and only != 'all'): set_status('idle', result=None if failed_import(new) else {'ok': True, 'msg': 'Imported; nothing in the data changed, so nothing to publish.'})
         return log('no change')
     if not what: what.append('Data refresh')
     stamp_index(datetime.datetime.now().strftime('%Y%m%d%H%M'))
@@ -188,11 +202,11 @@ if __name__ == '__main__':
         if in_window(): log('SKIP: previous run still going')
         sys.exit()   # an admin request stays on the server for the next tick
     # outside the windows nothing runs unless the admin asked; an ask always imports
-    asked = admin_request()
+    asked, only = admin_request()
     if not in_window() and not asked: sys.exit()
-    if asked: log('admin asked for a refresh at', asked)
+    if asked: log('admin asked for a refresh at', asked, '-', ONE[only])
     FORCE = bool(asked)
-    RUN['how'] = 'admin request' if asked else 'scheduled'
+    RUN['how'] = ('admin request' + ('' if only == 'all' else ': ' + ONE[only])) if asked else 'scheduled'
     open(LOCK, 'w').close()
     try:
         # An import takes ~15 min and checks falling inside it are skipped, so a file IT
@@ -200,7 +214,7 @@ if __name__ == '__main__':
         # wait for the next window. Look again when done; a failed import isn't retried
         # (meta.json already has that file), and 3 rounds at most.
         for i in range(3):
-            main(force=FORCE and i == 0)
+            main(force=FORCE and i == 0, only=only)
             if not newer_on_sharepoint(): break
             log('saved again on SharePoint during this run -> another round')
     except Exception:

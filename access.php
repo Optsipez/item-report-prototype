@@ -32,7 +32,8 @@
 //   POST {"token", "action": "view", "id", "off": [keys]} -> Page Access: the sheets / tables
 //        switched off for one person (keys from ACC_TREE in js/auth.js), admin only; GET ?id=X
 //        returns them as "off", GET returns everyone's as "view"
-//   POST {"token", "action": "refreshNow"} -> asks the data refresh to run now, admin only
+//   POST {"token", "action": "refreshNow", "what"} -> asks the data refresh to run now, admin only;
+//        what: 'all' (default) or one OneDrive file / picture folder (tools/auto_refresh.py ONLY)
 //        (writes 2xlpurchase-data/refresh-request.json; tools/auto_refresh.py picks it up)
 //   GET ?activity=N&token=T -> the newest N admin activity entries (admin pass needed)
 //   GET ?refresh=1 -> {"request": time of a request not picked up yet, or null}
@@ -138,8 +139,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   if ($pass === '' || !isset($data['adminPasses'][$pass]) || $data['adminPasses'][$pass] < time()) done(401, array('error' => 'Your admin sign-in has expired. Log out and sign in again.'));
   if ($action === 'refreshNow') {
     $at = gmdate('c');
-    if (file_put_contents($REFRESH_REQ, json_encode(array('at' => $at)), LOCK_EX) === false) done(500, array('error' => 'Could not save on the server'));
-    activity_add('Refresh now requested', '', null, null, 'Admin');
+    $what = isset($in['what']) ? (string)$in['what'] : 'all';
+    if (!in_array($what, array('all', 'book', '2xl-logi', '2xl-cdgsp', 'oc-logi', 'oc-cdgsp', '2xl-pics', 'oc-pics'), true)) done(400, array('error' => 'Pick what to refresh'));
+    if (file_put_contents($REFRESH_REQ, json_encode(array('at' => $at, 'what' => $what)), LOCK_EX) === false) done(500, array('error' => 'Could not save on the server'));
+    activity_add('Refresh now requested' . ($what === 'all' ? '' : ': ' . $what), '', null, null, 'Admin');
     done(200, array('ok' => true, 'request' => $at));
   }
   if ($id === '' || $id === 'ADMIN') done(400, array('error' => 'The admin account cannot be changed here'));
@@ -214,7 +217,7 @@ if (isset($_GET['signins'])) {   // admin only: the newest sign-in attempts
 if (isset($_GET['refresh'])) {   // + when the refresh PC last checked in (tools/auto_refresh.py, every 15 min)
   $r = is_file($REFRESH_REQ) ? json_decode(file_get_contents($REFRESH_REQ), true) : null;
   $pcf = $HOME . '/2xlpurchase-data/refresh-pc.json'; $pc = is_file($pcf) ? json_decode(file_get_contents($pcf), true) : null;
-  done(200, array('request' => $r && isset($r['at']) ? $r['at'] : null, 'pc' => $pc && isset($pc['at']) ? $pc['at'] : null));
+  done(200, array('request' => $r && isset($r['at']) ? $r['at'] : null, 'what' => $r && isset($r['what']) ? $r['what'] : null, 'pc' => $pc && isset($pc['at']) ? $pc['at'] : null));
 }
 if (isset($_GET['alerts'])) {
   $since = (int)$_GET['alerts'];

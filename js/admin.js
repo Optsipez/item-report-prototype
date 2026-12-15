@@ -437,6 +437,18 @@ function adminActivityPage(){
    13:00-14:00. Its progress shows in refresh-status.json, the same file behind
    the users' "Data refreshed" popup. */
 let admRefreshTimer = null;
+// Refresh one file (15-Dec-2026): what the Refresh now button asks for (access.php checks the same keys,
+// tools/auto_refresh.py ONE runs them). Logistics / CDGSP reuse the workbook already downloaded.
+const ADM_REFRESH_WHAT = [['all', 'Everything', 'the IT workbook, both PO Logistic Status files, both CDGSP sheets and new pictures'],
+  ['book', 'IT workbook: OC_2XL_Purchase_Sales_Stock_Analysis.xlsx', 'stock, sales, GRN and POs, for 2XL and OC Home (about 15 minutes)'],
+  ['2xl-logi', '2XL-PO Logistic Status.xlsx', '2XL’s PO statuses and ETAs (keeps the workbook already downloaded)'],
+  ['2xl-cdgsp', '2XL-CDGSP.xlsx', '2XL’s Option Count benchmarks (keeps the workbook already downloaded)'],
+  ['oc-logi', 'OC-PO Logistic Status.xlsx', 'OC Home’s PO statuses and ETAs'],
+  ['oc-cdgsp', 'OC Home-CDGSP.xlsx', 'OC Home’s Option Count benchmarks'],
+  ['2xl-pics', '2XL_Pics folder', 'new or changed 2XL pictures only (a few minutes)'],
+  ['oc-pics', 'OC_Pics folder', 'new or changed OC Home pictures only (a few minutes)']];
+let admRefreshWhat = 'all';
+const admRefreshLabel = k => (ADM_REFRESH_WHAT.find(w => w[0] === k) || ADM_REFRESH_WHAT[0])[1];
 // Monitoring (26-Nov-2026): is the refresh PC there (it checks in every 15 min), what is
 // happening now, how far a running refresh is, and the last 30 runs (refresh-status.json).
 function adminRefreshPage(){
@@ -459,7 +471,7 @@ function adminRefreshPage(){
     const cur = running ? (st.stage == null ? 1 : st.stage) : -1;
     const steps = '<ol class="adm-steps">' + stages.map((t, i) => '<li class="' + (running ? (i < cur ? 'done' : i === cur ? 'now' : '') : '') + '"><i>' + (running && i < cur ? '✓' : i + 1) + '</i><span>' + admEsc(t) + '</span></li>').join('') + '</ol>';
     const now = running ? ['warn', 'Running', 'Step ' + (cur + 1) + ' of ' + stages.length + ': ' + stages[cur] + '. Started ' + time(st.since) + '; a full refresh takes about 10–15 minutes.']
-      : asked ? ['warn', 'Waiting', 'Refresh now was pressed at ' + time(asked) + '. The PC picks it up at its next check (every 15 minutes).']
+      : asked ? ['warn', 'Waiting', 'Refresh now (' + admRefreshLabel(req.what || 'all') + ') was pressed at ' + time(asked) + '. The PC picks it up at its next check (every 15 minutes).']
       : ['good', 'Idle', 'Nothing running. Automatic refreshes: 07:30–09:00 and 13:00–14:00.'];
     const last = st.last;
     const lastBox = last ? '<div class="adm-result ' + (last.ok ? 'good' : 'bad') + '"><b>' + (last.ok ? '✓ Last refresh succeeded' : '✕ Last refresh failed') + '</b><span>' + admWhen(last.at) + ' · ' + admEsc(last.how || '') + (last.took != null ? ' · ' + last.took + ' min' : '') + '</span><p>' + admEsc(last.msg || '') + '</p></div>' : '';
@@ -471,16 +483,20 @@ function adminRefreshPage(){
       '<div class="adm-mon">' +
         '<div class="adm-card adm-mon-box"><h3>Refresh PC</h3><p class="adm-refresh-now"><span class="adm-pill ' + pcState[0] + '">' + pcState[1] + '</span></p><p class="adm-mon-text">' + admEsc(pcState[2]) + '</p></div>' +
         '<div class="adm-card adm-mon-box"><h3>Right now</h3><p class="adm-refresh-now"><span class="adm-pill ' + now[0] + '">' + now[1] + '</span></p><p class="adm-mon-text">' + admEsc(now[2]) + '</p>' +
+          '<label class="adm-refresh-what">What to refresh<select id="admRefreshWhat"' + (!req || asked || running ? ' disabled' : '') + '>' + ADM_REFRESH_WHAT.map(([k, l]) => '<option value="' + k + '"' + (k === admRefreshWhat ? ' selected' : '') + '>' + admEsc(l) + '</option>').join('') + '</select></label>' +
+          '<p class="adm-mon-text adm-refresh-what-note" id="admRefreshWhatNote">' + admEsc(ADM_REFRESH_WHAT.find(w => w[0] === admRefreshWhat)[2]) + '</p>' +
           '<button type="button" class="adm-btn" id="admRefreshNow"' + (!req || asked || running ? ' disabled' : '') + '>' + admIcon('refresh') + 'Refresh now</button></div>' +
       '</div>' +
       '<div class="adm-card"><div class="adm-card-h"><h3>Progress</h3><span>' + (running ? 'updates every 20 seconds' : 'shown while a refresh runs') + '</span></div>' + steps + lastBox + '</div>' +
       '<div class="adm-card"><div class="adm-card-h"><h3>History</h3><span>the last ' + hist.length + ' runs</span></div>' + histTable + '</div>' +
-      '<p class="adm-note">Refresh now: use it when IT or logistics saved a corrected file on SharePoint, or new pictures were added to 2XL_Pics or OC_Pics, after the automatic windows. Save the file on SharePoint first; the refresh PC must be on.</p>';
-    const btn = document.getElementById('admRefreshNow');
+      '<p class="adm-note">Refresh now: use it when IT or logistics saved a corrected file on SharePoint, or new pictures were added to 2XL_Pics or OC_Pics, after the automatic windows. Pick just that file to save time: a logistics or CDGSP file alone skips the big workbook download. Save the file on SharePoint first; the refresh PC must be on.</p>';
+    const btn = document.getElementById('admRefreshNow'), sel = document.getElementById('admRefreshWhat');
+    if(sel) sel.onchange = () => { admRefreshWhat = sel.value; document.getElementById('admRefreshWhatNote').textContent = ADM_REFRESH_WHAT.find(w => w[0] === sel.value)[2]; };
     if(btn) btn.onclick = () => {
-      uiConfirm('Ask for a data refresh now?', 'The refresh PC imports the latest workbook, logistics file and new pictures from SharePoint within 15 minutes and puts them live. Save the corrected file on SharePoint first.', { ok: 'Refresh now' }).then(yes => { if(!yes) return;
+      const w = ADM_REFRESH_WHAT.find(x => x[0] === admRefreshWhat);
+      uiConfirm(w[0] === 'all' ? 'Ask for a full data refresh now?' : 'Refresh ' + w[1] + ' now?', 'The refresh PC takes ' + (w[0] === 'all' ? 'the latest files and new pictures' : w[1]) + ' from SharePoint within 15 minutes and puts it live.\n' + w[2].charAt(0).toUpperCase() + w[2].slice(1) + '.\nSave the corrected file on SharePoint first.', { ok: 'Refresh now' }).then(yes => { if(!yes) return;
       btn.disabled = true; btn.classList.add('is-busy');
-      fetch(ACCESS_URL, { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: getAdminPass(), action: 'refreshNow' }) })
+      fetch(ACCESS_URL, { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: getAdminPass(), action: 'refreshNow', what: admRefreshWhat }) })
         .then(r => r.json()).then(j => { if(j.error) throw new Error(j.error); uiToast('Refresh requested. The refresh PC picks it up within 15 minutes.'); adminRefreshPage(); })
         .catch(e => { btn.disabled = false; btn.classList.remove('is-busy'); uiToast('Not sent: ' + (e.message || 'could not reach the server'), 'bad'); });
       });

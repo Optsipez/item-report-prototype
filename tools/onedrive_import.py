@@ -8,7 +8,8 @@ into js/. OC HOME sheets are ignored.
 The link lives ONLY in ../../onedrive-link.txt (next to the repo, never in git).
 Downloads and caches go to ../../onedrive-cache/.
 
-usage: python tools/onedrive_import.py [--no-download | --check-only [old-js-dir]] [--reread-history] [--biz oc]   (--read is internal: step 1 only)
+usage: python tools/onedrive_import.py [--no-download | --keep-book | --check-only [old-js-dir]] [--reread-history] [--biz oc]   (--read is internal: step 1 only)
+  --keep-book    download only the logistics and CDGSP files, reuse the cached workbook (admin's one-file refresh)
   --biz oc       OC Home (user, 10-Dec-2026): the OC HOME sheets of the same workbook -> oc/js/, its own
                  work files in onedrive-cache/oc/. Never downloads the workbook or touches js/ or the
                  2XL cache: it reads the copy the last 2XL refresh downloaded.
@@ -94,8 +95,11 @@ def folder_files():
 
 def download():
     op, files = folder_files()
-    meta = {}
-    for name in (BOOK, LOGI):
+    mf = os.path.join(CACHE, 'meta.json')
+    keep = '--keep-book' in sys.argv and os.path.exists(os.path.join(CACHE, BOOK)) and os.path.exists(mf)
+    meta = json.load(open(mf)) if keep else {}   # keep: the workbook's own date stays (the data's "as of")
+    if keep: log('keeping the cached workbook, from', meta.get(BOOK))
+    for name in ((LOGI,) if keep else (BOOK, LOGI)):
         if name not in files: sys.exit('STOP: "%s" is not in the OneDrive folder' % name)
         f = files[name]
         log('downloading', name, round(int(f['Length']) / 1e6, 1), 'MB')
