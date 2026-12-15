@@ -2701,13 +2701,16 @@ function addColFilterBtn(th, col, sortable){
   b.addEventListener('click', e => { e.stopPropagation(); const had = document.querySelector('.colf-pop[data-f="' + CSS.escape(col.field) + '"]'); closeColFilter(); if(!had) openColFilter(b, col, sortable); });
   th.appendChild(b);
 }
-function openColFilter(btn, col, sortable){
-  // values from the rows every OTHER filter leaves (getFilteredItems minus this column's own)
-  const keepNow = gridColFilters.get(col.field);
-  if(keepNow) gridColFilters.delete(col.field);
-  const rows = getFilteredItems();
-  if(keepNow) gridColFilters.set(col.field, keepNow);
-  const vals = [...new Set(rows.map(it => gridCellText(it, col)))];
+// X: the table the popup filters -- All Products' grid by default, Product Review passes its own (15-Dec-2026)
+const GRID_COLF = { filters: gridColFilters, rows: () => getFilteredItems(), text: (it, col) => gridCellText(it, col),
+  done: () => { renderFilterChips(); renderGrid(); }, sort: (col, dir) => { gridSort = [{ field: col.field, dir }]; flipGridRows = true; renderGrid(); } };
+function openColFilter(btn, col, sortable, X = GRID_COLF){
+  // values from the rows every OTHER filter leaves (X.rows() minus this column's own)
+  const keepNow = X.filters.get(col.field);
+  if(keepNow) X.filters.delete(col.field);
+  const rows = X.rows();
+  if(keepNow) X.filters.set(col.field, keepNow);
+  const vals = [...new Set(rows.map(it => X.text(it, col)))];
   const num = t => Number(t.replace(/,/g, '').replace(/[%x]$/, ''));
   const numeric = vals.every(t => t === '—' || Number.isFinite(num(t)));
   vals.sort((a, b) => (a === '—') - (b === '—') || (numeric ? num(a) - num(b) : a.localeCompare(b, undefined, { numeric: true })));
@@ -2738,8 +2741,8 @@ function openColFilter(btn, col, sortable){
   });
   search.focus();
   const apply = keep => {
-    if(keep) gridColFilters.set(col.field, { col, keep }); else gridColFilters.delete(col.field);
-    closeColFilter(); renderFilterChips(); renderGrid();
+    if(keep) X.filters.set(col.field, { col, keep }); else X.filters.delete(col.field);
+    closeColFilter(); X.done();
   };
   ok.addEventListener('click', () => {
     const keep = new Set(boxes().filter(x => x.checked).map(x => x.value));
@@ -2748,7 +2751,7 @@ function openColFilter(btn, col, sortable){
   search.addEventListener('keydown', e => { if(e.key === 'Enter' && !ok.disabled) ok.click(); });
   pop.querySelector('.colf-clear').addEventListener('click', () => apply(null));
   pop.querySelectorAll('.colf-sort button').forEach(s => s.addEventListener('click', () => {
-    gridSort = [{ field: col.field, dir: s.dataset.dir }]; flipGridRows = true; closeColFilter(); renderGrid();
+    closeColFilter(); X.sort(col, s.dataset.dir);
   }));
 }
 
@@ -3594,6 +3597,9 @@ function closeDateRangeModal(){
 let prMode = 'lrcv';
 let prFrom = null, prTo = null;                         // 'YYYY-MM-DD' (the date inputs' own format)
 let prSort = { key: 'sold', dir: 'desc' };
+// Column filters, All Products' ▾ popup (user, 15-Dec-2026): field -> { col, keep: Set of shown texts }; prBase = the rows before them
+const prColFilters = new Map();
+let prBase = [];
 // The Show me bar of SIM PIM / Option Count (dashScopeBar, dashboard.js): Display Filter, Vendor box,
 // Category > Department > Group > Sub Group > PUDA > CPC, tick-box lists (user, 15-Dec-2026)
 let prScope = null, prAmb = null, prRows = [];   // prRows: the table as last shown, for the Excel export
@@ -3608,6 +3614,8 @@ function prNetCogs(code, months){
   return [net, cogs];
 }
 const prMargin = (net, cogs) => net > 0 && cogs > 0 ? (net - cogs) / net * 100 : null;
+// the column as the filter popup sees it (CPC keeps All Products' field name, so its sort reads K first / R first)
+const prColOf = key => ({ key, field: key === 'cpc' ? 'Current Plan Code' : 'pr.' + key });
 const PR_COLS = [   // key, header, class, sort value
   ['vendor', 'Vendor Code', 'l', r => String(r.it['Vendor Code'] || '').toLowerCase()],
   ['pic', 'Picture', 'c', null],
@@ -3623,6 +3631,22 @@ const PR_COLS = [   // key, header, class, sort value
   ['lrcvqty', 'LRCV Qty', 'trip-po', r => r.lrcvQty],
   ['rec', 'Recovery %', '', r => r.rec],
 ];
+// a cell's text as the table shows it -- what the column filters list and match
+function prCellText(r, col){
+  const it = r.it, k = col.key;
+  if(k === 'vendor') return it['Vendor Code'] || '—';
+  if(k === 'range') return it['Range Name'] || '—';
+  if(k === 'code') return it['Item Code'] || '—';
+  if(k === 'desc') return it['Description'] || '—';
+  if(k === 'cpc') return it['Current Plan Code'] || '—';
+  if(k === 'mrg') return r.mrg == null ? '—' : r.mrg.toFixed(1) + '%';
+  if(k === 'lrcv') return fmtLrcvDate(it['Lrcv Date']);
+  if(k === 'rec') return r.rec == null ? '—' : sellThroughText(r.rec);
+  return fmtInt({ sold: r.sold, soh: r.soh, po: r.po, lrcvqty: r.lrcvQty }[k]);
+}
+const prColPass = r => [...prColFilters.values()].every(cf => cf.keep.has(prCellText(r, cf.col)));
+const PR_COLF = { filters: prColFilters, rows: () => prBase.filter(prColPass), text: prCellText, done: () => buildProductReview(),
+  sort: (col, dir) => { prSort = { key: col.key, dir }; buildProductReview(); } };
 function buildProductReview(){
   const body = document.getElementById('prBody'), kpis = document.getElementById('prKpis');
   if(!body) return;
@@ -3639,6 +3663,10 @@ function buildProductReview(){
     const [net, cogs] = prNetCogs(it['Item Code'], months);
     return { it, sold, soh, lrcvQty, since, net, cogs, po: Number(it['PO-Qty']) || 0, mrg: prMargin(net, cogs), rec: recoveryPct(since, soh, lrcvQty) };
   }).filter(Boolean);
+  prBase = rows;
+  rows = rows.filter(prColPass);
+  const clr = document.getElementById('prColClear');
+  if(clr){ clr.style.display = prColFilters.size ? '' : 'none'; clr.textContent = 'Clear column filters (' + prColFilters.size + ')'; }
 
   const col = PR_COLS.find(c => c[0] === prSort.key);
   rows.sort((a, b) => {
@@ -3660,10 +3688,11 @@ function buildProductReview(){
     kpi('SOH', fmtInt(sum(r => r.soh)), 'units on hand now') +
     kpi('PO Qty', fmtInt(sum(r => r.po)), 'units on order') +
     kpi('Avg Recovery %', withRec.length ? Math.round(withRec.reduce((a, r) => a + r.rec, 0) / withRec.length) + '%' : '—', 'Sold since Lrcv ÷ Lrcv Qty');
-  if(!rows.length){ body.innerHTML = '<p class="dr-empty">No items ' + (prMode === 'sales' ? 'sold' : 'received') + ' in this range' + (dashScopeIsSet(prScope) ? ' with these filters' : '') + '.</p>'; return; }
+  if(!rows.length){ body.innerHTML = '<p class="dr-empty">No items ' + (prMode === 'sales' ? 'sold' : 'received') + ' in this range' + (dashScopeIsSet(prScope) || prColFilters.size ? ' with these filters' : '') + '.</p>'; return; }
 
   const head = PR_COLS.map(([k, label, cls, sv]) => '<th class="' + cls + (sv ? ' dr-sort' : '') + '"' + (sv ? ' data-k="' + k + '"' : '') + '>' + label +
-    (prSort.key === k ? ' <span class="dr-sort-ind">' + (prSort.dir === 'asc' ? '▲' : '▼') + '</span>' : '') + '</th>').join('');
+    (prSort.key === k ? ' <span class="dr-sort-ind">' + (prSort.dir === 'asc' ? '▲' : '▼') + '</span>' : '') +
+    (sv ? '<span class="colf-btn' + (prColFilters.has(prColOf(k).field) ? ' on' : '') + '" data-k="' + k + '" title="Filter this column"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 2h13l-5 6.2V14l-3-1.6V8.2z" fill="currentColor"/></svg></span>' : '') + '</th>').join('');
   const html = rows.map(r => {
     const it = r.it, code = it['Item Code'];
     const recTitle = r.rec == null ? 'No Lrcv Date or Lrcv Qty on record'
@@ -3686,6 +3715,10 @@ function buildProductReview(){
       '</tr>';
   }).join('');
   body.innerHTML = '<table class="matrix dr-table"><thead><tr>' + head + '</tr></thead><tbody>' + html + '</tbody></table>';
+  body.querySelectorAll('th .colf-btn').forEach(b => {
+    b.addEventListener('mousedown', e => e.stopPropagation());
+    b.addEventListener('click', e => { e.stopPropagation(); const col = prColOf(b.dataset.k), had = document.querySelector('.colf-pop[data-f="' + CSS.escape(col.field) + '"]'); closeColFilter(); if(!had) openColFilter(b, col, true, PR_COLF); });
+  });
   body.querySelectorAll('th.dr-sort').forEach(th => th.addEventListener('click', () => {
     const k = th.dataset.k;
     prSort = prSort.key === k ? { key: k, dir: prSort.dir === 'desc' ? 'asc' : 'desc' } : { key: k, dir: 'desc' };
@@ -3717,7 +3750,7 @@ function renderProductReview(){
       '<h1 class="dash-greet">How did these items do?</h1>' +
       '<p class="dash-sub">Items received or sold between two dates — what sold, at what margin, what’s left and how much of the last receipt has paid back.' +
         (typeof DATA_AS_OF !== 'undefined' ? ' <span class="dash-asof">' + escHtml(dashAsOfText()) + '.</span>' : '') + '</p>' +
-    '</div><div class="dash-links"><button type="button" id="prExport" data-acc="review.export" class="dash-btn" title="Download the items below as an Excel file">Export to Excel</button></div></div>' +
+    '</div><div class="dash-links"><button type="button" id="prColClear" class="dash-btn ghost filters-active-btn" style="display:none"></button><button type="button" id="prExport" data-acc="review.export" class="dash-btn" title="Download the items below as an Excel file">Export to Excel</button></div></div>' +
     '<div class="band-period pr-controls">' +
       '<label>Match on<div class="dash-seg" id="prModeSeg" role="group" aria-label="Match on">' +
         [['lrcv', 'LRCV'], ['sales', 'Sold']].map(([k, l]) => '<button type="button" data-v="' + k + '" class="' + (prMode === k ? 'on' : '') + '" title="' + (k === 'lrcv' ? 'Items whose Lrcv Date falls between From and To' : 'Items with any sales in the months From–To touches') + '">' + l + '</button>').join('') + '</div></label>' +
@@ -3737,6 +3770,7 @@ function renderProductReview(){
     buildProductReview();
   }));
   dashWireScopeBar(root, renderProductReview, PR_SLOT);
+  root.querySelector('#prColClear').addEventListener('click', () => { prColFilters.clear(); buildProductReview(); });
   root.querySelector('#prExport').addEventListener('click', () => withExportPassword(prExport, 'review.export'));
   buildProductReview();
 }
