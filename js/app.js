@@ -769,7 +769,9 @@ function setView(view){
   const isGal = view === 'gallery';
   navGallery.classList.toggle('active', isGal);
   viewGallery.classList.toggle('active', isGal);
-  const isLookup = view === 'lookup', isDash = view === 'dashboard', isAll = view === 'all', isTrip = view === 'trip', isPO = view === 'po', isPOData = view === 'podata', isSim = view === 'simpim', isSales = view === 'sales', isCompare = view === 'compare', isOpt = view === 'options', isCpc = view === 'cpcfix', isSsum = view === 'salessum';
+  const isLookup = view === 'lookup', isDash = view === 'dashboard', isAll = view === 'all', isTrip = view === 'trip', isPO = view === 'po', isPOData = view === 'podata', isSim = view === 'simpim', isSales = view === 'sales', isCompare = view === 'compare', isOpt = view === 'options', isCpc = view === 'cpcfix', isSsum = view === 'salessum', isRev = view === 'review';
+  document.getElementById('navReview').classList.toggle('active', isRev);
+  document.getElementById('viewReview').classList.toggle('active', isRev);
   document.getElementById('navSsum').classList.toggle('active', isSsum);
   document.getElementById('viewSsum').classList.toggle('active', isSsum);
   document.getElementById('navCpc').hidden = !canSeeCpcFix();
@@ -800,13 +802,13 @@ function setView(view){
   // The dashboard (and Trip Requirement / PO Detail / PO Data, same
   // single-column layout) is full-width: no filter rail, no rail-sized
   // left margin.
-  document.body.classList.toggle('view-dashboard', isDash || isTrip || isPO || isPOData || isSim || isSales || isCompare || isOpt || isCpc || isSsum);
+  document.body.classList.toggle('view-dashboard', isDash || isTrip || isPO || isPOData || isSim || isSales || isCompare || isOpt || isCpc || isSsum || isRev);
   // .main's left padding is trimmed to 22px (not the usual 32px) specifically
   // for the grid's frozen columns (see the comment on .main in styles.css) —
   // Item Lookup has no such column to align with, so that tight padding just
   // read as its title/text crowding the rail's edge. .flush restores the
   // fuller padding for this view only, leaving the grid's alignment alone.
-  document.querySelector('.main').classList.toggle('flush', isGal || isLookup || isDash || isTrip || isPO || isPOData || isSim || isSales || isCompare || isOpt || isCpc || isSsum);
+  document.querySelector('.main').classList.toggle('flush', isGal || isLookup || isDash || isTrip || isPO || isPOData || isSim || isSales || isCompare || isOpt || isCpc || isSsum || isRev);
   if(isAll || isGal) renderGrid();
   if(isTrip) renderTrip();
   if(typeof syncTopbarWidth === 'function') syncTopbarWidth();
@@ -879,6 +881,7 @@ function routeFromHash(){
   if(h === 'pictures') return { view: 'gallery' };
   if(h === 'cpcfix') return { view: 'cpcfix' };
   if(h === 'salessum') return { view: 'salessum' };
+  if(h === 'review') return { view: 'review' };
   // No hash = a fresh visit or a just-signed-in user: land on the dashboard.
   if(h === '' || h === 'dashboard') return { view: 'dashboard' };
   return { view: 'all' };
@@ -895,7 +898,11 @@ function applyRoute(route){
     }
   }
   if(route.view === 'cpcfix' && CURRENT_ROLE && !canSeeCpcFix()){ navigate('dashboard'); return; }
-  if(route.view === 'salessum'){
+  if(route.view === 'review'){
+    renderProductReview();
+    setView('review');
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+  } else if(route.view === 'salessum'){
     if(typeof renderSalesSum === 'function') renderSalesSum();
     setView('salessum');
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });   // instant: the page's smooth scrolling made each new page glide up from where the last one was
@@ -992,6 +999,7 @@ navTrip.addEventListener('click', () => navigate('trip'));
 navPOData.addEventListener('click', () => navigate('podata'));
 document.getElementById('navCpc').addEventListener('click', () => navigate('cpcfix'));
 document.getElementById('navSsum').addEventListener('click', () => navigate('salessum'));
+document.getElementById('navReview').addEventListener('click', () => navigate('review'));
 navSim.addEventListener('click', () => navigate('simpim'));
 navOpt.addEventListener('click', () => navigate('options'));
 navSales.addEventListener('click', () => navigate('sales'));
@@ -3176,19 +3184,21 @@ function dateRangeMatch(item){
 // values; empty = "All") -- unlike the dashboard's own Show me bar, which
 // stays single-select. dashItemInScope()/scopeFieldMatch() (dashboard.js)
 // handle either shape, so this doesn't touch the dashboard's own behaviour.
+// One filter-bar state per place it's used (the date-range popup, Product Review):
+// scope, the vendor-ambiguity hint, which checkbox panel is open, the bar's element id,
+// the prefix for its inputs' ids, and what to redraw on a change.
 const DR_SCOPE_DEFAULTS = { dept: [], cat: [], vendor: '', range: '', group: '', puda: '', plan: [] };
-let drScope = { dept: [], cat: [], vendor: '', range: '', group: '', puda: '', plan: [] };
-let drVendorAmbiguous = null;   // { raw, codes } or null -- see vendorNameLookup()
-let drOpenMultiSelect = null;   // 'dept' | 'cat' | 'plan' | null -- which checkbox panel is open
-const drScopeIsSet = () => Object.keys(DR_SCOPE_DEFAULTS).some(k => Array.isArray(drScope[k]) ? drScope[k].length > 0 : drScope[k]);
+const drFilterState = (bar, p, rebuild) => ({ scope: { ...DR_SCOPE_DEFAULTS }, amb: null, open: null, bar, p, rebuild });
+const DR_F = drFilterState('drScopeBar', 'dr', () => buildDateRangeTable());
+const drScopeIsSet = F => Object.keys(DR_SCOPE_DEFAULTS).some(k => Array.isArray(F.scope[k]) ? F.scope[k].length > 0 : F.scope[k]);
 // A checkbox dropdown: a button showing "All" / the one picked value / "N
 // selected", opening a panel of checkboxes under it. Reuses the exact
 // floating-panel look of the vendor-name ambiguity dropdown (dash-vendor-
 // field for positioning) rather than inventing a second visual language.
-function drMultiSelectHtml(key, label, options){
-  const selected = drScope[key];
+function drMultiSelectHtml(F, key, label, options){
+  const selected = F.scope[key];
   const summary = selected.length === 0 ? 'All' : selected.length === 1 ? selected[0] : selected.length + ' selected';
-  const panel = drOpenMultiSelect === key
+  const panel = F.open === key
     ? '<div class="dr-ms-panel" data-ms="' + key + '">' +
         (selected.length ? '<button type="button" class="dr-ms-clear" data-ms="' + key + '">Clear</button>' : '') +
         options.map(v => '<label class="dr-ms-opt' + (selected.includes(v) ? ' dr-ms-checked' : '') + '"><input type="checkbox" value="' + escHtml(v) + '"' + (selected.includes(v) ? ' checked' : '') + '><span class="dr-ms-lbl">' + escHtml(v) + '</span></label>').join('') +
@@ -3199,28 +3209,26 @@ function drMultiSelectHtml(key, label, options){
     panel + '</label>';
 }
 document.addEventListener('click', e => {
-  if(drOpenMultiSelect && !e.target.closest('.dr-ms-field')){
-    drOpenMultiSelect = null;
-    renderDrScopeBar();
-  }
+  if(e.target.closest('.dr-ms-field')) return;
+  [DR_F, PR_F].forEach(F => { if(F.open){ F.open = null; renderDrScopeBar(F); } });
 });
-function drVendorAmbiguousTip(){
-  if(!drVendorAmbiguous) return '';
+function drVendorAmbiguousTip(F){
+  if(!F.amb) return '';
   const showNames = canSeeVendorName();
-  const shown = drVendorAmbiguous.codes.slice(0, 8);
+  const shown = F.amb.codes.slice(0, 8);
   const list = shown.map(c => {
     if(!showNames) return c;
     const it = ITEMS.find(i => i['Vendor Code'] === c);
     return it ? c + ' (' + it['Vendor Name'] + ')' : c;
   }).join(', ');
-  const more = drVendorAmbiguous.codes.length > shown.length ? ', +' + (drVendorAmbiguous.codes.length - shown.length) + ' more' : '';
-  return 'Matches ' + drVendorAmbiguous.codes.length + ' vendors: ' + list + more + '. Type the exact code, or more letters to narrow it down.';
+  const more = F.amb.codes.length > shown.length ? ', +' + (F.amb.codes.length - shown.length) + ' more' : '';
+  return 'Matches ' + F.amb.codes.length + ' vendors: ' + list + more + '. Type the exact code, or more letters to narrow it down.';
 }
-function drVendorOptionsHtml(){
-  if(!drVendorAmbiguous) return '';
+function drVendorOptionsHtml(F){
+  if(!F.amb) return '';
   const showNames = canSeeVendorName();
-  const shown = drVendorAmbiguous.codes.slice(0, 8);
-  const more = drVendorAmbiguous.codes.length - shown.length;
+  const shown = F.amb.codes.slice(0, 8);
+  const more = F.amb.codes.length - shown.length;
   const opts = shown.map(c => {
     const it = ITEMS.find(i => i['Vendor Code'] === c);
     const label = showNames && it ? c + ' — ' + it['Vendor Name'] : c;
@@ -3230,93 +3238,92 @@ function drVendorOptionsHtml(){
     (more > 0 ? '<div class="dash-vendor-more">+' + more + ' more — type more letters to narrow it down</div>' : '') +
     '</div>';
 }
-function renderDrScopeBar(){
-  const wrap = document.getElementById('drScopeBar');
+function renderDrScopeBar(F){
+  const wrap = document.getElementById(F.bar);
   if(!wrap) return;
+  const p = F.p, S = F.scope;
   const uniq = f => [...new Set(ITEMS.map(i => i[f]).filter(Boolean))].sort();
-  const search = (id, field, label) => '<label>' + label + '<input id="' + id + '" list="' + id + 'List" value="' + escHtml(drScope[field]) + '" placeholder="All" autocomplete="off"></label>' +
+  const search = (id, field, label) => '<label>' + label + '<input id="' + id + '" list="' + id + 'List" value="' + escHtml(S[field]) + '" placeholder="All" autocomplete="off"></label>' +
     '<datalist id="' + id + 'List">' + uniq(field === 'range' ? 'Range Name' : field === 'group' ? 'Group Desc' : 'PUDA Desc').map(v => '<option value="' + escHtml(v) + '">').join('') + '</datalist>';
   wrap.innerHTML = '<div class="dash-scope dr-scope-bare">' +
-    (drScopeIsSet() ? '<button type="button" class="dash-btn ghost filters-active-btn dr-scope-reset" id="drScopeReset">Show everything</button>' : '') +
-    drMultiSelectHtml('dept', 'Department', uniq('Department Desc')) +
-    drMultiSelectHtml('cat', 'Category', uniq('Category')) +
-    '<label class="dash-vendor-field">Vendor code<input id="drVendor" list="drVendorList" class="' + (drVendorAmbiguous ? 'dash-vendor-ambiguous' : '') + '" value="' +
-      escHtml(drVendorAmbiguous ? drVendorAmbiguous.raw : drScope.vendor) + '" title="' + escHtml(drVendorAmbiguousTip()) + '" placeholder="All" autocomplete="off">' +
-      drVendorOptionsHtml() + '</label>' +
-    '<datalist id="drVendorList">' + uniq('Vendor Code').map(v => '<option value="' + escHtml(v) + '">').join('') + '</datalist>' +
-    search('drRange', 'range', 'Range Name') +
-    search('drGroup', 'group', 'Group Desc') +
-    search('drPuda', 'puda', 'PUDA Desc') +
-    drMultiSelectHtml('plan', 'Plan', uniq('Current Plan Code')) +
+    (drScopeIsSet(F) ? '<button type="button" class="dash-btn ghost filters-active-btn dr-scope-reset" id="' + p + 'ScopeReset">Show everything</button>' : '') +
+    drMultiSelectHtml(F, 'dept', 'Department', uniq('Department Desc')) +
+    drMultiSelectHtml(F, 'cat', 'Category', uniq('Category')) +
+    '<label class="dash-vendor-field">Vendor code<input id="' + p + 'Vendor" list="' + p + 'VendorList" class="' + (F.amb ? 'dash-vendor-ambiguous' : '') + '" value="' +
+      escHtml(F.amb ? F.amb.raw : S.vendor) + '" title="' + escHtml(drVendorAmbiguousTip(F)) + '" placeholder="All" autocomplete="off">' +
+      drVendorOptionsHtml(F) + '</label>' +
+    '<datalist id="' + p + 'VendorList">' + uniq('Vendor Code').map(v => '<option value="' + escHtml(v) + '">').join('') + '</datalist>' +
+    search(p + 'Range', 'range', 'Range Name') +
+    search(p + 'Group', 'group', 'Group Desc') +
+    search(p + 'Puda', 'puda', 'PUDA Desc') +
+    drMultiSelectHtml(F, 'plan', 'Plan', uniq('Current Plan Code')) +
     '</div>';
 
-  const $ = id => document.getElementById(id);
+  const $ = id => document.getElementById(p + id);
+  const redraw = () => { renderDrScopeBar(F); F.rebuild(); };
   const change = () => {
-    const raw = $('drVendor').value;
+    const raw = $('Vendor').value;
     const lookup = vendorNameLookup(raw);
     let vendor = '';
     if(lookup.type === 'code') vendor = raw.trim();
-    else if(lookup.type === 'resolved'){ vendor = lookup.code; $('drVendor').value = vendor; }
+    else if(lookup.type === 'resolved'){ vendor = lookup.code; $('Vendor').value = vendor; }
     else if(lookup.type === 'unmatched') vendor = raw.trim();
     // 'ambiguous' and 'empty' both leave vendor === '' -- don't guess which of several matches was meant
-    drVendorAmbiguous = lookup.type === 'ambiguous' ? { raw, codes: lookup.codes } : null;
-    drScope = {
-      ...drScope, vendor,
-      range: $('drRange').value.trim(), group: $('drGroup').value.trim(),
-      puda: $('drPuda').value.trim(),
+    F.amb = lookup.type === 'ambiguous' ? { raw, codes: lookup.codes } : null;
+    F.scope = {
+      ...F.scope, vendor,
+      range: $('Range').value.trim(), group: $('Group').value.trim(),
+      puda: $('Puda').value.trim(),
     };
-    renderDrScopeBar();
-    buildDateRangeTable();
+    redraw();
   };
   // Department/Category/Plan's own checkbox dropdowns -- opening one closes
-  // any other (drOpenMultiSelect holds at most one key), a click on a
-  // checkbox updates drScope[key] immediately (panel stays open so several
-  // boxes can be ticked in a row), and Clear empties just that field.
+  // any other (F.open holds at most one key), a click on a checkbox updates
+  // F.scope[key] immediately (panel stays open so several boxes can be ticked
+  // in a row), and Clear empties just that field.
   wrap.querySelectorAll('.dr-ms-btn').forEach(btn => btn.addEventListener('click', e => {
     e.stopPropagation();
     const key = btn.dataset.ms;
-    drOpenMultiSelect = drOpenMultiSelect === key ? null : key;
-    renderDrScopeBar();
+    F.open = F.open === key ? null : key;
+    renderDrScopeBar(F);
   }));
   wrap.querySelectorAll('.dr-ms-panel').forEach(panel => panel.addEventListener('click', e => e.stopPropagation()));
   wrap.querySelectorAll('.dr-ms-panel input[type=checkbox]').forEach(cb => cb.addEventListener('change', () => {
     const key = cb.closest('.dr-ms-panel').dataset.ms;
-    const set = new Set(drScope[key]);
+    const set = new Set(F.scope[key]);
     if(cb.checked) set.add(cb.value); else set.delete(cb.value);
-    drScope = { ...drScope, [key]: [...set] };
-    renderDrScopeBar();
-    buildDateRangeTable();
+    F.scope = { ...F.scope, [key]: [...set] };
+    redraw();
   }));
   wrap.querySelectorAll('.dr-ms-clear').forEach(btn => btn.addEventListener('click', e => {
     e.stopPropagation();
-    drScope = { ...drScope, [btn.dataset.ms]: [] };
-    renderDrScopeBar();
-    buildDateRangeTable();
+    F.scope = { ...F.scope, [btn.dataset.ms]: [] };
+    redraw();
   }));
   // Free-text fields use blur + Enter, not 'change' -- see the identical
   // fix for the dashboard's own Vendor/Range/Group/PUDA fields.
-  ['drVendor', 'drRange', 'drGroup', 'drPuda'].forEach(id => {
+  ['Vendor', 'Range', 'Group', 'Puda'].forEach(id => {
     const el = $(id);
     el.addEventListener('blur', change);
     // a datalist pick applies straight away, same as the dashboard's bar
-    if(id !== 'drVendor') el.addEventListener('input', e => { if(e.inputType === 'insertReplacementText' || !e.inputType) change(); });
+    if(id !== 'Vendor') el.addEventListener('input', e => { if(e.inputType === 'insertReplacementText' || !e.inputType) change(); });
     el.addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); change(); } });
   });
   // Live, as-you-type narrowing for Vendor code -- see the identical
   // comment on Trip Requirement's own vendor field (js/app.js, renderTrip).
   (() => {
-    const vendorInput = $('drVendor');
+    const vendorInput = $('Vendor');
     vendorInput.addEventListener('input', () => {
       const raw = vendorInput.value;
       const lookup = vendorNameLookup(raw);
       if(lookup.type === 'ambiguous' || lookup.type === 'empty' || lookup.type === 'unmatched'){
-        drVendorAmbiguous = lookup.type === 'ambiguous' ? { raw, codes: lookup.codes } : null;
-        vendorInput.classList.toggle('dash-vendor-ambiguous', !!drVendorAmbiguous);
-        vendorInput.title = drVendorAmbiguousTip();
+        F.amb = lookup.type === 'ambiguous' ? { raw, codes: lookup.codes } : null;
+        vendorInput.classList.toggle('dash-vendor-ambiguous', !!F.amb);
+        vendorInput.title = drVendorAmbiguousTip(F);
         const field = vendorInput.closest('.dash-vendor-field');
         const old = field.querySelector('.dash-vendor-options');
         if(old) old.remove();
-        field.insertAdjacentHTML('beforeend', drVendorOptionsHtml());
+        field.insertAdjacentHTML('beforeend', drVendorOptionsHtml(F));
         field.querySelectorAll('.dash-vendor-opt').forEach(btn => btn.addEventListener('click', () => {
           vendorInput.value = btn.dataset.code;
           change();
@@ -3324,21 +3331,20 @@ function renderDrScopeBar(){
       } else {
         const pos = vendorInput.selectionStart;
         change();
-        refocusCaret('drVendor', pos);
+        refocusCaret(p + 'Vendor', pos);
       }
     });
   })();
   wrap.querySelectorAll('.dash-vendor-opt').forEach(btn => btn.addEventListener('click', () => {
-    $('drVendor').value = btn.dataset.code;
+    $('Vendor').value = btn.dataset.code;
     change();
   }));
-  const reset = $('drScopeReset');
+  const reset = $('ScopeReset');
   if(reset) reset.addEventListener('click', () => {
-    drScope = { ...DR_SCOPE_DEFAULTS };
-    drVendorAmbiguous = null;
-    drOpenMultiSelect = null;
-    renderDrScopeBar();
-    buildDateRangeTable();
+    F.scope = { ...DR_SCOPE_DEFAULTS };
+    F.amb = null;
+    F.open = null;
+    redraw();
   });
 }
 
@@ -3415,7 +3421,7 @@ function dateRangeSortRows(rows){
 function buildDateRangeTable(){
   const from = gridDateRange.from, to = gridDateRange.to;
   const months = monthsBetween(from, to);
-  const items = ITEMS.filter(dateRangeMatch).filter(it => dashItemInScope(it, drScope));
+  const items = ITEMS.filter(dateRangeMatch).filter(it => dashItemInScope(it, DR_F.scope));
 
   const modeLabel = gridDateRangeMode === 'sales' ? 'matched on sales' : 'matched on LRCV date';
   document.getElementById('drSub').textContent =
@@ -3536,7 +3542,7 @@ function openDateRangeModal(){
   const modal = document.getElementById('dateRangeModal');
   if(!modal) return;
   document.getElementById('drTitle').textContent = 'Items — ' + formatDMY(gridDateRange.from) + ' to ' + formatDMY(gridDateRange.to);
-  renderDrScopeBar();
+  renderDrScopeBar(DR_F);
   buildDateRangeTable();
   modal.hidden = false;
   modal.setAttribute('aria-hidden', 'false');
@@ -3574,6 +3580,147 @@ function closeDateRangeModal(){
     else closeDateRangeModal();
   });
 })();
+
+/* ============================================================
+   PRODUCT REVIEW (#review, user 15-Dec-2026)
+   ------------------------------------------------------------
+   The date-range report as its own sheet: items matched on their Lrcv Date
+   or on any sales in From-To, the same filter bar, its own columns.
+     Sold Qty    units sold in the months From-To touches (sales are monthly)
+     Margin %    (Net Sales - COGS) / Net Sales over those months, same as
+                 the Sales Dashboard; blank without costed sales
+     Recovery %  recoveryPct(): Sold since Lrcv / Lrcv Qty, 0% when SOH >= Lrcv Qty
+   ============================================================ */
+let prMode = 'lrcv';
+let prFrom = null, prTo = null;                         // 'YYYY-MM-DD' (the date inputs' own format)
+let prSort = { key: 'sold', dir: 'desc' };
+const PR_F = drFilterState('prScopeBar', 'pr', () => buildProductReview());
+const prIso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const prDate = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+// [net sales, COGS] over the given months (SALES_VALUES month 0 = Jan 2024)
+function prNetCogs(code, months){
+  const idx = new Set(months.map(w => (w.year - 2024) * 12 + w.m));
+  let net = 0, cogs = 0;
+  (SALES_VALUES[code] || []).forEach(r => { if(idx.has(r[0])){ net += r[6]; cogs += r[4]; } });
+  return [net, cogs];
+}
+const prMargin = (net, cogs) => net > 0 && cogs > 0 ? (net - cogs) / net * 100 : null;
+const PR_COLS = [   // key, header, class, sort value
+  ['vendor', 'Vendor Code', 'l', r => String(r.it['Vendor Code'] || '').toLowerCase()],
+  ['pic', 'Picture', 'c', null],
+  ['range', 'Range', 'l', r => String(r.it['Range Name'] || '').toLowerCase()],
+  ['code', 'Item Code', 'l', r => String(r.it['Item Code'] || '').toLowerCase()],
+  ['desc', 'Description', 'l', r => String(r.it['Description'] || '').toLowerCase()],
+  ['sold', 'Sold Qty', 'pr-sold', r => r.sold],
+  ['mrg', 'Margin %', '', r => r.mrg],
+  ['soh', 'SOH', 'dr-soh', r => r.soh],
+  ['po', 'PO Qty', 'trip-po', r => r.po],
+  ['lrcv', 'LRCV Date', 'trip-po', r => parseLrcvDate(r.it['Lrcv Date'])],
+  ['lrcvqty', 'LRCV Qty', 'trip-po', r => r.lrcvQty],
+  ['rec', 'Recovery %', '', r => r.rec],
+];
+function buildProductReview(){
+  const body = document.getElementById('prBody'), kpis = document.getElementById('prKpis');
+  if(!body) return;
+  if(!prFrom || !prTo || prFrom > prTo){
+    kpis.innerHTML = '';
+    body.innerHTML = '<p class="dr-empty">Pick a From and To date' + (prFrom && prTo ? ' — From has to come before To.' : '.') + '</p>';
+    return;
+  }
+  const from = prDate(prFrom), to = prDate(prTo), months = monthsBetween(from, to);
+  let rows = ITEMS.filter(it => dashItemInScope(it, PR_F.scope)).map(it => {
+    const sold = rangeSum(it, months, 'sales');
+    if(prMode === 'sales' ? !(sold > 0) : !(d => d && d >= from && d <= to)(parseLrcvDate(it['Lrcv Date']))) return null;
+    const soh = sohValue(it), lrcvQty = Number(it['Lrcv Qty']) || 0, since = tripSoldSinceReceipt(it);
+    const [net, cogs] = prNetCogs(it['Item Code'], months);
+    return { it, sold, soh, lrcvQty, since, net, cogs, po: Number(it['PO-Qty']) || 0, mrg: prMargin(net, cogs), rec: recoveryPct(since, soh, lrcvQty) };
+  }).filter(Boolean);
+
+  const col = PR_COLS.find(c => c[0] === prSort.key);
+  rows.sort((a, b) => {
+    const va = col[3](a), vb = col[3](b);
+    if(va == null || vb == null) return va == null ? (vb == null ? 0 : 1) : -1;   // blanks last
+    return (va < vb ? -1 : va > vb ? 1 : 0) * (prSort.dir === 'asc' ? 1 : -1);
+  });
+
+  const sum = f => rows.reduce((a, r) => a + f(r), 0);
+  const mrgAll = prMargin(sum(r => r.mrg == null ? 0 : r.net), sum(r => r.mrg == null ? 0 : r.cogs));   // costed sales only
+  const withRec = rows.filter(r => r.rec != null);
+  const kpi = (k, v, n) => '<div class="dash-kpi"><span class="dash-kpi-k">' + k + '</span><span class="dash-kpi-v">' + v + '</span><span class="dash-kpi-n">' + n + '</span></div>';
+  const range = formatDMY(from) + ' – ' + formatDMY(to);
+  kpis.innerHTML =
+    kpi('Items', fmtInt(rows.length), prMode === 'sales' ? 'sold something, ' + range : 'last received ' + range) +
+    kpi('Sold Qty', fmtInt(sum(r => r.sold)), 'units, ' + months.length + ' month' + (months.length === 1 ? '' : 's')) +
+    kpi('Margin %', mrgAll == null ? '—' : mrgAll.toFixed(1) + '%', '(Net Sales − COGS) ÷ Net Sales') +
+    kpi('SOH', fmtInt(sum(r => r.soh)), 'units on hand now') +
+    kpi('PO Qty', fmtInt(sum(r => r.po)), 'units on order') +
+    kpi('Avg Recovery %', withRec.length ? Math.round(withRec.reduce((a, r) => a + r.rec, 0) / withRec.length) + '%' : '—', 'Sold since Lrcv ÷ Lrcv Qty');
+  if(!rows.length){ body.innerHTML = '<p class="dr-empty">No items ' + (prMode === 'sales' ? 'sold' : 'received') + ' in this range' + (drScopeIsSet(PR_F) ? ' with these filters' : '') + '.</p>'; return; }
+
+  const head = PR_COLS.map(([k, label, cls, sv]) => '<th class="' + cls + (sv ? ' dr-sort' : '') + '"' + (sv ? ' data-k="' + k + '"' : '') + '>' + label +
+    (prSort.key === k ? ' <span class="dr-sort-ind">' + (prSort.dir === 'asc' ? '▲' : '▼') + '</span>' : '') + '</th>').join('');
+  const html = rows.map(r => {
+    const it = r.it, code = it['Item Code'];
+    const recTitle = r.rec == null ? 'No Lrcv Date or Lrcv Qty on record'
+      : r.soh >= r.lrcvQty ? 'SOH ' + fmtInt(r.soh) + ' ≥ Lrcv Qty ' + fmtInt(r.lrcvQty) + ', so 0%'
+      : 'Sold ' + fmtInt(r.since) + ' since last received ÷ Lrcv Qty ' + fmtInt(r.lrcvQty);
+    return '<tr>' +
+      '<td class="l">' + escHtml(it['Vendor Code']) + '</td>' +
+      '<td class="c">' + itemThumb(code) + '</td>' +
+      '<td class="l">' + escHtml(it['Range Name']) + '</td>' +
+      '<td class="l"><a class="pr-code" href="#item=' + encodeURIComponent(code) + '">' + escHtml(code) + '</a></td>' +
+      '<td class="l">' + escHtml(it['Description']) + '</td>' +
+      '<td class="pr-sold">' + fmtInt(r.sold) + '</td>' +
+      '<td class="' + (r.mrg != null && r.mrg < 0 ? 'pr-neg' : '') + '">' + (r.mrg == null ? '—' : r.mrg.toFixed(1) + '%') + '</td>' +
+      '<td class="dr-soh">' + fmtInt(r.soh) + '</td>' +
+      '<td class="trip-po">' + fmtInt(r.po) + '</td>' +
+      '<td class="trip-po' + lrcvCls(it) + '"' + lrcvTitle(it) + '>' + fmtLrcvDate(it['Lrcv Date']) + '</td>' +
+      '<td class="trip-po">' + fmtInt(r.lrcvQty) + '</td>' +
+      '<td>' + pctBar(r.rec, recTitle, recTitle) + '</td>' +
+      '</tr>';
+  }).join('');
+  body.innerHTML = '<table class="matrix dr-table"><thead><tr>' + head + '</tr></thead><tbody>' + html + '</tbody></table>';
+  body.querySelectorAll('th.dr-sort').forEach(th => th.addEventListener('click', () => {
+    const k = th.dataset.k;
+    prSort = prSort.key === k ? { key: k, dir: prSort.dir === 'desc' ? 'asc' : 'desc' } : { key: k, dir: 'desc' };
+    buildProductReview();
+  }));
+}
+function renderProductReview(){
+  const root = document.getElementById('reviewRoot');
+  if(!root) return;
+  if(!prFrom){   // first visit: the last three months, up to today
+    const now = new Date();
+    prFrom = prIso(new Date(now.getFullYear(), now.getMonth() - 2, 1)); prTo = prIso(now);
+  }
+  root.innerHTML =
+    '<div class="dash-hero"><div class="dash-hero-line">' +
+      '<div class="dash-date">Product Review</div>' +
+      '<h1 class="dash-greet">How did these items do?</h1>' +
+      '<p class="dash-sub">Items received or sold between two dates — what sold, at what margin, what’s left and how much of the last receipt has paid back.' +
+        (typeof DATA_AS_OF !== 'undefined' ? ' <span class="dash-asof">' + escHtml(dashAsOfText()) + '.</span>' : '') + '</p>' +
+    '</div></div>' +
+    '<div class="band-period pr-controls">' +
+      '<label>Match on<div class="dash-seg" id="prModeSeg" role="group" aria-label="Match on">' +
+        [['lrcv', 'LRCV'], ['sales', 'Sold']].map(([k, l]) => '<button type="button" data-v="' + k + '" class="' + (prMode === k ? 'on' : '') + '" title="' + (k === 'lrcv' ? 'Items whose Lrcv Date falls between From and To' : 'Items with any sales in the months From–To touches') + '">' + l + '</button>').join('') + '</div></label>' +
+      '<label>From<input type="date" id="prFrom" value="' + prFrom + '"></label>' +
+      '<label>To<input type="date" id="prTo" value="' + prTo + '"></label>' +
+    '</div>' +
+    '<div id="prScopeBar"></div>' +
+    '<div class="dash-kpis trip-kpis pr-kpis" id="prKpis"></div>' +
+    '<div id="prBody" class="dr-wrap trip-wrap pr-wrap"></div>';
+  root.querySelectorAll('#prModeSeg button').forEach(b => b.addEventListener('click', () => {
+    prMode = b.dataset.v;
+    root.querySelectorAll('#prModeSeg button').forEach(x => x.classList.toggle('on', x === b));
+    buildProductReview();
+  }));
+  ['prFrom', 'prTo'].forEach(id => root.querySelector('#' + id).addEventListener('change', e => {
+    if(id === 'prFrom') prFrom = e.target.value; else prTo = e.target.value;
+    buildProductReview();
+  }));
+  renderDrScopeBar(PR_F);
+  buildProductReview();
+}
 
 /* ============================================================
    TRIP REQUIREMENT — vendor-scoped order-planning sheet
