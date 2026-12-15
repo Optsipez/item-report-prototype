@@ -729,7 +729,7 @@ table.grid td.img-cell .item-thumb, table.grid td.img-cell .trip-photo-ph{width:
 .dr-wrap.pr-wrap table.matrix thead th.pr-mon{background:var(--soldby-tint-head);color:var(--ink-soft);}
 .dr-wrap.pr-wrap table.matrix td.pr-mon{background:var(--soldby-2026);text-align:right;}
 .dr-wrap.pr-wrap table.matrix td.pr-mon.zero{color:var(--ink-faint,#94a3b8);}
-.pr-mon-tog{display:block;margin:4px auto 0;padding:1px 6px;border:1px solid var(--line,#cbd5e1);border-radius:999px;background:#fff;color:var(--ink-soft);font:600 10px/1.4 inherit;letter-spacing:0;text-transform:none;white-space:nowrap;cursor:pointer;}
+.pr-mon-tog{display:block;margin:4px auto 0;padding:1px 6px;border:1px solid var(--line,#cbd5e1);border-radius:999px;background:#fff;color:var(--ink-soft);font-family:inherit;font-size:10px;font-weight:600;line-height:1.4;letter-spacing:0;text-transform:none;white-space:nowrap;cursor:pointer;}
 .pr-mon-tog:hover{border-color:var(--accent,#a16207);color:var(--accent,#a16207);}
 .pr-code{color:var(--primary);font-weight:600;text-decoration:none;}
 .pr-code:hover{text-decoration:underline;}
@@ -1027,13 +1027,20 @@ table.matrix.pics-table th:last-child,table.matrix.pics-table td:last-child{text
   animation:primaryIn .9s cubic-bezier(.2,.7,.2,1) both;}
 /* Destinations as boxed buttons in a 4-wide grid, all the same size (Stock Dashboard keeps its warmer tint). */
 .primary-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;}
-.primary-vendor{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;margin:0 0 18px;}
+.primary-vendor{display:flex;flex-direction:column;align-items:center;gap:10px;margin:0 auto clamp(22px,4vh,40px);text-align:center;}
 .primary-vendor[hidden]{display:none;}
-.primary-vendor input{width:min(260px,100%);height:40px;padding:0 14px;border:1px solid var(--line-strong,#cbd5e1);border-radius:var(--r-sm,8px);background:#fff;color:var(--pl-ink);font:500 14px/1 inherit;text-transform:uppercase;}
-.primary-vendor input::placeholder{text-transform:none;color:var(--pl-muted);}
-.primary-vendor input:focus{outline:0;border-color:var(--i-400,#c9a24a);box-shadow:0 0 0 3px rgba(201,162,74,.18);}
-.primary-vendor span{font-size:15px;color:var(--pl-muted);}
-.primary-vendor span.hit{color:var(--pl-ink);font-weight:600;}
+/* heading between two brass hairlines, in the tiles' Cormorant voice (user, 15-Dec-2026) */
+.primary-vendor-h{display:flex;align-items:center;gap:16px;width:min(560px,100%);margin:0;font-family:'Cormorant Garamond',Georgia,serif;font-size:28px;font-weight:600;line-height:1.1;color:var(--pl-ink);letter-spacing:.01em;}
+.primary-vendor-h::before,.primary-vendor-h::after{content:'';flex:1;height:1px;background:linear-gradient(90deg,transparent,var(--pl-brass-hi));}
+.primary-vendor-h::after{background:linear-gradient(90deg,var(--pl-brass-hi),transparent);}
+.primary-vendor-p{margin:-4px 0 2px;font-size:13px;color:var(--pl-muted);}
+.primary-vendor input{width:min(320px,100%);height:44px;padding:0 16px;text-align:center;border:1px solid transparent;border-radius:12px;
+  background:linear-gradient(#fff,#fff) padding-box,linear-gradient(140deg,color-mix(in srgb,var(--pl-brass) 60%,transparent),var(--pl-rule) 50%,rgba(15,23,42,.08)) border-box;
+  box-shadow:0 1px 2px rgba(15,23,42,.05),0 12px 26px -20px rgba(15,23,42,.3);color:var(--pl-ink);font-family:inherit;font-size:15px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;}
+.primary-vendor input::placeholder{text-transform:none;letter-spacing:0;font-weight:400;color:var(--pl-muted);}
+.primary-vendor input:focus{outline:0;box-shadow:0 0 0 3px rgba(202,161,66,.22),0 12px 26px -20px rgba(15,23,42,.3);}
+.primary-vendor span{min-height:22px;font-size:15px;color:var(--pl-muted);}
+.primary-vendor span.hit{font-family:'Cormorant Garamond',Georgia,serif;font-size:22px;font-weight:600;color:var(--pl-brass);}
 .primary-row{
   position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:8px;min-height:150px;
   padding:24px 26px 20px;text-align:left;font:inherit;color:inherit;cursor:pointer;
