@@ -27,19 +27,8 @@
     t.textContent = it.parentElement.querySelector('.sn-head span').textContent; it.prepend(t);
   });
 
-  /* ---- groups open / closed ---- */
-  const closed = new Set(store.get('ii.navClosed', []));
-  nav.querySelectorAll('.sn-grp[data-grp]').forEach(g => {
-    const h = g.querySelector('.sn-head');
-    const set = open => { g.classList.toggle('open', open); h.setAttribute('aria-expanded', open); };
-    set(!closed.has(g.dataset.grp));
-    h.addEventListener('click', () => {
-      if(body.classList.contains('nav-collapsed') && !isPhone()) return;   // collapsed: the fly-out does the work
-      const open = !g.classList.contains('open'); set(open);
-      open ? closed.delete(g.dataset.grp) : closed.add(g.dataset.grp);
-      store.set('ii.navClosed', [...closed]);
-    });
-  });
+  /* ---- groups: always open, the heading is a title not a switch (user, 15-Dec-2026) ---- */
+  nav.querySelectorAll('.sn-grp[data-grp]').forEach(g => g.classList.add('open'));
 
   /* ---- favourites ---- */
   function favs(){ return store.get(favKey(), []).filter(id => document.getElementById(id)); }
@@ -123,7 +112,6 @@
     // groups with nothing switched on for this person drop out
     nav.querySelectorAll('.sn-grp[data-grp]').forEach(g => {
       g.hidden = ![...g.querySelectorAll('.sn-row > button[id]')].some(shown);
-      if(g.querySelector('.sn-row > button.active')) g.classList.add('open'), g.querySelector('.sn-head').setAttribute('aria-expanded', true);
     });
     // favourites
     const f = favs().filter(id => shown(document.getElementById(id)));
