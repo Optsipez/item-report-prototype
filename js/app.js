@@ -3614,6 +3614,7 @@ const PR_COLS = [   // key, header, class, sort value
   ['range', 'Range', 'l', r => String(r.it['Range Name'] || '').toLowerCase()],
   ['code', 'Item Code', 'l', r => String(r.it['Item Code'] || '').toLowerCase()],
   ['desc', 'Description', 'l', r => String(r.it['Description'] || '').toLowerCase()],
+  ['cpc', 'CPC', 'c', r => PLAN_CODE_RANK[String(r.it['Current Plan Code'] || '').trim().toUpperCase()] ?? 0],   // user, 15-Dec-2026
   ['sold', 'Sold Qty', 'pr-sold', r => r.sold],
   ['mrg', 'Margin %', '', r => r.mrg],
   ['soh', 'SOH', 'dr-soh', r => r.soh],
@@ -3674,6 +3675,7 @@ function buildProductReview(){
       '<td class="l">' + escHtml(it['Range Name']) + '</td>' +
       '<td class="l"><a class="pr-code" href="#item=' + encodeURIComponent(code) + '">' + escHtml(code) + '</a></td>' +
       '<td class="l">' + escHtml(it['Description']) + '</td>' +
+      '<td class="c">' + escHtml(it['Current Plan Code']) + '</td>' +
       '<td class="pr-sold">' + fmtInt(r.sold) + '</td>' +
       '<td class="' + (r.mrg != null && r.mrg < 0 ? 'pr-neg' : '') + '">' + (r.mrg == null ? '—' : r.mrg.toFixed(1) + '%') + '</td>' +
       '<td class="dr-soh">' + fmtInt(r.soh) + '</td>' +
@@ -3695,11 +3697,11 @@ function prExport(){
   const picked = DASH_CHIP_LABELS.flatMap(([k]) => [].concat(prScope[k] || [])).join(' · ');
   downloadXlsx('Product Review.xlsx', 'Product Review', { title: 'Product Review',
     subtitle: 'PRODUCT REVIEW   ·   ' + (prMode === 'sales' ? 'Sold' : 'LRCV') + ' ' + formatDMY(prDate(prFrom)) + ' – ' + formatDMY(prDate(prTo)) + (picked ? '   ·   ' + picked : '') + '   ·   ' + fmtInt(prRows.length) + ' items   ·   ' + dashAsOfText(),
-    header: ['Vendor Code', 'Range', 'Item Code', 'Description', 'Sold Qty', 'Margin %', 'SOH', 'PO Qty', 'LRCV Date', 'LRCV Qty', 'Recovery %'],
-    rows: prRows.map(r => [r.it['Vendor Code'], r.it['Range Name'], r.it['Item Code'], r.it['Description'], r.sold, r.mrg == null ? null : Math.round(r.mrg * 10) / 10,
+    header: ['Vendor Code', 'Range', 'Item Code', 'Description', 'CPC', 'Sold Qty', 'Margin %', 'SOH', 'PO Qty', 'LRCV Date', 'LRCV Qty', 'Recovery %'],
+    rows: prRows.map(r => [r.it['Vendor Code'], r.it['Range Name'], r.it['Item Code'], r.it['Description'], r.it['Current Plan Code'] || '', r.sold, r.mrg == null ? null : Math.round(r.mrg * 10) / 10,
       r.soh, r.po, r.it['Lrcv Date'] ? fmtLrcvDate(r.it['Lrcv Date']) : '', r.lrcvQty, r.rec == null ? null : Math.round(r.rec)]),
-    widths: [12, 18, 12, 44, 10, 10, 10, 10, 12, 10, 11],
-    types: ['text', 'text', 'text', 'text', 'int', 'pct1', 'soh', 'po', 'center', 'int', 'pct'] });
+    widths: [12, 18, 12, 44, 7, 10, 10, 10, 10, 12, 10, 11],
+    types: ['text', 'text', 'text', 'text', 'center', 'int', 'pct1', 'soh', 'po', 'center', 'int', 'pct'] });
 }
 function renderProductReview(){
   const root = document.getElementById('reviewRoot');
