@@ -3644,6 +3644,15 @@ function prCellText(r, col){
   if(k === 'rec') return r.rec == null ? '—' : sellThroughText(r.rec);
   return fmtInt({ sold: r.sold, soh: r.soh, po: r.po, lrcvqty: r.lrcvQty }[k]);
 }
+// What the table shows, in one line (user, 15-Dec-2026): mode, dates, Display Filter, every picked filter and column filter
+function prSelectionParts(){
+  const parts = [['Match on', prMode === 'sales' ? 'Sold' : 'LRCV'], ['Dates', formatDMY(prDate(prFrom)) + ' – ' + formatDMY(prDate(prTo))]];
+  if(prScope.grp) parts.push(['Display Filter', CAT_GROUP_LABEL[prScope.grp] || prScope.grp]);
+  DASH_CHIP_LABELS.forEach(([k, l]) => { const v = [].concat(prScope[k] || []).filter(Boolean); if(v.length) parts.push([l, v.join(', ')]); });
+  prColFilters.forEach(cf => { const h = (PR_COLS.find(c => c[0] === cf.col.key) || [])[1] || cf.col.key, v = [...cf.keep].map(x => x === '—' ? '(Blanks)' : x);
+    parts.push([h + ' (column)', v.slice(0, 6).join(', ') + (v.length > 6 ? ' +' + (v.length - 6) + ' more' : '')]); });
+  return parts;
+}
 const prColPass = r => [...prColFilters.values()].every(cf => cf.keep.has(prCellText(r, cf.col)));
 const PR_COLF = { filters: prColFilters, rows: () => prBase.filter(prColPass), text: prCellText, done: () => buildProductReview(),
   sort: (col, dir) => { prSort = { key: col.key, dir }; buildProductReview(); } };
@@ -3651,7 +3660,7 @@ function buildProductReview(){
   const body = document.getElementById('prBody'), kpis = document.getElementById('prKpis');
   if(!body) return;
   if(!prFrom || !prTo || prFrom > prTo){
-    kpis.innerHTML = '';
+    kpis.innerHTML = ''; document.getElementById('prSel').innerHTML = '';
     body.innerHTML = '<p class="dr-empty">Pick a From and To date' + (prFrom && prTo ? ' — From has to come before To.' : '.') + '</p>';
     return;
   }
@@ -3665,6 +3674,8 @@ function buildProductReview(){
   }).filter(Boolean);
   prBase = rows;
   rows = rows.filter(prColPass);
+  const sel = document.getElementById('prSel');
+  if(sel) sel.innerHTML = prSelectionParts().map(([k, v]) => '<span><i>' + escHtml(k) + '</i> ' + escHtml(v) + '</span>').join('');
   const clr = document.getElementById('prColClear');
   if(clr){ clr.style.display = prColFilters.size ? '' : 'none'; clr.textContent = 'Clear column filters (' + prColFilters.size + ')'; }
 
@@ -3727,9 +3738,9 @@ function buildProductReview(){
 }
 function prExport(){
   if(!prRows.length) return alert('Nothing to export: no items in this range.');
-  const picked = DASH_CHIP_LABELS.flatMap(([k]) => [].concat(prScope[k] || [])).join(' · ');
+  const picked = prSelectionParts().map(([k, v]) => k + ': ' + v).join('   ·   ');
   downloadXlsx('Product Review.xlsx', 'Product Review', { title: 'Product Review',
-    subtitle: 'PRODUCT REVIEW   ·   ' + (prMode === 'sales' ? 'Sold' : 'LRCV') + ' ' + formatDMY(prDate(prFrom)) + ' – ' + formatDMY(prDate(prTo)) + (picked ? '   ·   ' + picked : '') + '   ·   ' + fmtInt(prRows.length) + ' items   ·   ' + dashAsOfText(),
+    subtitle: 'PRODUCT REVIEW   ·   ' + picked + '   ·   ' + fmtInt(prRows.length) + ' items   ·   ' + dashAsOfText(),
     header: ['Vendor Code', 'Range', 'Item Code', 'Description', 'CPC', 'Sold Qty', 'Margin %', 'SOH', 'PO Qty', 'LRCV Date', 'LRCV Qty', 'Recovery %'],
     rows: prRows.map(r => [r.it['Vendor Code'], r.it['Range Name'], r.it['Item Code'], r.it['Description'], r.it['Current Plan Code'] || '', r.sold, r.mrg == null ? null : Math.round(r.mrg * 10) / 10,
       r.soh, r.po, r.it['Lrcv Date'] ? fmtLrcvDate(r.it['Lrcv Date']) : '', r.lrcvQty, r.rec == null ? null : Math.round(r.rec)]),
@@ -3758,6 +3769,7 @@ function renderProductReview(){
       '<label>To<input type="date" id="prTo" value="' + prTo + '"></label>' +
     '</div>' +
     dashScopeBar(prScope, prAmb, { headless: true, listPrefix: 'pr', vendorBox: true, multi: true, subGroup: true, noAttr: true }) +
+    '<div class="pr-sel" id="prSel" aria-label="What is selected"></div>' +
     '<div class="dash-kpis trip-kpis pr-kpis" id="prKpis"></div>' +
     '<div id="prBody" class="dr-wrap trip-wrap pr-wrap"></div>';
   root.querySelectorAll('#prModeSeg button').forEach(b => b.addEventListener('click', () => {
