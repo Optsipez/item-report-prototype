@@ -206,7 +206,7 @@ const ACC_TREE = [
   { k: 'trip', label: 'Trip Requirement', items: [['summary', 'Summary'], ['table', 'Requirement table'], ['export', 'Export to Excel and PDF buttons']],
     cols: () => typeof TRIP_COLS === 'undefined' ? [] : [{ title: 'Columns (page, Excel and PDF; the item code always shows)', cols: TRIP_COLS.map(([k, l]) => ['trip.c.' + k, l]) },
       { title: 'Vendor names', cols: [['trip.vendorname', 'Vendor name in the heading and the exports']] }] },
-  { k: 'review', label: 'Product Review', items: [] },
+  { k: 'review', label: 'Product Review', items: [['export', 'Export to Excel button']] },
   { k: 'podata', label: 'PO Data', items: [['po', 'PO page (opened by clicking a PO)']],
     cols: () => typeof PO_COLS === 'undefined' ? [] : [{ title: 'Columns (PO Data and the PO page)', cols: PO_COLS.filter(([k]) => k !== 'po' && k !== 'item').map(([k, l]) => ['podata.c.' + k, l]) },
       { title: 'Vendor names', cols: [['podata.c.vendorname', 'Vendor name on vendor total rows and the PO page']] }] },

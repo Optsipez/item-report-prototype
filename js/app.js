@@ -3596,7 +3596,7 @@ let prFrom = null, prTo = null;                         // 'YYYY-MM-DD' (the dat
 let prSort = { key: 'sold', dir: 'desc' };
 // The Show me bar of SIM PIM / Option Count (dashScopeBar, dashboard.js): Display Filter, Vendor box,
 // Category > Department > Group > Sub Group > PUDA > CPC, tick-box lists (user, 15-Dec-2026)
-let prScope = null, prAmb = null;
+let prScope = null, prAmb = null, prRows = [];   // prRows: the table as last shown, for the Excel export
 const PR_SLOT = { get: () => prScope, set: s => { prScope = s; }, getAmb: () => prAmb, setAmb: a => { prAmb = a; } };
 const prIso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 const prDate = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
@@ -3646,6 +3646,7 @@ function buildProductReview(){
     return (va < vb ? -1 : va > vb ? 1 : 0) * (prSort.dir === 'asc' ? 1 : -1);
   });
 
+  prRows = rows;
   const sum = f => rows.reduce((a, r) => a + f(r), 0);
   const mrgAll = prMargin(sum(r => r.mrg == null ? 0 : r.net), sum(r => r.mrg == null ? 0 : r.cogs));   // costed sales only
   const withRec = rows.filter(r => r.rec != null);
@@ -3689,6 +3690,17 @@ function buildProductReview(){
     buildProductReview();
   }));
 }
+function prExport(){
+  if(!prRows.length) return alert('Nothing to export: no items in this range.');
+  const picked = DASH_CHIP_LABELS.flatMap(([k]) => [].concat(prScope[k] || [])).join(' · ');
+  downloadXlsx('Product Review.xlsx', 'Product Review', { title: 'Product Review',
+    subtitle: 'PRODUCT REVIEW   ·   ' + (prMode === 'sales' ? 'Sold' : 'LRCV') + ' ' + formatDMY(prDate(prFrom)) + ' – ' + formatDMY(prDate(prTo)) + (picked ? '   ·   ' + picked : '') + '   ·   ' + fmtInt(prRows.length) + ' items   ·   ' + dashAsOfText(),
+    header: ['Vendor Code', 'Range', 'Item Code', 'Description', 'Sold Qty', 'Margin %', 'SOH', 'PO Qty', 'LRCV Date', 'LRCV Qty', 'Recovery %'],
+    rows: prRows.map(r => [r.it['Vendor Code'], r.it['Range Name'], r.it['Item Code'], r.it['Description'], r.sold, r.mrg == null ? null : Math.round(r.mrg * 10) / 10,
+      r.soh, r.po, r.it['Lrcv Date'] ? fmtLrcvDate(r.it['Lrcv Date']) : '', r.lrcvQty, r.rec == null ? null : Math.round(r.rec)]),
+    widths: [12, 18, 12, 44, 10, 10, 10, 10, 12, 10, 11],
+    types: ['text', 'text', 'text', 'text', 'int', 'pct1', 'soh', 'po', 'center', 'int', 'pct'] });
+}
 function renderProductReview(){
   const root = document.getElementById('reviewRoot');
   if(!root) return;
@@ -3703,14 +3715,14 @@ function renderProductReview(){
       '<h1 class="dash-greet">How did these items do?</h1>' +
       '<p class="dash-sub">Items received or sold between two dates — what sold, at what margin, what’s left and how much of the last receipt has paid back.' +
         (typeof DATA_AS_OF !== 'undefined' ? ' <span class="dash-asof">' + escHtml(dashAsOfText()) + '.</span>' : '') + '</p>' +
-    '</div></div>' +
+    '</div><div class="dash-links"><button type="button" id="prExport" data-acc="review.export" class="dash-btn" title="Download the items below as an Excel file">Export to Excel</button></div></div>' +
     '<div class="band-period pr-controls">' +
       '<label>Match on<div class="dash-seg" id="prModeSeg" role="group" aria-label="Match on">' +
         [['lrcv', 'LRCV'], ['sales', 'Sold']].map(([k, l]) => '<button type="button" data-v="' + k + '" class="' + (prMode === k ? 'on' : '') + '" title="' + (k === 'lrcv' ? 'Items whose Lrcv Date falls between From and To' : 'Items with any sales in the months From–To touches') + '">' + l + '</button>').join('') + '</div></label>' +
       '<label>From<input type="date" id="prFrom" value="' + prFrom + '"></label>' +
       '<label>To<input type="date" id="prTo" value="' + prTo + '"></label>' +
     '</div>' +
-    dashScopeBar(prScope, prAmb, { headless: true, listPrefix: 'pr', vendorBox: true, multi: true, subGroup: true }) +
+    dashScopeBar(prScope, prAmb, { headless: true, listPrefix: 'pr', vendorBox: true, multi: true, subGroup: true, noAttr: true }) +
     '<div class="dash-kpis trip-kpis pr-kpis" id="prKpis"></div>' +
     '<div id="prBody" class="dr-wrap trip-wrap pr-wrap"></div>';
   root.querySelectorAll('#prModeSeg button').forEach(b => b.addEventListener('click', () => {
@@ -3723,6 +3735,7 @@ function renderProductReview(){
     buildProductReview();
   }));
   dashWireScopeBar(root, renderProductReview, PR_SLOT);
+  root.querySelector('#prExport').addEventListener('click', () => withExportPassword(prExport, 'review.export'));
   buildProductReview();
 }
 
