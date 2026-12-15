@@ -3177,178 +3177,17 @@ function dateRangeMatch(item){
   return !!d && d >= gridDateRange.from && d <= gridDateRange.to;
 }
 
-/* The popup's own "Show me" bar -- same 7 fields, same look, same vendor-
-   name-with-ambiguity behaviour as the dashboard's (js/dashboard.js), just
-   a separate scope object so the two don't interfere with each other or
-   with dashScope's own localStorage persistence. Reuses dashItemInScope()
-   (now scope-parametrized for exactly this) and vendorNameLookup() /
-   VENDOR_CODES / VENDOR_NAME_TO_CODE, which already live in this file. */
-// Department/Category/Plan are multi-select here (arrays of selected
-// values; empty = "All") -- unlike the dashboard's own Show me bar, which
-// stays single-select. dashItemInScope()/scopeFieldMatch() (dashboard.js)
-// handle either shape, so this doesn't touch the dashboard's own behaviour.
-// One filter-bar state per place it's used (the date-range popup, Product Review):
-// scope, the vendor-ambiguity hint, which checkbox panel is open, the bar's element id,
-// the prefix for its inputs' ids, and what to redraw on a change.
-const DR_SCOPE_DEFAULTS = { dept: [], cat: [], vendor: '', range: '', group: '', puda: '', plan: [] };
-const drFilterState = (bar, p, rebuild) => ({ scope: { ...DR_SCOPE_DEFAULTS }, amb: null, open: null, bar, p, rebuild });
-const DR_F = drFilterState('drScopeBar', 'dr', () => buildDateRangeTable());
-const drScopeIsSet = F => Object.keys(DR_SCOPE_DEFAULTS).some(k => Array.isArray(F.scope[k]) ? F.scope[k].length > 0 : F.scope[k]);
-// A checkbox dropdown: a button showing "All" / the one picked value / "N
-// selected", opening a panel of checkboxes under it. Reuses the exact
-// floating-panel look of the vendor-name ambiguity dropdown (dash-vendor-
-// field for positioning) rather than inventing a second visual language.
-function drMultiSelectHtml(F, key, label, options){
-  const selected = F.scope[key];
-  const summary = selected.length === 0 ? 'All' : selected.length === 1 ? selected[0] : selected.length + ' selected';
-  const panel = F.open === key
-    ? '<div class="dr-ms-panel" data-ms="' + key + '">' +
-        (selected.length ? '<button type="button" class="dr-ms-clear" data-ms="' + key + '">Clear</button>' : '') +
-        options.map(v => '<label class="dr-ms-opt' + (selected.includes(v) ? ' dr-ms-checked' : '') + '"><input type="checkbox" value="' + escHtml(v) + '"' + (selected.includes(v) ? ' checked' : '') + '><span class="dr-ms-lbl">' + escHtml(v) + '</span></label>').join('') +
-      '</div>'
-    : '';
-  return '<label class="dash-vendor-field dr-ms-field">' + label +
-    '<button type="button" class="dr-ms-btn' + (selected.length ? ' dr-ms-active' : '') + '" data-ms="' + key + '">' + escHtml(summary) + '<span class="dr-ms-caret">▾</span></button>' +
-    panel + '</label>';
-}
-document.addEventListener('click', e => {
-  if(e.target.closest('.dr-ms-field')) return;
-  if(DR_F.open){ DR_F.open = null; renderDrScopeBar(DR_F); }
-});
-function drVendorAmbiguousTip(F){
-  if(!F.amb) return '';
-  const showNames = canSeeVendorName();
-  const shown = F.amb.codes.slice(0, 8);
-  const list = shown.map(c => {
-    if(!showNames) return c;
-    const it = ITEMS.find(i => i['Vendor Code'] === c);
-    return it ? c + ' (' + it['Vendor Name'] + ')' : c;
-  }).join(', ');
-  const more = F.amb.codes.length > shown.length ? ', +' + (F.amb.codes.length - shown.length) + ' more' : '';
-  return 'Matches ' + F.amb.codes.length + ' vendors: ' + list + more + '. Type the exact code, or more letters to narrow it down.';
-}
-function drVendorOptionsHtml(F){
-  if(!F.amb) return '';
-  const showNames = canSeeVendorName();
-  const shown = F.amb.codes.slice(0, 8);
-  const more = F.amb.codes.length - shown.length;
-  const opts = shown.map(c => {
-    const it = ITEMS.find(i => i['Vendor Code'] === c);
-    const label = showNames && it ? c + ' — ' + it['Vendor Name'] : c;
-    return '<button type="button" class="dash-vendor-opt" data-code="' + escHtml(c) + '">' + escHtml(label) + '</button>';
-  }).join('');
-  return '<div class="dash-vendor-options">' + opts +
-    (more > 0 ? '<div class="dash-vendor-more">+' + more + ' more — type more letters to narrow it down</div>' : '') +
-    '</div>';
-}
-function renderDrScopeBar(F){
-  const wrap = document.getElementById(F.bar);
+/* The popup's filters (15-Dec-2026): the shared bar (dashScopeBar, dashboard.js) with the same 7 fields,
+   now tick boxes in hierarchy order, each list narrowed by the others; its own state, apart from the
+   dashboard's. dashItemInScope() reads it. */
+let drScope = {};
+const DR_SLOT = { get: () => drScope, set: s => { drScope = s; }, getAmb: () => null, setAmb: () => {} };
+function renderDrScopeBar(){
+  const wrap = document.getElementById('drScopeBar');
   if(!wrap) return;
-  const p = F.p, S = F.scope;
-  const uniq = f => [...new Set(ITEMS.map(i => i[f]).filter(Boolean))].sort();
-  const search = (id, field, label) => '<label>' + label + '<input id="' + id + '" list="' + id + 'List" value="' + escHtml(S[field]) + '" placeholder="All" autocomplete="off"></label>' +
-    '<datalist id="' + id + 'List">' + uniq(field === 'range' ? 'Range Name' : field === 'group' ? 'Group Desc' : 'PUDA Desc').map(v => '<option value="' + escHtml(v) + '">').join('') + '</datalist>';
-  wrap.innerHTML = '<div class="dash-scope dr-scope-bare">' +
-    (drScopeIsSet(F) ? '<button type="button" class="dash-btn ghost filters-active-btn dr-scope-reset" id="' + p + 'ScopeReset">Show everything</button>' : '') +
-    drMultiSelectHtml(F, 'dept', 'Department', uniq('Department Desc')) +
-    drMultiSelectHtml(F, 'cat', 'Category', uniq('Category')) +
-    '<label class="dash-vendor-field">Vendor code<input id="' + p + 'Vendor" list="' + p + 'VendorList" class="' + (F.amb ? 'dash-vendor-ambiguous' : '') + '" value="' +
-      escHtml(F.amb ? F.amb.raw : S.vendor) + '" title="' + escHtml(drVendorAmbiguousTip(F)) + '" placeholder="All" autocomplete="off">' +
-      drVendorOptionsHtml(F) + '</label>' +
-    '<datalist id="' + p + 'VendorList">' + uniq('Vendor Code').map(v => '<option value="' + escHtml(v) + '">').join('') + '</datalist>' +
-    search(p + 'Range', 'range', 'Range Name') +
-    search(p + 'Group', 'group', 'Group Desc') +
-    search(p + 'Puda', 'puda', 'PUDA Desc') +
-    drMultiSelectHtml(F, 'plan', 'Plan', uniq('Current Plan Code')) +
-    '</div>';
-
-  const $ = id => document.getElementById(p + id);
-  const redraw = () => { renderDrScopeBar(F); F.rebuild(); };
-  const change = () => {
-    const raw = $('Vendor').value;
-    const lookup = vendorNameLookup(raw);
-    let vendor = '';
-    if(lookup.type === 'code') vendor = raw.trim();
-    else if(lookup.type === 'resolved'){ vendor = lookup.code; $('Vendor').value = vendor; }
-    else if(lookup.type === 'unmatched') vendor = raw.trim();
-    // 'ambiguous' and 'empty' both leave vendor === '' -- don't guess which of several matches was meant
-    F.amb = lookup.type === 'ambiguous' ? { raw, codes: lookup.codes } : null;
-    F.scope = {
-      ...F.scope, vendor,
-      range: $('Range').value.trim(), group: $('Group').value.trim(),
-      puda: $('Puda').value.trim(),
-    };
-    redraw();
-  };
-  // Department/Category/Plan's own checkbox dropdowns -- opening one closes
-  // any other (F.open holds at most one key), a click on a checkbox updates
-  // F.scope[key] immediately (panel stays open so several boxes can be ticked
-  // in a row), and Clear empties just that field.
-  wrap.querySelectorAll('.dr-ms-btn').forEach(btn => btn.addEventListener('click', e => {
-    e.stopPropagation();
-    const key = btn.dataset.ms;
-    F.open = F.open === key ? null : key;
-    renderDrScopeBar(F);
-  }));
-  wrap.querySelectorAll('.dr-ms-panel').forEach(panel => panel.addEventListener('click', e => e.stopPropagation()));
-  wrap.querySelectorAll('.dr-ms-panel input[type=checkbox]').forEach(cb => cb.addEventListener('change', () => {
-    const key = cb.closest('.dr-ms-panel').dataset.ms;
-    const set = new Set(F.scope[key]);
-    if(cb.checked) set.add(cb.value); else set.delete(cb.value);
-    F.scope = { ...F.scope, [key]: [...set] };
-    redraw();
-  }));
-  wrap.querySelectorAll('.dr-ms-clear').forEach(btn => btn.addEventListener('click', e => {
-    e.stopPropagation();
-    F.scope = { ...F.scope, [btn.dataset.ms]: [] };
-    redraw();
-  }));
-  // Free-text fields use blur + Enter, not 'change' -- see the identical
-  // fix for the dashboard's own Vendor/Range/Group/PUDA fields.
-  ['Vendor', 'Range', 'Group', 'Puda'].forEach(id => {
-    const el = $(id);
-    el.addEventListener('blur', change);
-    // a datalist pick applies straight away, same as the dashboard's bar
-    if(id !== 'Vendor') el.addEventListener('input', e => { if(e.inputType === 'insertReplacementText' || !e.inputType) change(); });
-    el.addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); change(); } });
-  });
-  // Live, as-you-type narrowing for Vendor code -- see the identical
-  // comment on Trip Requirement's own vendor field (js/app.js, renderTrip).
-  (() => {
-    const vendorInput = $('Vendor');
-    vendorInput.addEventListener('input', () => {
-      const raw = vendorInput.value;
-      const lookup = vendorNameLookup(raw);
-      if(lookup.type === 'ambiguous' || lookup.type === 'empty' || lookup.type === 'unmatched'){
-        F.amb = lookup.type === 'ambiguous' ? { raw, codes: lookup.codes } : null;
-        vendorInput.classList.toggle('dash-vendor-ambiguous', !!F.amb);
-        vendorInput.title = drVendorAmbiguousTip(F);
-        const field = vendorInput.closest('.dash-vendor-field');
-        const old = field.querySelector('.dash-vendor-options');
-        if(old) old.remove();
-        field.insertAdjacentHTML('beforeend', drVendorOptionsHtml(F));
-        field.querySelectorAll('.dash-vendor-opt').forEach(btn => btn.addEventListener('click', () => {
-          vendorInput.value = btn.dataset.code;
-          change();
-        }));
-      } else {
-        const pos = vendorInput.selectionStart;
-        change();
-        refocusCaret(p + 'Vendor', pos);
-      }
-    });
-  })();
-  wrap.querySelectorAll('.dash-vendor-opt').forEach(btn => btn.addEventListener('click', () => {
-    $('Vendor').value = btn.dataset.code;
-    change();
-  }));
-  const reset = $('ScopeReset');
-  if(reset) reset.addEventListener('click', () => {
-    F.scope = { ...DR_SCOPE_DEFAULTS };
-    F.amb = null;
-    F.open = null;
-    redraw();
-  });
+  wrap.innerHTML = dashScopeBar(drScope, null, { headless: true, multi: true, listPrefix: 'dr', only: ['cat', 'dept', 'group', 'puda', 'plan', 'vendor', 'range'] });
+  // the tick-box panel rerenders on its outside click, which may be the one that closed the popup
+  dashWireScopeBar(wrap, () => { if(document.getElementById('dateRangeModal').hidden) return; renderDrScopeBar(); buildDateRangeTable(); }, DR_SLOT);
 }
 
 // All Products' own Classification group (COLUMN_LAYOUT, key:'class'),
@@ -3424,7 +3263,7 @@ function dateRangeSortRows(rows){
 function buildDateRangeTable(){
   const from = gridDateRange.from, to = gridDateRange.to;
   const months = monthsBetween(from, to);
-  const items = ITEMS.filter(dateRangeMatch).filter(it => dashItemInScope(it, DR_F.scope));
+  const items = ITEMS.filter(dateRangeMatch).filter(it => dashItemInScope(it, drScope));
 
   const modeLabel = gridDateRangeMode === 'sales' ? 'matched on sales' : 'matched on LRCV date';
   document.getElementById('drSub').textContent =
@@ -3545,7 +3384,7 @@ function openDateRangeModal(){
   const modal = document.getElementById('dateRangeModal');
   if(!modal) return;
   document.getElementById('drTitle').textContent = 'Items — ' + formatDMY(gridDateRange.from) + ' to ' + formatDMY(gridDateRange.to);
-  renderDrScopeBar(DR_F);
+  renderDrScopeBar();
   buildDateRangeTable();
   modal.hidden = false;
   modal.setAttribute('aria-hidden', 'false');
@@ -3851,6 +3690,8 @@ function mrgRem(m){
 }
 // "3.0,x" -- this year, last year; x = no sales that year
 const mrgHistory = (cur, prev) => [cur, prev].map(m => m == null ? 'x' : m.toFixed(1)).join(',');
+// Vendor is a list since the filters went multi (15-Dec-2026): the one vendor when exactly one is picked, else ''
+const tripOneVendor = () => { const v = [].concat(tripScope.vendor || []).filter(Boolean); return v.length === 1 ? v[0] : ''; };
 function tripRows(scope){
   return ITEMS.filter(it => dashItemInScope(it, scope)).map(it => {
     const soh = sohValue(it);
@@ -3877,9 +3718,9 @@ function renderTripSummary(rows){
   // Buyers must never see Vendor Name (canSeeVendorName()) -- this heading
   // used to be admin-only so the name was always safe to show; now that
   // every role can open this tab, it needs the same gate as everywhere else.
-  const code = tripScope.vendor;
+  const code = tripOneVendor();
   const name = code && canSeeAcc('trip.vendorname') ? VENDOR_CODE_TO_NAME[code] : null;
-  const parts = DASH_CHIP_LABELS.filter(([k]) => tripScope[k] && !(k === 'vendor' && name)).map(([k]) => [].concat(tripScope[k]).join(', '));
+  const parts = DASH_CHIP_LABELS.filter(([k]) => [].concat(tripScope[k] || []).filter(Boolean).length && !(k === 'vendor' && name)).map(([k]) => [].concat(tripScope[k]).join(', '));
   const kpi = (k, v, n) => '<div class="dash-kpi"><span class="dash-kpi-k">' + k + '</span><span class="dash-kpi-v">' + v + '</span><span class="dash-kpi-n">' + n + '</span></div>';
   const noLrcv = S.items - S.knownCount;
   return '<h2 class="dash-h">' + escHtml(name || 'Your selection') + (parts.length ? ' <span>' + escHtml(parts.join(' · ')) + '</span>' : '') + '</h2>' +
@@ -4092,13 +3933,13 @@ function tripExportRows(rows){
   // Same column order as the page: Last Posting Date and Purchase Qty right after Description.
   const ORDER = [0, 1, 2, 3, 4, 5, 7, 8, 14, 6, 9, 10, 11, 12, 13, 15];
   const KEY = ['sno', 'vendorcode', 'range', 'cpc', 'pudacode', 'pudadesc', 'poqty', '', 'desc', 'soh', 'sold', 'recovery', 'disc', 'mrg', 'lrcvdate', 'mrgrem'];   // '' = item code, always kept
-  const keep = ORDER.filter(i => !(tripScope.vendor && all[i] === 'Vendor Code') && (!KEY[i] || canSeeAcc('trip.c.' + KEY[i])));
+  const keep = ORDER.filter(i => !(tripOneVendor() && all[i] === 'Vendor Code') && (!KEY[i] || canSeeAcc('trip.c.' + KEY[i])));
   const pick = arr => keep.map(i => arr[i]);
   return { header: pick(all), types: pick(allTypes), widths: pick(allWidths), body: body.map(pick) };
 }
 // Title + summary shared by the Excel and PDF exports.
 function tripExportHeading(rows){
-  const code = tripScope.vendor, name = code && canSeeAcc('trip.vendorname') ? VENDOR_CODE_TO_NAME[code] : null;
+  const code = tripOneVendor(), name = code && canSeeAcc('trip.vendorname') ? VENDOR_CODE_TO_NAME[code] : null;
   const S = tripSummary(rows);
   return { name, code, title: tripSentence(tripScope, name),
     summary: fmtInt(S.items) + ' items  ·  ' + fmtInt(S.totalSoh) + ' units on hand' + (S.avgPct == null ? '' : '  ·  ' + Math.round(S.avgPct) + '% avg recovery') };
@@ -4122,16 +3963,17 @@ const loadScript = src => new Promise((ok, fail) => {
 // The picked filters as one sentence, e.g. "Plan A & C Bath Textiles items in
 // Furniture › Bedroom from Kimberley International Ltd (V0761), range Axion".
 function tripSentence(scope, name){
-  const list = v => { const a = [].concat(v || []); return a.length > 1 ? a.slice(0, -1).join(', ') + ' & ' + a[a.length - 1] : a.join(''); };
-  const noun = [scope.group, scope.puda].filter(Boolean).join(' / ');
+  const list = (v, f = x => x) => { const a = [].concat(v || []).filter(Boolean).map(f); return a.length > 1 ? a.slice(0, -1).join(', ') + ' & ' + a[a.length - 1] : a.join(''); };
+  const noun = [list(scope.group), list(scope.puda)].filter(Boolean).join(' / ');
   let s = (list(scope.plan) ? 'Plan ' + list(scope.plan) + ' ' : '') + (noun ? noun + ' items' : 'items');
-  const where = [scope.cat, scope.dept].filter(Boolean).join(' › ');
+  const where = [list(scope.cat), list(scope.dept)].filter(Boolean).join(' › ');
   if(where) s += ' in ' + where;
-  if(scope.vendor) s += ' from ' + (name ? name + ' (' + scope.vendor + ')' : 'vendor ' + scope.vendor);
-  if(scope.range) s += ', range ' + scope.range;
-  if(scope.event) s += ', event ' + scope.event;
-  if(scope.life) s += ', lifestyle ' + lifestyleLabel(scope.life);
-  if(scope.pp) s += ', price point ' + scope.pp;
+  const vs = [].concat(scope.vendor || []).filter(Boolean);
+  if(vs.length) s += ' from ' + (name ? name + ' (' + vs[0] + ')' : (vs.length > 1 ? 'vendors ' : 'vendor ') + list(vs));
+  if(list(scope.range)) s += ', range ' + list(scope.range);
+  if(list(scope.event)) s += ', event ' + list(scope.event);
+  if(list(scope.life)) s += ', lifestyle ' + list(scope.life, lifestyleLabel);
+  if(list(scope.pp)) s += ', price point ' + list(scope.pp);
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 async function tripPdf(rows, save = true){
@@ -4141,7 +3983,7 @@ async function tripPdf(rows, save = true){
   const doc = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
   const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 8;
   const NAVY = [15, 23, 42], SLATE = [30, 41, 59], BRASS = [163, 120, 29], FAINT = [100, 116, 139], TEAL = [13, 148, 136];
-  const code = tripScope.vendor, name = code && canSeeAcc('trip.vendorname') ? VENDOR_CODE_TO_NAME[code] : null;
+  const code = tripOneVendor(), name = code && canSeeAcc('trip.vendorname') ? VENDOR_CODE_TO_NAME[code] : null;
   const sentence = tripSentence(tripScope, name);
   const S = tripSummary(rows);
 
@@ -4241,7 +4083,7 @@ function renderTrip(){
       '<button type="button" id="tripPdf" data-acc="trip.export" class="dash-btn" title="Download the items below as a styled PDF table (hidden lines left out)">Export to PDF</button>' +
     '</div>' : '') +
     '</div>' +
-    dashScopeBar(tripScope, tripVendorAmbiguous, { headless: true, listPrefix: 'trip', multiPlan: true }) +
+    dashScopeBar(tripScope, tripVendorAmbiguous, { headless: true, listPrefix: 'trip', multi: true }) +
     body;
 
   dashWireScopeBar(root, renderTrip, TRIP_SLOT);
@@ -4566,14 +4408,15 @@ if(typeof ResizeObserver === 'function') new ResizeObserver(() => {
 // Ordered to match the grid's own column order left-to-right (Vendor Code,
 // Range Name, then Classification's Catg Code / Department Desc / Group Desc,
 // then PUDA Desc, then Plan) rather than an arbitrary order.
+// In hierarchy order (user, 15-Dec-2026): Category > Department > Group > PUDA > CPC, then Vendor and Range, then the rest
 const FILTER_FIELD_MAP = {
-  'Vendor Code': 'Vendor Code',
-  'Range Name': 'Range Name',
   'Category Code': 'Catg Code',
   'Department Desc': 'Department Desc',
   'Group Desc': 'Group Desc',
   'PUDA Desc': 'PUDA Desc',
   'Current Plan Code': 'Current Plan Code',
+  'Vendor Code': 'Vendor Code',
+  'Range Name': 'Range Name',
   'Event': 'Event',
   'Lifestyle': 'Lifestyle',
   'Price Point': 'Price Point',

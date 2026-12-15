@@ -320,18 +320,20 @@ function dashLineInScope(l, scope = dashScope){   // a PO line: [po, item, desc,
     const it = DASH_ITEM_BY_CODE[l[1]];
     if(!inCatGroup(it ? it['Catg Code'] : CAT_DESC_CODE[String(l[7]).trim().toLowerCase()], scope.grp)) return false;
   }
-  if(scope.range || scope.group || scope.puda || scope.plan || scope.event || scope.life || scope.pp){
+  // every field is one value or a list (multi-pick, 15-Dec-2026); empty = no filter
+  const on = k => [].concat(scope[k] || []).filter(Boolean).length > 0;
+  const any = (k, v) => { const a = [].concat(scope[k] || []).filter(Boolean); return !a.length || a.some(x => String(x).toUpperCase() === String(v).toUpperCase()); };
+  if(['range', 'group', 'sub', 'puda', 'plan', 'event', 'life', 'pp'].some(on)){
     const it = DASH_ITEM_BY_CODE[l[1]];
     if(!it) return false;
     if(!dashTextMatch('range', it['Range Name'], scope.range)) return false;
     if(!dashTextMatch('group', it['Group Desc'], scope.group)) return false;
+    if(!scopeFieldMatch(it['Sub Group Desc'], scope.sub)) return false;
     if(!dashTextMatch('puda', it['PUDA Desc'], scope.puda)) return false;
-    if(scope.plan && String(it['Current Plan Code']).toUpperCase() !== scope.plan.toUpperCase()) return false;
+    if(!any('plan', it['Current Plan Code'])) return false;
     if(!scopeFieldMatch(it['Event'], scope.event) || !scopeFieldMatch(it['Lifestyle'], scope.life) || !scopeFieldMatch(it['Price Point'], scope.pp)) return false;
   }
-  return (!scope.dept || l[6] === scope.dept) &&
-    (!scope.cat || l[7] === scope.cat) &&
-    (!scope.vendor || String(l[5]).toUpperCase() === scope.vendor.toUpperCase());
+  return any('dept', l[6]) && any('cat', l[7]) && any('vendor', l[5]);
 }
 
 /* ---------- lead time: the vendor's own measured median, else the overall one ---------- */
@@ -1064,7 +1066,7 @@ function renderPOData(){
     '</div>' +
     (poDataItem ? '<div class="po-item-bar"><span>Only item <b>' + dashEsc(poDataItem) + '</b>' + (itemOf ? ' · ' + dashEsc(itemOf['Description'] || '') + ' · PO Qty ' + dashInt(Number(itemOf['PO-Qty']) || 0) : '') + '</span>' +
         '<button type="button" class="dash-btn ghost filters-active-btn" id="poDataAll">Show all POs</button></div>'
-      : poDataHeaderCollapsed ? '' : dashScopeBar(poDataScope, poDataVendorAmbiguous, { headless: true, extra: poDateBar(statusCounts), chips: poDateChips(), listPrefix: 'po', anySet: poDatesSet(), baseItems: poDataItems() })) +
+      : poDataHeaderCollapsed ? '' : dashScopeBar(poDataScope, poDataVendorAmbiguous, { headless: true, multi: true, extra: poDateBar(statusCounts), chips: poDateChips(), listPrefix: 'po', anySet: poDatesSet(), baseItems: poDataItems() })) +
     '</div>' +
     (lines.length ? '' : '<p class="dash-empty">' + (poDataItem ? 'No open PO lines for this item.' : 'No open PO lines match these filters and dates.') + '</p>') +
     (!lines.length ? '' : '<div class="dash-table-scroll podata-scroll"><table class="dash-table po-sheet"><thead>' +
@@ -1140,7 +1142,8 @@ document.addEventListener('keydown', e => { if(e.key === 'Enter' && isAllFilter(
 // those three (SIM PIM puts them above its Event table). Both need opts.multi.
 const DASH_ATTR_KEYS = ['event', 'life', 'pp'];
 function dashScopeBar(scope = dashScope, amb = dashVendorAmbiguous, opts = {}){
-  const chipKeys = opts.attrOnly ? DASH_CHIP_LABELS.filter(([k]) => DASH_ATTR_KEYS.includes(k)) : opts.noAttr ? DASH_CHIP_LABELS.filter(([k]) => !DASH_ATTR_KEYS.includes(k)) : DASH_CHIP_LABELS;
+  const show = k => !opts.only || opts.only.includes(k);   // opts.only: just these fields (Sales & Stock, the date-range popup)
+  const chipKeys = (opts.attrOnly ? DASH_CHIP_LABELS.filter(([k]) => DASH_ATTR_KEYS.includes(k)) : opts.noAttr ? DASH_CHIP_LABELS.filter(([k]) => !DASH_ATTR_KEYS.includes(k)) : DASH_CHIP_LABELS).filter(([k]) => show(k));
   // a multi-pick Plan gets one chip per code
   const chips = chipKeys.flatMap(([k, l]) => [].concat(scope[k] || []).map(v => dashChip('data-k="' + k + '" data-v="' + dashEsc(v) + '"', l, k === 'life' ? lifestyleLabel(v) : v))).join('') + (opts.chips || '');
 
@@ -1199,9 +1202,21 @@ function dashScopeBar(scope = dashScope, amb = dashVendorAmbiguous, opts = {}){
   const M = opts.multi;
   const vendorMs = M && ms('vendor', 'Vendor code', 'Vendor Code', c => vNames && VENDOR_CODE_TO_NAME[c] ? c + ' — ' + VENDOR_CODE_TO_NAME[c] : c);
   const rangeField = M ? ms('range', 'Range Name', 'Range Name') : search('dashRange', 'range', 'Range Name');
-  const attrMs = () => ms('event', 'Event', 'Event') + ms('life', 'Lifestyle', 'Lifestyle', lifestyleLabel) + ms('pp', 'Price Point', 'Price Point');
+  const attrMs = () => (show('event') ? ms('event', 'Event', 'Event') : '') + (show('life') ? ms('life', 'Lifestyle', 'Lifestyle', lifestyleLabel) : '') + (show('pp') ? ms('pp', 'Price Point', 'Price Point') : '');
   if(opts.attrOnly) return '<div class="dash-scope dash-scope-attr">' + attrMs() + (chips ? '<div class="filter-chips dash-chips">' + chips + '</div>' : '') + '</div>';
   const NA = opts.noAttr;
+  // multi (every sheet since 15-Dec-2026): the hierarchy in order -- Category > Department > Group > (Sub Group) > PUDA > CPC --
+  // then Vendor and Range (unless they sit in the vendor box), then Event, Lifestyle, Price Point
+  if(M) return '<div class="dash-scope dash-scope-grid' + (opts.vendorBox ? ' has-vendor-box' : '') + (opts.only ? ' dash-scope-only' : '') + '">' + (opts.headless ? '' : '<div class="dash-scope-head"><span class="dash-scope-t">Show me</span>' + reset + '</div>') +
+    (show('grp') ? '<div class="dash-grp-field"><span class="dash-grp-k">Display Filter</span>' + catGroupSeg('dashGrpSeg', scope.grp) + (opts.grpExtra || '') + '</div>' : '') +
+    (opts.vendorBox ? '<div class="dash-vendor-box">' + vendorMs + rangeField + '</div>' : '') +
+    (show('cat') ? ms('cat', 'Category', 'Category') : '') + (show('dept') ? ms('dept', 'Department', 'Department Desc') : '') + (show('group') ? ms('group', 'Group Desc', 'Group Desc') : '') +
+    (opts.subGroup ? ms('sub', 'Sub Group', 'Sub Group Desc') : '') + (show('puda') ? ms('puda', 'PUDA Desc', 'PUDA Desc') : '') + (show('plan') ? ms('plan', 'Plan Code (CPC)', 'Current Plan Code') : '') +
+    (opts.vendorBox ? '' : (show('vendor') ? vendorMs : '') + (show('range') ? rangeField : '')) +
+    (NA ? '' : attrMs()) +
+    (opts.extra ? '<span class="dash-scope-break"></span>' + opts.extra : '') + (opts.headless && !opts.noReset ? reset : '') +
+    (chips ? '<div class="filter-chips dash-chips">' + chips + '</div>' : '') +
+    '</div>';
   return '<div class="dash-scope dash-scope-grid' + (opts.vendorBox ? ' has-vendor-box' : '') + '">' + (opts.headless ? '' : '<div class="dash-scope-head"><span class="dash-scope-t">Show me</span>' + reset + '</div>') +
     // Range toggle spans both rows on the left; the 10 filters fill a 5 + 5 grid beside it:
     // Category, Department, Group, Vendor, PUDA on top; Plan, Range Name, Event, Lifestyle, Price Point below.
@@ -2170,6 +2185,7 @@ function salesApplyBlocks(root){
   });
 }
 let salesStockScope = { cat: '', dept: '', group: '', puda: '', plan: '', range: '', life: '', event: '' };
+const SALES_STOCK_SLOT = { get: () => salesStockScope, set: s => { salesStockScope = s; }, getAmb: () => null, setAmb: () => {} };
 function salesStockCompute(scope){
   const P = salesPeriod(), avgFrom = P.done - salesAvgMonths + 1, po = simPO();
   const blank = () => { const R = salesTriple(); SALES_STOCK_FIELDS.forEach(f => { R[f] = 0; }); return R; };
@@ -2228,20 +2244,17 @@ function salesStockTable(S){
 }
 function salesStockHtml(){
   const sc = salesStockScope, pool = ITEMS.concat(SALES_ONLY_ITEMS);
-  // each filter lists only what the other filters leave
-  const left = k => { const o = Object.assign({}, sc, { [k]: '' }); return pool.filter(it => dashItemInScope(it, o)); };
-  const uniq = (k, get) => [...new Set(left(k).map(get).filter(Boolean))].sort();
-  const text = (k, field, label) => '<label>' + label + '<input id="salesF_' + k + '" data-k="' + k + '" list="salesL_' + k + '" value="' + dashEsc(sc[k]) + '" placeholder="All" autocomplete="off"><datalist id="salesL_' + k + '">' + uniq(k, it => it[field]).map(v => '<option value="' + dashEsc(v) + '">').join('') + '</datalist></label>';
-  const pick = (k, get, label, show) => '<label>' + label + '<select data-k="' + k + '"><option value="">All</option>' + uniq(k, get).map(v => '<option value="' + dashEsc(v) + '"' + (v === sc[k] ? ' selected' : '') + '>' + dashEsc(show ? show(v) : v) + '</option>').join('') + '</select></label>';
   const P = salesPeriod(), S = salesStockCompute(sc);
   // with a filter on Mattress or W, O, S there is no K+A+F, so the tiles and charts follow what is left
   const kafDepts = S.kaf.flatMap(g => g.list), K = kafDepts.length ? S.K : S.G, scopeName = kafDepts.length ? SALES_SCOPES.KAF.label : 'Selected';
-  const picked = [sc.cat, sc.dept, sc.group, sc.puda, sc.plan && 'CPC ' + sc.plan, sc.range, sc.life && lifestyleLabel(sc.life), sc.event].filter(Boolean).join(' · ');
+  const sj = (k, pre, f = v => v) => { const a = [].concat(sc[k] || []).filter(Boolean); return a.length ? (pre || '') + a.map(f).join(', ') : ''; };
+  const picked = [sj('cat'), sj('dept'), sj('group'), sj('puda'), sj('plan', 'CPC '), sj('range'), sj('life', '', lifestyleLabel), sj('event')].filter(Boolean).join(' · ');
   const kn = K.cur.net - K.cur.cNet, share = (a, b) => b ? a / b * 100 : 0, nc = salesNoCogs();
   const depts = (kafDepts.length ? kafDepts : S.other.flatMap(g => g.list)).sort((a, b) => b.cur.net - a.cur.net);
   return salesReportHead('Sales & Stock Report', (IS_OC ? 'F+H+K by category and department, with Mattress, Wall Paper and Service below · ' : 'K+A+F by category and department, with Mattress, Wall Paper, Office and Services below · ') + salesPerLabel(P) + ' against last year') +
-    '<section class="dash-card wide sales-filter-card"><div class="band-period sales-filters">' +
-      pick('cat', it => it['Category'], 'Category') + pick('dept', it => it['Department Desc'], 'Department') + text('group', 'Group Desc', 'Group') + text('puda', 'PUDA Desc', 'PUDA') + pick('plan', dashPlan, 'CPC') + text('range', 'Range Name', 'Range') + pick('life', it => it['Lifestyle'], 'Lifestyle', lifestyleLabel) + pick('event', it => it['Event'], 'Event') + '</div></section>' +
+    // the shared filter bar, tick boxes, each list narrowed by the others (15-Dec-2026); same fields as before
+    '<section class="dash-card wide sales-filter-card"><div id="salesStockBar">' + dashScopeBar(sc, null, { headless: true, multi: true, listPrefix: 'sst', baseItems: pool,
+      only: ['cat', 'dept', 'group', 'puda', 'plan', 'range', 'life', 'event'] }) + '</div></section>' +
     '<div class="dash-kpis">' + salesKpi(scopeName + ' Net Sales', dashCompact(K.cur.net), salesPerLabel(P), '', 'AED ' + dashInt(K.cur.net)) + salesGrowthKpi('L-4-L Growth', K.cur.net, K.prev.net, 'on the same months last year') +
       (nc ? salesKpi('Stock at cost', dashCompact(K.sC), 'SIM ' + (K.avgQ > 0 ? (K.sQ / K.avgQ).toFixed(1) : 'x') + ' months of sold qty', '', 'AED ' + dashInt(K.sC)) + salesKpi('Open POs at cost', dashCompact(K.pC), 'PIM ' + (K.avgQ > 0 ? (K.pQ / K.avgQ).toFixed(1) : 'x') + ' months of sold qty', '', 'AED ' + dashInt(K.pC))
         : salesKpi('Stock at cost', dashCompact(K.sC), 'SIM ' + (K.avgC > 0 ? (K.sC / K.avgC).toFixed(1) : 'x') + ' months of COGS', '', 'AED ' + dashInt(K.sC)) + salesKpi('Open POs at cost', dashCompact(K.pC), 'PIM ' + (K.avgC > 0 ? (K.pC / K.avgC).toFixed(1) : 'x') + ' months of COGS', '', 'AED ' + dashInt(K.pC))) + '</div>' +
@@ -2836,7 +2849,7 @@ function cmpHtml(){
       '<label>From<select id="cmpFrom">' + opt(monthOpts, cmp.from) + '</select></label><label>To<select id="cmpTo">' + opt(monthOpts, cmp.to) + '</select></label>' +
       '<label>Against<select id="cmpVs" title="Like for like: the same months last year. All: the whole of last year.">' + opt(CMP_VS, cmp.vs) + '</select></label></div>' +
     (!cmp.filtersOpen && scopeOn.length ? '<p class="cmp-scope-note">Only: ' + dashEsc(scopeOn.join(' · ')) + '</p>' : '') + '</section>';
-  const filters = cmp.filtersOpen ? dashScopeBar(cmp.scope, cmp.amb, { headless: true, listPrefix: 'cmp', baseItems: ITEMS.concat(SALES_ONLY_ITEMS) }) : '';
+  const filters = cmp.filtersOpen ? dashScopeBar(cmp.scope, cmp.amb, { headless: true, multi: true, listPrefix: 'cmp', baseItems: ITEMS.concat(SALES_ONLY_ITEMS) }) : '';
   if(!D.vals.size) return hero + controls + filters + '<p class="dash-empty">No sales match these filters.</p>';
   // The answer in words, always on Net Sales
   const net = rows.reduce((s, r) => s + r.T.net, 0), allT = all.T.net;
@@ -3018,7 +3031,7 @@ function renderCompare(){
 // its start, staying on the tab that's open.
 const salesDefaultView = () => salesNoCogs() ? 'dept' : 'margin';
 const salesIsClear = () => !salesFrozen && salesScope === 'KAF' && salesSummaryView === salesDefaultView() && salesToMonth == null && salesAvgMonths === 3 && !salesStoreShow && !salesHiddenBlocks.size &&
-  !Object.values(salesStockScope).some(Boolean) && Object.keys(SALES_MG_DEFAULTS).every(k => salesMg[k] === SALES_MG_DEFAULTS[k]);
+  !Object.values(salesStockScope).some(v => [].concat(v || []).filter(Boolean).length) && Object.keys(SALES_MG_DEFAULTS).every(k => salesMg[k] === SALES_MG_DEFAULTS[k]);
 /* Freeze: the table's card is brought up under the top bar, the table fills the rest
    of the screen, the page stops moving, and scrolling anywhere moves the table (its
    headers are already held in place). Let go when leaving this page or unticking. */
@@ -3121,7 +3134,7 @@ function renderSales(){
   root.querySelectorAll('.sales-view').forEach(b => b.addEventListener('click', () => { salesSummaryView = b.dataset.view; renderSales(); }));
   const store = root.querySelector('#salesStore');
   if(store) store.addEventListener('change', () => { salesStoreShow = store.value; renderSales(); });
-  root.querySelectorAll('.sales-filters [data-k]').forEach(el => el.addEventListener('change', () => { salesStockScope[el.dataset.k] = el.value.trim(); renderSales(); }));
+  if(root.querySelector('#salesStockBar')) dashWireScopeBar(root.querySelector('#salesStockBar'), renderSales, SALES_STOCK_SLOT);
 }
 function dashWireBands(root, B, scopeSuffix){
   const $ = id => root.querySelector('#' + id);
@@ -3183,10 +3196,10 @@ function renderDashboard(){
   const kpi = (k, v, n, tone) => '<div class="dash-kpi' + (tone ? ' ' + tone : '') + '"><span class="dash-kpi-k">' + k + '</span><span class="dash-kpi-v">' + v + '</span><span class="dash-kpi-n">' + n + '</span></div>';
 
 
+  const sv = k => [].concat(dashScope[k] || []).filter(Boolean), sj = (k, pre, f = v => v) => sv(k).length ? (pre || '') + sv(k).map(f).join(', ') : '';
   const scopeParts = [
-    dashScope.grp, dashScope.dept, dashScope.cat, dashScope.vendor && 'Vendor ' + dashScope.vendor,
-    dashScope.range, dashScope.group, dashScope.puda, dashScope.plan && 'Plan ' + dashScope.plan,
-    dashScope.event, dashScope.life && lifestyleLabel(dashScope.life), dashScope.pp && 'Price point ' + dashScope.pp,
+    dashScope.grp, sj('cat'), sj('dept'), sj('group'), sj('puda'), sj('plan', 'Plan '), sj('vendor', 'Vendor '),
+    sj('range'), sj('event'), sj('life', '', lifestyleLabel), sj('pp', 'Price point '),
   ].filter(Boolean);
   const scopeLine = (scopeParts.length ? scopeParts.join(' · ') + ' · ' : 'All ') + dashInt(R.items) + ' items';
 
@@ -3203,7 +3216,7 @@ function renderDashboard(){
       '<div class="dash-links">' + (!dashHeaderCollapsed && (dashScopeIsSet() || dashBandPeriod.mode !== '3' || dashTicksSet()) ? '<button type="button" class="dash-btn ghost filters-active-btn" id="dashReset">Show everything</button>' : '') + '<a class="dash-btn ghost" href="#products">All Products &rarr;</a><a class="dash-btn ghost" href="#lookup">Item Lookup &rarr;</a>' +
         '<button type="button" class="dash-btn ghost" id="dashHeaderToggle" title="' + (dashHeaderCollapsed ? 'Show the Show me bar and Needs attention tiles' : 'Hide the Show me bar and Needs attention tiles, keep just this line') + '">' + (dashHeaderCollapsed ? 'Expand &#9662;' : 'Collapse &#9652;') + '</button>' +
       '</div></div>' +
-    (dashHeaderCollapsed ? '' : '<p class="dash-scope-note dash-note">These filters apply to the whole dashboard.</p>' + dashScopeBar(dashScope, dashVendorAmbiguous, { headless: true, noReset: true })) +
+    (dashHeaderCollapsed ? '' : '<p class="dash-scope-note dash-note">These filters apply to the whole dashboard.</p>' + dashScopeBar(dashScope, dashVendorAmbiguous, { headless: true, noReset: true, multi: true })) +
     '</div>' +
     // Only the title and filters stay pinned; Needs attention scrolls with the page
     // Needs attention: its heading, the 4 tiles and the table they switch, in one box
