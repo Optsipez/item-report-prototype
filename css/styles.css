@@ -1027,6 +1027,13 @@ table.matrix.pics-table th:last-child,table.matrix.pics-table td:last-child{text
   animation:primaryIn .9s cubic-bezier(.2,.7,.2,1) both;}
 /* Destinations as boxed buttons in a 4-wide grid, all the same size (Stock Dashboard keeps its warmer tint). */
 .primary-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;}
+.primary-vendor{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;margin:0 0 18px;}
+.primary-vendor[hidden]{display:none;}
+.primary-vendor input{width:min(260px,100%);height:40px;padding:0 14px;border:1px solid var(--line-strong,#cbd5e1);border-radius:var(--r-sm,8px);background:#fff;color:var(--pl-ink);font:500 14px/1 inherit;text-transform:uppercase;}
+.primary-vendor input::placeholder{text-transform:none;color:var(--pl-muted);}
+.primary-vendor input:focus{outline:0;border-color:var(--i-400,#c9a24a);box-shadow:0 0 0 3px rgba(201,162,74,.18);}
+.primary-vendor span{font-size:15px;color:var(--pl-muted);}
+.primary-vendor span.hit{color:var(--pl-ink);font-weight:600;}
 .primary-row{
   position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:8px;min-height:150px;
   padding:24px 26px 20px;text-align:left;font:inherit;color:inherit;cursor:pointer;
