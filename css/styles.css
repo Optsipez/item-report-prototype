@@ -725,6 +725,10 @@ table.grid td.img-cell .item-thumb, table.grid td.img-cell .trip-photo-ph{width:
 .dr-wrap.pr-wrap table.matrix thead th.pr-sold{background:#dcfce7;color:#166534;}
 .dr-wrap table.matrix td.pr-sold{font-weight:700;color:#166534;}
 .pr-wrap td.pr-neg{color:var(--neg,#b91c1c);font-weight:600;}
+/* Sold by Month strip, tinted like All Products' Sold by Month columns */
+.dr-wrap.pr-wrap table.matrix thead th.pr-mon{background:var(--soldby-tint-head);color:var(--ink-soft);}
+.dr-wrap.pr-wrap table.matrix td.pr-mon{background:var(--soldby-2026);text-align:right;}
+.dr-wrap.pr-wrap table.matrix td.pr-mon.zero{color:var(--ink-faint,#94a3b8);}
 .pr-code{color:var(--primary);font-weight:600;text-decoration:none;}
 .pr-code:hover{text-decoration:underline;}
 /* Hide-this-line checkbox -- narrow, no header label needed (its purpose is
