@@ -3463,6 +3463,7 @@ const PR_COLS = [   // key, header, class, sort value
   ['desc', 'Description', 'l', r => String(r.it['Description'] || '').toLowerCase()],
   ['cpc', 'CPC', 'c', r => PLAN_CODE_RANK[String(r.it['Current Plan Code'] || '').trim().toUpperCase()] ?? 0],   // user, 15-Dec-2026
   ['sold', 'Sold Qty', 'pr-sold', r => r.sold],
+  ['s13', '13-Mo Sold', 'pr-sold', r => r.s13],   // rolling 13 months to the report month, All Products' 13-Mo Sold (user, 15-Dec-2026)
   ['mrg', 'Margin %', '', r => r.mrg],
   ['soh', 'SOH', 'dr-soh', r => r.soh],
   ['po', 'PO Qty', 'trip-po', r => r.po],
@@ -3481,7 +3482,7 @@ function prCellText(r, col){
   if(k === 'mrg') return r.mrg == null ? '—' : r.mrg.toFixed(1) + '%';
   if(k === 'lrcv') return fmtLrcvDate(it['Lrcv Date']);
   if(k === 'rec') return r.rec == null ? '—' : sellThroughText(r.rec);
-  return fmtInt({ sold: r.sold, soh: r.soh, po: r.po, lrcvqty: r.lrcvQty }[k]);
+  return fmtInt({ sold: r.sold, s13: r.s13, soh: r.soh, po: r.po, lrcvqty: r.lrcvQty }[k]);
 }
 // What the table shows, in one line (user, 15-Dec-2026): mode, dates, Display Filter, every picked filter and column filter
 function prSelectionParts(){
@@ -3509,7 +3510,8 @@ function buildProductReview(){
     if(prMode === 'sales' ? !(sold > 0) : !(d => d && d >= from && d <= to)(parseLrcvDate(it['Lrcv Date']))) return null;
     const soh = sohValue(it), lrcvQty = Number(it['Lrcv Qty']) || 0, since = tripSoldSinceReceipt(it);
     const [net, cogs] = prNetCogs(it['Item Code'], months);
-    return { it, sold, soh, lrcvQty, since, net, cogs, po: Number(it['PO-Qty']) || 0, mrg: prMargin(net, cogs), rec: recoveryPct(since, soh, lrcvQty) };
+    const s13 = trailingSales(it, REPORT_MONTH.year, REPORT_MONTH.month, 13).reduce((a, b) => a + b, 0);
+    return { it, sold, s13, soh, lrcvQty, since, net, cogs, po: Number(it['PO-Qty']) || 0, mrg: prMargin(net, cogs), rec: recoveryPct(since, soh, lrcvQty) };
   }).filter(Boolean);
   prBase = rows;
   rows = rows.filter(prColPass);
@@ -3556,6 +3558,7 @@ function buildProductReview(){
       '<td class="l">' + escHtml(it['Description']) + '</td>' +
       '<td class="c">' + escHtml(it['Current Plan Code']) + '</td>' +
       '<td class="pr-sold">' + fmtInt(r.sold) + '</td>' +
+      '<td class="pr-sold">' + fmtInt(r.s13) + '</td>' +
       '<td class="' + (r.mrg != null && r.mrg < 0 ? 'pr-neg' : '') + '">' + (r.mrg == null ? '—' : r.mrg.toFixed(1) + '%') + '</td>' +
       '<td class="dr-soh">' + fmtInt(r.soh) + '</td>' +
       '<td class="trip-po">' + fmtInt(r.po) + '</td>' +
@@ -3580,11 +3583,11 @@ function prExport(){
   const picked = prSelectionParts().map(([k, v]) => k + ': ' + v).join('   ·   ');
   downloadXlsx('Product Review.xlsx', 'Product Review', { title: 'Product Review',
     subtitle: 'PRODUCT REVIEW   ·   ' + picked + '   ·   ' + fmtInt(prRows.length) + ' items   ·   ' + dashAsOfText(),
-    header: ['Vendor Code', 'Range', 'Item Code', 'Description', 'CPC', 'Sold Qty', 'Margin %', 'SOH', 'PO Qty', 'LRCV Date', 'LRCV Qty', 'Recovery %'],
-    rows: prRows.map(r => [r.it['Vendor Code'], r.it['Range Name'], r.it['Item Code'], r.it['Description'], r.it['Current Plan Code'] || '', r.sold, r.mrg == null ? null : Math.round(r.mrg * 10) / 10,
+    header: ['Vendor Code', 'Range', 'Item Code', 'Description', 'CPC', 'Sold Qty', '13-Mo Sold', 'Margin %', 'SOH', 'PO Qty', 'LRCV Date', 'LRCV Qty', 'Recovery %'],
+    rows: prRows.map(r => [r.it['Vendor Code'], r.it['Range Name'], r.it['Item Code'], r.it['Description'], r.it['Current Plan Code'] || '', r.sold, r.s13, r.mrg == null ? null : Math.round(r.mrg * 10) / 10,
       r.soh, r.po, r.it['Lrcv Date'] ? fmtLrcvDate(r.it['Lrcv Date']) : '', r.lrcvQty, r.rec == null ? null : Math.round(r.rec)]),
-    widths: [12, 18, 12, 44, 7, 10, 10, 10, 10, 12, 10, 11],
-    types: ['text', 'text', 'text', 'text', 'center', 'int', 'pct1', 'soh', 'po', 'center', 'int', 'pct'] });
+    widths: [12, 18, 12, 44, 7, 10, 11, 10, 10, 10, 12, 10, 11],
+    types: ['text', 'text', 'text', 'text', 'center', 'int', 'int', 'pct1', 'soh', 'po', 'center', 'int', 'pct'] });
 }
 function renderProductReview(){
   const root = document.getElementById('reviewRoot');
