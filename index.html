@@ -277,64 +277,82 @@
 
     <!-- ===== VIEW: All Products ===== -->
     <div id="viewAll" class="view">
-      <div class="grid-toolbar">
-        <div class="toolbar-row grid-boxes">
-          <div class="grid-actions tool-box">
-            <div id="gridCatSeg"></div>
-            <button id="clearSortBtn" type="button">Clear sort</button>
-            <button id="collapseAllBtn">Collapse</button>
-            <button id="expandAllBtn">Expand</button>
-            <button id="gridExportBtn" data-acc="all.export" type="button" title="Download every column, including collapsed ones, for all the rows the filters leave, as an Excel file">Export to Excel</button>
-          </div>
-          <div class="grid-actions tool-box">
+      <!-- All Products controls (rebuilt 16-Dec-2026): 1) search + Advanced filters, quick filters;
+           2) the Advanced filters drawer (#railAll is moved in by setView, the sales window + dates sit beside it);
+           3) the table bar: pager on the left, table actions on the right; 4) the active-filter chips -->
+      <div class="grid-toolbar ap-toolbar">
+        <div class="ap-bar">
+          <div class="ap-search tool-box">
             <label class="grid-item-search" title="Find an item and filter the grid to it">
-              <input type="text" id="gridItemSearch" list="gridItemSearchList" placeholder="Item code or description…" autocomplete="off">
+            <input type="text" id="gridItemSearch" list="gridItemSearchList" placeholder="Item code or description…" autocomplete="off">
             </label>
             <datalist id="gridItemSearchList"></datalist>
+            <button id="apFiltersBtn" class="ap-adv-btn" type="button" aria-expanded="false" aria-controls="apDrawer"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3.5h12M4.5 8h7M7 12.5h2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>Advanced filters<span id="apFiltersN" class="ap-adv-n" hidden></span></button>
+          </div>
+          <div class="ap-quick tool-box grid-actions" aria-label="Quick filters">
+            <div id="gridCatSeg"></div>
             <button id="omanToggleBtn" type="button" class="oman-toggle"></button>
           </div>
-          <div class="grid-actions tool-box">
-            <label class="stats-window-field" title="Recalculate AVG, YTD Sold (renamed to match), and Total Received Qty over a shorter trailing window instead of the full history — the window is always that many months back PLUS the current month.">
+        </div>
+        <div id="apDrawer" class="ap-drawer" hidden>
+          <div class="ap-drawer-head">
+            <h2>Advanced filters</h2>
+            <button id="apDrawerClose" class="ap-drawer-x" type="button" aria-label="Close advanced filters">Done</button>
+          </div>
+          <div class="ap-drawer-body">
+            <section class="ap-sec ap-sec-filters"><h3>Product</h3><div id="apFilterSlot"></div></section>
+            <section class="ap-sec ap-sec-dates grid-actions"><h3>Sales window &amp; dates</h3>
+              <label class="stats-window-field" title="Recalculate AVG, YTD Sold (renamed to match), and Total Received Qty over a shorter trailing window instead of the full history — the window is always that many months back PLUS the current month.">
               <span class="dsf-label">Window</span>
               <select id="statsWindowSelect">
-                <option value="all" selected>All</option>
-                <option value="3">3 mo</option>
-                <option value="6">6 mo</option>
-                <option value="9">9 mo</option>
+              <option value="all" selected>All</option>
+              <option value="3">3 mo</option>
+              <option value="6">6 mo</option>
+              <option value="9">9 mo</option>
               </select>
-            </label>
-            <label class="stats-window-field" id="dateRangeModeField" title="Choose whether the From/To dates match items by their Lrcv Date, or by having any sales in that period.">
+              </label>
+              <label class="stats-window-field" id="dateRangeModeField" title="Choose whether the From/To dates match items by their Lrcv Date, or by having any sales in that period.">
               <span class="dsf-label">Match on</span>
               <select id="dateRangeModeSelect">
-                <option value="lrcv" selected>LRCV</option>
-                <option value="sales">Sales</option>
+              <option value="lrcv" selected>LRCV</option>
+              <option value="sales">Sales</option>
               </select>
-            </label>
-            <div class="date-field" id="dateFromField" title="From date: type it as DD-MMM-YY (for example 05-Mar-26) or pick it from the calendar">
+              </label>
+              <div class="date-field" id="dateFromField" title="From date: type it as DD-MMM-YY (for example 05-Mar-26) or pick it from the calendar">
               <span class="dsf-label">From</span>
               <input type="text" id="dateFrom" class="date-text" placeholder="DD-MMM-YY" maxlength="11" autocomplete="off" spellcheck="false" aria-label="From date: type it as DD-MMM-YY (for example 05-Mar-26) or pick it from the calendar">
               <button type="button" class="cal-btn" id="dateFromBtn" aria-label="Open calendar for from date" title="Pick from a calendar">
-                <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><rect x="2" y="3" width="12" height="11" rx="2"/><path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3"/></svg>
+              <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><rect x="2" y="3" width="12" height="11" rx="2"/><path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3"/></svg>
               </button>
               <input type="date" class="cal-native" id="dateFromNative" tabindex="-1" aria-hidden="true">
-            </div>
-            <div class="date-field" id="dateToField" title="To date: type it as DD-MMM-YY (for example 05-Mar-26) or pick it from the calendar">
+              </div>
+              <div class="date-field" id="dateToField" title="To date: type it as DD-MMM-YY (for example 05-Mar-26) or pick it from the calendar">
               <span class="dsf-label">To</span>
               <input type="text" id="dateTo" class="date-text" placeholder="DD-MMM-YY" maxlength="11" autocomplete="off" spellcheck="false" aria-label="To date: type it as DD-MMM-YY (for example 05-Mar-26) or pick it from the calendar">
               <button type="button" class="cal-btn" id="dateToBtn" aria-label="Open calendar for to date" title="Pick from a calendar">
-                <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><rect x="2" y="3" width="12" height="11" rx="2"/><path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3"/></svg>
+              <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><rect x="2" y="3" width="12" height="11" rx="2"/><path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3"/></svg>
               </button>
               <input type="date" class="cal-native" id="dateToNative" tabindex="-1" aria-hidden="true">
-            </div>
+              </div>
+            </section>
           </div>
-          <div class="grid-title">
+        </div>
+        <div class="ap-tablebar">
+          <div class="grid-title ap-pager">
             <button id="gridPrevBtn" class="pager-btn" type="button" aria-label="Previous page" title="Previous page (or ← arrow key)">‹</button>
             <div class="rowcount" id="gridRowCount"></div>
             <button id="gridNextBtn" class="pager-btn" type="button" aria-label="Next page" title="Next page (or → arrow key)">›</button>
             <label class="page-jump" title="Jump straight to a page">
-              Page
-              <input type="number" id="gridPageJump" min="1" inputmode="numeric" placeholder="#">
+            Page
+            <input type="number" id="gridPageJump" min="1" inputmode="numeric" placeholder="#">
             </label>
+          </div>
+          <button id="apMoreBtn" class="ap-more-btn" type="button" aria-expanded="false" aria-controls="apActions">Table actions <span aria-hidden="true">▾</span></button>
+          <div id="apActions" class="ap-actions grid-actions" aria-label="Table actions">
+            <button id="clearSortBtn" type="button">Clear sort</button>
+            <button id="collapseAllBtn" type="button">Collapse</button>
+            <button id="expandAllBtn" type="button">Expand</button>
+            <button id="gridExportBtn" data-acc="all.export" type="button" title="Download every column, including collapsed ones, for all the rows the filters leave, as an Excel file">Export to Excel</button>
           </div>
         </div>
         <div id="filterChips" class="filter-chips" hidden></div>

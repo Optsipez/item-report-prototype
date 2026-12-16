@@ -3782,3 +3782,90 @@ html.switch-leave[data-switch]::before,html.switch-leave[data-switch]::after{ani
 .tb-biz-thumb{position:absolute;top:3px;bottom:3px;left:3px;width:calc(50% - 3px);border-radius:6px;background:linear-gradient(135deg,#d9b456,#caa142);box-shadow:0 1px 2px rgba(15,23,42,.2);transition:transform .32s cubic-bezier(.65,0,.35,1);}
 .tb-biz-thumb.oc{transform:translateX(100%);}
 @media (prefers-reduced-motion:reduce){ .tb-biz-thumb{transition:none;} }
+
+/* ============================================================
+   ALL PRODUCTS CONTROLS (rebuilt 16-Dec-2026)
+   Four bands, each a group that wraps as a whole, never a squeezed control:
+     .ap-bar       search + Advanced filters | quick filters (All/KAF/WOS, Consignment, +OM)
+     #apDrawer     Advanced filters: the ten filter dropdowns (#railAll, moved in by
+                   apPlaceFilters) in hierarchy rows of five, then the sales window + dates
+     .ap-tablebar  pager | table actions (folded into a menu at 900px and under)
+     #filterChips  what's on
+   The drawer floats over the table (absolute), so opening it never moves the grid.
+   ============================================================ */
+body.ap-view .rail{display:none;}                         /* the filters are in the drawer */
+.ap-toolbar{padding-right:var(--sp-6);}
+.ap-bar,.ap-tablebar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-2) var(--sp-3);}
+.ap-bar{margin-bottom:var(--sp-2);}
+.ap-bar > .tool-box{display:flex;flex-wrap:nowrap;align-items:center;gap:var(--sp-2);min-height:46px;box-sizing:border-box;}
+/* search grows into spare room up to a sensible width, never below a usable one */
+.ap-search{flex:1 1 360px;max-width:640px;min-width:min(360px,100%);}
+.ap-search .grid-item-search{flex:1;min-width:0;}
+.ap-search .grid-item-search input{width:100%;box-sizing:border-box;height:34px;font-size:var(--fs-sm);}
+.ap-quick{flex:none;}
+.ap-quick .cat-seg{flex:none;}
+.ap-adv-btn{display:inline-flex;align-items:center;gap:7px;flex:none;height:34px;padding:0 14px;white-space:nowrap;cursor:pointer;
+  background:var(--s-900,#0f172a);border:1px solid var(--s-900,#0f172a);border-radius:var(--r-sm);color:#fff;font:inherit;font-size:var(--fs-xs);font-weight:600;
+  transition:background var(--t-fast),border-color var(--t-fast),box-shadow var(--t-fast);}
+.ap-adv-btn svg{width:15px;height:15px;}
+.ap-adv-btn:hover{background:#1e293b;}
+.ap-adv-btn:focus-visible{outline:none;box-shadow:var(--ring);}
+.ap-adv-btn.on{background:var(--primary);border-color:var(--primary);}
+.ap-adv-n{min-width:18px;padding:0 5px;border-radius:var(--r-pill);background:var(--warn,#d97706);color:#fff;font-size:var(--fs-2xs);font-weight:700;line-height:18px;text-align:center;}
+.ap-adv-n[hidden]{display:none;}
+/* the drawer */
+.ap-drawer{position:absolute;left:var(--sp-6);right:var(--sp-6);z-index:40;margin-top:-2px;
+  background:var(--panel);border:1px solid var(--line-strong);border-radius:var(--r-md);box-shadow:0 18px 40px -12px rgba(15,23,42,.35),var(--sh-sm);
+  animation:menuIn .16s var(--ease-out,ease);}
+.ap-drawer[hidden]{display:none;}
+.ap-drawer-head{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3);padding:10px var(--sp-4);border-bottom:1px solid var(--line);background:var(--sunken,#f8fafc);border-radius:var(--r-md) var(--r-md) 0 0;}
+.ap-drawer-head h2{margin:0;font-size:var(--fs-sm);font-weight:700;color:var(--ink);letter-spacing:0;text-transform:none;}
+.ap-drawer-x{height:30px;padding:0 14px;border:1px solid var(--line-strong);border-radius:var(--r-sm);background:var(--panel);font:inherit;font-size:var(--fs-xs);font-weight:600;color:var(--ink);cursor:pointer;}
+.ap-drawer-x:hover{border-color:var(--primary-line);color:var(--primary);background:var(--primary-weak);}
+.ap-drawer-body{display:flex;flex-direction:column;gap:var(--sp-3);padding:var(--sp-3) var(--sp-4) var(--sp-4);}
+.ap-sec h3{margin:0 0 var(--sp-2);font-size:var(--fs-2xs);font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-faint);}
+.ap-sec-dates{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2) var(--sp-3);padding-top:var(--sp-3);border-top:1px solid var(--line);}
+.ap-sec-dates h3{flex-basis:100%;}
+.ap-sec-dates .date-field .date-text{width:84px;}
+/* the filter list inside the drawer: plain, five per row in hierarchy order
+   (Category, Department, Group, PUDA, CPC / Vendor, Range, Event, Lifestyle, Price Point) */
+body.ap-view #railAll{display:flex;flex-direction:column;align-items:stretch;gap:var(--sp-2);width:auto;padding:0;background:none;border:0;box-shadow:none;overflow:visible;}
+body.ap-view #railAll .filters-head{order:2;display:flex;justify-content:flex-end;margin:0;}
+body.ap-view #railAll .filters-head h2{display:none;}
+body.ap-view #filterBlocks,body.ap-view #railAll:not(.m-open) #filterBlocks{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:var(--sp-2) var(--sp-3);}
+body.ap-view .filter-block{position:relative;min-width:0;}
+body.ap-view .filter-block.open{z-index:30;}   /* its list over the filters below it, not under them */
+.ap-sec-filters{position:relative;z-index:2;}
+body.ap-view #filterBlocks .filter-pop{position:absolute;top:100%;left:0;right:auto;z-index:20;min-width:280px;}
+body.ap-view #filterBlocks .filter-block:nth-child(5n+4) .filter-pop,body.ap-view #filterBlocks .filter-block:nth-child(5n) .filter-pop{left:auto;right:0;}
+/* the table bar */
+.ap-pager{flex:none;}
+.ap-actions{flex:none;flex-wrap:nowrap;}
+.ap-more-btn{display:none;}
+@media (min-width:901px) and (max-width:1180px){
+  body.ap-view #filterBlocks,body.ap-view #railAll:not(.m-open) #filterBlocks{grid-template-columns:repeat(3,minmax(0,1fr));}
+  body.ap-view #filterBlocks .filter-block:nth-child(5n+4) .filter-pop,body.ap-view #filterBlocks .filter-block:nth-child(5n) .filter-pop{left:0;right:auto;}
+  body.ap-view #filterBlocks .filter-block:nth-child(3n) .filter-pop{left:auto;right:0;}
+}
+@media (min-width:1700px){
+  .ap-drawer{right:auto;width:min(1500px,calc(100% - 2 * var(--sp-6)));}   /* big screens: a balanced panel, not a stretched one */
+}
+/* 900px and under: the toolbar scrolls with the page, the drawer opens in place, the actions fold into a menu */
+@media (max-width:900px){
+  .ap-toolbar{padding-right:0;}
+  .ap-search{flex:1 1 100%;max-width:none;min-width:0;}
+  .ap-bar > .ap-quick{flex:1 1 100%;flex-wrap:wrap;}
+  .ap-drawer{position:static;margin:0 0 var(--sp-2);animation:none;}
+  .ap-sec-dates .date-field,.ap-sec-dates .stats-window-field{flex:1 1 150px;}
+  body.ap-view #filterBlocks,body.ap-view #railAll:not(.m-open) #filterBlocks{grid-template-columns:repeat(2,minmax(0,1fr));}
+  body.ap-view #filterBlocks .filter-pop{position:static;min-width:0;}
+  body.ap-view #filterBlocks .filter-block.open{grid-column:1/-1;}
+  .ap-tablebar{position:relative;}
+  .ap-pager{min-width:0;flex-wrap:wrap;}
+  .ap-more-btn{margin-left:auto;}
+  .ap-more-btn{display:inline-flex;align-items:center;gap:6px;flex:none;height:34px;padding:0 12px;border:1px solid var(--line-strong);border-radius:var(--r-sm);background:var(--panel);font:inherit;font-size:var(--fs-xs);font-weight:600;color:var(--ink);cursor:pointer;}
+  .ap-actions{display:none;position:absolute;right:0;top:calc(100% + 6px);z-index:40;flex-direction:column;align-items:stretch;min-width:200px;padding:6px;
+    background:var(--panel);border:1px solid var(--line-strong);border-radius:var(--r-md);box-shadow:var(--sh-lg);}
+  .ap-actions.open{display:flex;}
+  .ap-actions button{text-align:left;}
+}

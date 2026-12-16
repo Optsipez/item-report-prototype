@@ -790,6 +790,8 @@ function setView(view){
   railLookup.classList.toggle('active', isLookup);
   railAll.classList.toggle('active', isAll || isGal);   // Pictures uses the All Products filters
   document.body.classList.toggle('filters-top', isAll || isGal);   // their filters sit in a bar across the top
+  // All Products keeps them in its Advanced filters drawer instead (16-Dec-2026); Pictures keeps the top bar
+  apPlaceFilters(isAll);
   viewDash.classList.toggle('active', isDash);
   viewLookup.classList.toggle('active', isLookup);
   viewAll.classList.toggle('active', isAll);
@@ -4407,6 +4409,52 @@ function syncStickyHeader(){
   fieldRow.querySelectorAll('th').forEach(th => { th.style.top = (base + h) + 'px'; });
 }
 window.addEventListener('resize', syncStickyHeader);
+/* ---- All Products: the Advanced filters drawer (16-Dec-2026) ----
+   The filter dropdowns (#railAll) live in .rail for Pictures and move into the drawer for All
+   Products, so both pages keep one set of filters and one filtering logic. */
+function apPlaceFilters(isAll){
+  const host = isAll ? document.getElementById('apFilterSlot') : document.querySelector('.rail');
+  if(host && railAll.parentElement !== host) host.appendChild(railAll);
+  document.body.classList.toggle('ap-view', isAll);
+  if(!isAll) apDrawer(false);
+}
+function apDrawer(open){
+  const d = document.getElementById('apDrawer'), b = document.getElementById('apFiltersBtn');
+  if(!d || d.hidden === !open) return;
+  d.hidden = !open; b.setAttribute('aria-expanded', open); b.classList.toggle('on', open);
+  if(!open) document.querySelectorAll('#apDrawer .filter-block.open').forEach(x => x.classList.remove('open'));
+}
+// how many advanced filters are on, on the button, so a closed drawer never hides a filter
+function apFilterCount(){
+  const n = Object.values(activeFilters).filter(v => v.size).length
+    + (statsWindow !== 'all' ? 1 : 0) + (gridDateRange && (gridDateRange.from || gridDateRange.to) ? 1 : 0);
+  const el = document.getElementById('apFiltersN');
+  if(!el) return;
+  el.textContent = n; el.hidden = !n;
+  document.getElementById('apFiltersBtn').classList.toggle('has', n > 0);
+}
+document.getElementById('apFiltersBtn').addEventListener('click', () => apDrawer(document.getElementById('apDrawer').hidden));
+document.getElementById('apDrawerClose').addEventListener('click', () => { apDrawer(false); document.getElementById('apFiltersBtn').focus(); });
+document.addEventListener('keydown', e => { if(e.key === 'Escape' && !document.getElementById('apDrawer').hidden && !document.querySelector('#apDrawer .filter-block.open')) apDrawer(false); });
+document.addEventListener('mousedown', e => {
+  if(document.getElementById('apDrawer').hidden || e.target.closest('#apDrawer, #apFiltersBtn, .colf-pop')) return;
+  apDrawer(false);
+});
+['statsWindowSelect', 'dateRangeModeSelect'].forEach(id => document.getElementById(id).addEventListener('change', () => setTimeout(apFilterCount)));
+document.addEventListener('gridDateRangeChange', () => setTimeout(apFilterCount));
+if(typeof ResizeObserver === 'function') new ResizeObserver(() => syncStickyHeader()).observe(document.querySelector('.grid-toolbar'));
+// phones / narrow tablets: the table actions fold into a "Table actions" menu (CSS shows the button there)
+document.getElementById('apMoreBtn').addEventListener('click', e => {
+  const m = document.getElementById('apActions'), open = !m.classList.contains('open');
+  m.classList.toggle('open', open); e.currentTarget.setAttribute('aria-expanded', open);
+});
+document.addEventListener('click', e => {
+  const m = document.getElementById('apActions');
+  if(m.classList.contains('open') && (!e.target.closest('#apActions, #apMoreBtn') || e.target.closest('#apActions button'))){
+    m.classList.remove('open'); document.getElementById('apMoreBtn').setAttribute('aria-expanded', false);
+  }
+});
+
 // The top filter bar's height (one row, or two on a narrow screen) -> --ftop, which the
 // toolbar, the page padding and the Pictures headings sit below.
 if(typeof ResizeObserver === 'function') new ResizeObserver(() => {
@@ -4690,6 +4738,7 @@ function renderFilterChips(){
   const active = checked.length > 0 || nColf > 0 || !!gridFocus;
   const clearFiltersBtn = document.getElementById('clearFiltersBtn');
   if(clearFiltersBtn) clearFiltersBtn.classList.toggle('filters-active-btn', active);
+  apFilterCount();
 }
 
 // Faceted filtering: an option stays enabled only if choosing it would still
