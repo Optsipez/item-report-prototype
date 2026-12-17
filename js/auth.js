@@ -60,6 +60,7 @@ function wireVendorLookup(vin, vout){
     const name = VENDOR_CODE_TO_NAME[code];
     vout.textContent = name ? code + ' · ' + name : 'No vendor with code ' + q;
     vout.className = name ? 'hit' : 'none';
+    vout.title = vout.textContent;   // a long name is cut short with … in a tight toolbar
   };
   vin.oninput();
 }

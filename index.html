@@ -281,8 +281,13 @@
            2) the Advanced filters drawer (#railAll is moved in by setView, the sales window + dates sit beside it);
            3) the table bar: pager on the left, table actions on the right; 4) the active-filter chips -->
       <div class="grid-toolbar ap-toolbar">
-        <div class="ap-vendor"><label for="apVendorIn">Vendor Lookup</label><input id="apVendorIn" type="text" placeholder="Vendor code, e.g. V1892" autocomplete="off" spellcheck="false"><span id="apVendorOut" aria-live="polite"></span></div>
-        <div class="ap-bar">
+        <!-- one grid, rearranged by the toolbar's own width (container queries in styles.css, 17-Dec-2026):
+             wide: title | vendor, search | quick filters; standard: title | compact vendor, search, quick filters;
+             narrow: title | Vendor button (opens the box), search, quick filters scrolling sideways -->
+        <div class="ap-top">
+          <h1 class="dash-title ap-title">All Products</h1>
+          <button id="apVendorBtn" class="ap-vbtn" type="button" aria-expanded="false" aria-controls="apVendor"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10.5 10.5 14 14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>Vendor Lookup</button>
+          <div class="ap-vendor" id="apVendor"><label for="apVendorIn">Vendor Lookup</label><input id="apVendorIn" type="text" placeholder="Vendor code, e.g. V1892" autocomplete="off" spellcheck="false"><span id="apVendorOut" aria-live="polite"></span></div>
           <div class="ap-search tool-box">
             <label class="grid-item-search" title="Find an item and filter the grid to it">
             <input type="text" id="gridItemSearch" list="gridItemSearchList" placeholder="Item code or description…" autocomplete="off">

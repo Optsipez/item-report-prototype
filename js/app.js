@@ -4419,6 +4419,12 @@ function apPlaceFilters(isAll){
   if(!isAll) apDrawer(false);
 }
 wireVendorLookup(document.getElementById('apVendorIn'), document.getElementById('apVendorOut'));   // the Menu's vendor lookup, on All Products too (user, 17-Dec-2026)
+// narrow toolbar: the lookup sits behind its own button (CSS shows the button only there)
+document.getElementById('apVendorBtn').addEventListener('click', e => {
+  const top = e.currentTarget.parentElement, open = !top.classList.contains('v-open');
+  top.classList.toggle('v-open', open); e.currentTarget.setAttribute('aria-expanded', open);
+  if(open) document.getElementById('apVendorIn').focus();
+});
 function apDrawer(open){
   const d = document.getElementById('apDrawer'), b = document.getElementById('apFiltersBtn');
   if(!d || d.hidden === !open) return;

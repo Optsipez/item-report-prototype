@@ -3784,39 +3784,50 @@ html.switch-leave[data-switch]::before,html.switch-leave[data-switch]::after{ani
 @media (prefers-reduced-motion:reduce){ .tb-biz-thumb{transition:none;} }
 
 /* ============================================================
-   ALL PRODUCTS CONTROLS (rebuilt 16-Dec-2026)
-   Four bands, each a group that wraps as a whole, never a squeezed control:
-     .ap-bar       search + Advanced filters | quick filters (All/KAF/WOS, Consignment, +OM)
+   ALL PRODUCTS CONTROLS (rebuilt 16-Dec-2026, responsive by workspace 17-Dec-2026)
+   The toolbar is a size container (container "ap"): every layout below follows the
+   width the page actually has after the sidebar (expanded or collapsed), not the
+   monitor's resolution, and re-flows live on resize / sidebar toggle.
+     .ap-top       one grid: title, Vendor Lookup, search + Advanced filters, quick filters
      #apDrawer     Advanced filters: the ten filter dropdowns (#railAll, moved in by
-                   apPlaceFilters) in hierarchy rows of five, then the sales window + dates
-     .ap-tablebar  pager | table actions (folded into a menu at 900px and under)
+                   apPlaceFilters), then the sales window + dates
+     .ap-tablebar  pager | table actions (folded into a menu when narrow)
      #filterChips  what's on
-   The drawer floats over the table (absolute), so opening it never moves the grid.
+   Widths are the toolbar's content width:
+     wide      >= 1100px  title | vendor           search + Advanced | quick filters
+     standard  760-1099   title | compact vendor   search + Advanced (full row)   quick filters (own row)
+     narrow    < 760      title | Vendor button    (vendor box opens below)  search (full)  quick filters scroll sideways
+   e.g. a 1440 window: 1328 with the sidebar collapsed (wide), 1156 expanded (wide);
+   1280: 1168 / 996 (wide / standard); 1024: 912 / 740 (standard / narrow).
    ============================================================ */
 body.ap-view .rail{display:none;}                         /* the filters are in the drawer */
-.ap-toolbar{padding-right:var(--sp-6);}
-.ap-bar,.ap-tablebar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-2) var(--sp-3);}
-.ap-bar{margin-bottom:var(--sp-2);}
-/* Vendor Lookup, centred above the toolbar (user, 17-Dec-2026); same lookup as the Menu's */
-.ap-vendor{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:var(--sp-3);margin-bottom:var(--sp-2);}   /* input dead centre: label right of col 1, name left of col 3 */
-body:not(.ap-view) .ap-vendor{display:none;}   /* All Products only, not Pictures */
-.ap-vendor label{justify-self:end;}
-.ap-vendor span{justify-self:start;}
-@media (max-width:600px){.ap-vendor{display:flex;flex-wrap:wrap;justify-content:center;gap:var(--sp-2);}}
-.ap-vendor label{font-family:'Cormorant Garamond',Georgia,serif;font-size:18px;font-weight:600;color:var(--s-900);}
-.ap-vendor input{width:230px;height:32px;box-sizing:border-box;padding:0 12px;text-align:center;font-size:var(--fs-sm);text-transform:uppercase;letter-spacing:.04em;border:1px solid var(--s-300);border-radius:8px;background:var(--s-0);color:var(--s-900);}
+.ap-toolbar{padding-right:var(--sp-6);container:ap / inline-size;}
+.ap-top{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"title vendor" "search search" "quick quick";
+  align-items:center;gap:var(--sp-2) var(--sp-4);margin-bottom:var(--sp-2);min-width:0;}
+.ap-title{grid-area:title;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.ap-top > .tool-box{display:flex;flex-wrap:nowrap;align-items:center;gap:var(--sp-2);min-height:46px;box-sizing:border-box;min-width:0;}
+/* Vendor Lookup (user, 17-Dec-2026): same lookup as the Menu's, for everyone */
+.ap-vendor{grid-area:vendor;justify-self:end;display:flex;align-items:center;gap:var(--sp-2) var(--sp-3);min-width:0;}
+.ap-vendor label{flex:none;font-size:var(--fs-xs);font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-soft);white-space:nowrap;}
+.ap-vendor input{flex:0 1 auto;width:clamp(160px,18cqi,240px);min-width:0;height:34px;box-sizing:border-box;padding:0 12px;text-align:center;font-size:var(--fs-sm);
+  text-transform:uppercase;letter-spacing:.04em;border:1px solid var(--s-300);border-radius:var(--r-sm);background:var(--s-0);color:var(--s-900);}
 .ap-vendor input::placeholder{text-transform:none;letter-spacing:0;}
 .ap-vendor input:focus{outline:0;border-color:var(--i-400);box-shadow:0 0 0 3px rgba(202,161,66,.22);}
-.ap-vendor span{font-size:var(--fs-sm);color:var(--s-500);}
+.ap-vendor span{min-width:0;max-width:clamp(140px,24cqi,360px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-sm);color:var(--s-500);}
 .ap-vendor span:empty{display:none;}
 .ap-vendor span.hit{font-weight:600;color:var(--i-600);}
-.ap-bar > .tool-box{display:flex;flex-wrap:nowrap;align-items:center;gap:var(--sp-2);min-height:46px;box-sizing:border-box;}
-/* search grows into spare room up to a sensible width, never below a usable one */
-.ap-search{flex:1 1 360px;max-width:640px;min-width:min(360px,100%);}
+.ap-vbtn{grid-area:vbtn;display:none;align-items:center;gap:6px;justify-self:end;height:34px;padding:0 12px;border:1px solid var(--line-strong);border-radius:var(--r-sm);
+  background:var(--panel);font:inherit;font-size:var(--fs-xs);font-weight:600;color:var(--ink);cursor:pointer;white-space:nowrap;}
+.ap-vbtn svg{width:14px;height:14px;}
+.ap-vbtn:hover,.ap-top.v-open .ap-vbtn{border-color:var(--primary-line);color:var(--primary);background:var(--primary-weak);}
+.ap-vbtn:focus-visible{outline:none;box-shadow:var(--ring);}
+/* search: takes the room, the Advanced filters button stays beside it */
+.ap-search{grid-area:search;}
 .ap-search .grid-item-search{flex:1;min-width:0;}
 .ap-search .grid-item-search input{width:100%;box-sizing:border-box;height:34px;font-size:var(--fs-sm);}
-.ap-quick{flex:none;}
-.ap-quick .cat-seg{flex:none;}
+/* quick filters: one line always; sideways scroll if the row is ever too short */
+.ap-quick{grid-area:quick;justify-self:start;max-width:100%;overflow-x:auto;scrollbar-width:thin;}
+.ap-quick > *{flex:none;}
 .ap-adv-btn{display:inline-flex;align-items:center;gap:7px;flex:none;height:34px;padding:0 14px;white-space:nowrap;cursor:pointer;
   background:var(--s-900,#0f172a);border:1px solid var(--s-900,#0f172a);border-radius:var(--r-sm);color:#fff;font:inherit;font-size:var(--fs-xs);font-weight:600;
   transition:background var(--t-fast),border-color var(--t-fast),box-shadow var(--t-fast);}
@@ -3840,45 +3851,59 @@ body:not(.ap-view) .ap-vendor{display:none;}   /* All Products only, not Picture
 .ap-sec-dates{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2) var(--sp-3);padding-top:var(--sp-3);border-top:1px solid var(--line);}
 .ap-sec-dates h3{flex-basis:100%;}
 .ap-sec-dates .date-field .date-text{width:84px;}
-/* the filter list inside the drawer: plain, five per row in hierarchy order
-   (Category, Department, Group, PUDA, CPC / Vendor, Range, Event, Lifestyle, Price Point) */
+/* the filter list inside the drawer, in hierarchy order (Category, Department, Group, PUDA, CPC /
+   Vendor, Range, Event, Lifestyle, Price Point): 3 per row standard, 5 wide, 2 narrow */
 body.ap-view #railAll{display:flex;flex-direction:column;align-items:stretch;gap:var(--sp-2);width:auto;padding:0;background:none;border:0;box-shadow:none;overflow:visible;}
 body.ap-view #railAll .filters-head{order:2;display:flex;justify-content:flex-end;margin:0;}
 body.ap-view #railAll .filters-head h2{display:none;}
-body.ap-view #filterBlocks,body.ap-view #railAll:not(.m-open) #filterBlocks{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:var(--sp-2) var(--sp-3);}
+body.ap-view #filterBlocks,body.ap-view #railAll:not(.m-open) #filterBlocks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--sp-2) var(--sp-3);}
 body.ap-view .filter-block{position:relative;min-width:0;}
 body.ap-view .filter-block.open{z-index:30;}   /* its list over the filters below it, not under them */
 .ap-sec-filters{position:relative;z-index:2;}
 body.ap-view #filterBlocks .filter-pop{position:absolute;top:100%;left:0;right:auto;z-index:20;min-width:280px;}
-body.ap-view #filterBlocks .filter-block:nth-child(5n+4) .filter-pop,body.ap-view #filterBlocks .filter-block:nth-child(5n) .filter-pop{left:auto;right:0;}
-/* the table bar */
-.ap-pager{flex:none;}
-.ap-actions{flex:none;flex-wrap:nowrap;}
-.ap-more-btn{display:none;}
-@media (min-width:901px) and (max-width:1180px){
-  body.ap-view #filterBlocks,body.ap-view #railAll:not(.m-open) #filterBlocks{grid-template-columns:repeat(3,minmax(0,1fr));}
-  body.ap-view #filterBlocks .filter-block:nth-child(5n+4) .filter-pop,body.ap-view #filterBlocks .filter-block:nth-child(5n) .filter-pop{left:0;right:auto;}
-  body.ap-view #filterBlocks .filter-block:nth-child(3n) .filter-pop{left:auto;right:0;}
+body.ap-view #filterBlocks .filter-block:nth-child(3n) .filter-pop{left:auto;right:0;}   /* last column opens leftwards */
+/* the table bar: pager | actions, always its own row */
+.ap-tablebar{position:relative;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-2) var(--sp-3);min-width:0;}
+.ap-pager{flex:none;min-width:0;}
+.ap-actions{display:flex;flex:none;flex-wrap:nowrap;}
+.ap-more-btn{display:none;align-items:center;gap:6px;flex:none;margin-left:auto;height:34px;padding:0 12px;border:1px solid var(--line-strong);border-radius:var(--r-sm);
+  background:var(--panel);font:inherit;font-size:var(--fs-xs);font-weight:600;color:var(--ink);cursor:pointer;}
+@container ap (min-width:1100px){
+  .ap-top{grid-template-areas:"title vendor" "search quick";}
+  .ap-search{justify-self:start;width:min(100%,clamp(420px,50cqi,760px));}
+  .ap-quick{justify-self:end;}
+  .ap-vendor label{font-family:'Cormorant Garamond',Georgia,serif;font-size:19px;font-weight:600;letter-spacing:.01em;text-transform:none;color:var(--s-900);}
+  body.ap-view #filterBlocks,body.ap-view #railAll:not(.m-open) #filterBlocks{grid-template-columns:repeat(5,minmax(0,1fr));}
+  body.ap-view #filterBlocks .filter-block:nth-child(3n) .filter-pop{left:0;right:auto;}
+  body.ap-view #filterBlocks .filter-block:nth-child(5n+4) .filter-pop,body.ap-view #filterBlocks .filter-block:nth-child(5n) .filter-pop{left:auto;right:0;}
 }
-@media (min-width:1700px){
+@container ap (min-width:1600px){
   .ap-drawer{right:auto;width:min(1500px,calc(100% - 2 * var(--sp-6)));}   /* big screens: a balanced panel, not a stretched one */
 }
-/* 900px and under: the toolbar scrolls with the page, the drawer opens in place, the actions fold into a menu */
-@media (max-width:900px){
-  .ap-toolbar{padding-right:0;}
-  .ap-search{flex:1 1 100%;max-width:none;min-width:0;}
-  .ap-bar > .ap-quick{flex:1 1 100%;flex-wrap:wrap;}
-  .ap-drawer{position:static;margin:0 0 var(--sp-2);animation:none;}
+@container ap (max-width:759.98px){
+  .ap-top{grid-template-areas:"title vbtn" "search search" "quick quick";}
+  .ap-top.v-open{grid-template-areas:"title vbtn" "vendor vendor" "search search" "quick quick";}
+  .ap-vbtn{display:inline-flex;}
+  .ap-vendor{display:none;justify-self:stretch;flex-wrap:wrap;padding:8px 10px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-md);box-shadow:var(--sh-xs);}
+  .ap-top.v-open .ap-vendor{display:flex;}
+  .ap-vendor label{display:none;}   /* the button above already says what it is */
+  .ap-vendor input{flex:1 1 180px;width:auto;}
+  .ap-vendor span{flex:1 1 100%;max-width:none;white-space:normal;}
+  .ap-quick{justify-self:stretch;}
   .ap-sec-dates .date-field,.ap-sec-dates .stats-window-field{flex:1 1 150px;}
   body.ap-view #filterBlocks,body.ap-view #railAll:not(.m-open) #filterBlocks{grid-template-columns:repeat(2,minmax(0,1fr));}
   body.ap-view #filterBlocks .filter-pop{position:static;min-width:0;}
   body.ap-view #filterBlocks .filter-block.open{grid-column:1/-1;}
-  .ap-tablebar{position:relative;}
-  .ap-pager{min-width:0;flex-wrap:wrap;}
-  .ap-more-btn{margin-left:auto;}
-  .ap-more-btn{display:inline-flex;align-items:center;gap:6px;flex:none;height:34px;padding:0 12px;border:1px solid var(--line-strong);border-radius:var(--r-sm);background:var(--panel);font:inherit;font-size:var(--fs-xs);font-weight:600;color:var(--ink);cursor:pointer;}
+  /* secondary table actions fold into a menu; the pager stays out */
+  .ap-pager{flex-wrap:wrap;}
+  .ap-more-btn{display:inline-flex;}
   .ap-actions{display:none;position:absolute;right:0;top:calc(100% + 6px);z-index:40;flex-direction:column;align-items:stretch;min-width:200px;padding:6px;
     background:var(--panel);border:1px solid var(--line-strong);border-radius:var(--r-md);box-shadow:var(--sh-lg);}
   .ap-actions.open{display:flex;}
   .ap-actions button{text-align:left;}
+}
+/* phones / small tablets: the toolbar scrolls with the page (see .grid-toolbar), so the drawer opens in place */
+@media (max-width:900px){
+  .ap-toolbar{padding-right:0;}
+  .ap-drawer{position:static;margin:0 0 var(--sp-2);animation:none;}
 }
