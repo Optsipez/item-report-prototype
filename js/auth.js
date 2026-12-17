@@ -171,7 +171,7 @@ function accSheet(){
   if(h === '' || h === 'dashboard') return 'dashboard';
   if(h.indexOf('item=') === 0 || h === 'lookup') return 'lookup';
   if(h.indexOf('po=') === 0 || h.indexOf('podata') === 0) return 'podata';
-  return { pictures: 'gallery', simpim: 'simpim', options: 'options', sales: 'sales', compare: 'compare', trip: 'trip', cpcfix: 'cpcfix', salessum: 'salessum', review: 'review' }[h] || 'all';
+  return { pictures: 'gallery', simpim: 'simpim', options: 'options', sales: 'sales', compare: 'compare', trip: 'trip', cpcfix: 'cpcfix', salessum: 'salessum', review: 'review', ranges: 'ranges' }[h] || 'all';
 }
 const ACC_VENDOR_KEY = { all: 'all.c.vendorname', podata: 'podata.c.vendorname', lookup: 'lookup.f.vendorname' };
 function canSeeVendorName(){ const s = accSheet(); return CURRENT_ROLE === 'admin' || canSeeAcc(ACC_VENDOR_KEY[s] || s + '.vendorname'); }
@@ -222,6 +222,7 @@ const ACC_TREE = [
     cols: () => typeof TRIP_COLS === 'undefined' ? [] : [{ title: 'Columns (page, Excel and PDF; the item code always shows)', cols: TRIP_COLS.map(([k, l]) => ['trip.c.' + k, l]) },
       { title: 'Vendor names', cols: [['trip.vendorname', 'Vendor name in the heading and the exports']] }] },
   { k: 'review', label: 'Product Review', items: [['export', 'Export to Excel button']] },
+  { k: 'ranges', label: 'Range Name Checker', items: [] },
   { k: 'podata', label: 'PO Data', items: [['po', 'PO page (opened by clicking a PO)']],
     cols: () => typeof PO_COLS === 'undefined' ? [] : [{ title: 'Columns (PO Data and the PO page)', cols: PO_COLS.filter(([k]) => k !== 'po' && k !== 'item').map(([k, l]) => ['podata.c.' + k, l]) },
       { title: 'Vendor names', cols: [['podata.c.vendorname', 'Vendor name on vendor total rows and the PO page']] }] },
@@ -376,6 +377,7 @@ const PRIMARY_VIEWS = [
   { label: 'Pictures',         desc: 'Item pictures with stock and orders, by filter', hash: 'pictures', roles: ['buyer', 'manager', 'ceo'] },
   { label: 'Trip Requirement', desc: 'Plan the next order with a vendor',            hash: 'trip',      roles: ['buyer', 'manager', 'ceo'] },
   { label: 'Product Review',   desc: 'Items received or sold between two dates: sold, margin, recovery', hash: 'review', roles: ['buyer', 'manager', 'ceo'] },
+  { label: 'Range Name Checker', desc: 'Check a new range name is free, then claim it', hash: 'ranges', roles: ['buyer', 'manager', 'ceo'] },
   { label: 'Item Lookup',      desc: 'Everything about a single item',               hash: 'lookup',    roles: ['buyer', 'manager', 'ceo'] },
   { label: 'PO Data',          desc: 'Every open purchase order, by vendor',         hash: 'podata',    roles: ['buyer', 'manager', 'ceo'] },
   { label: 'CPC Corrections',  desc: 'Items whose CPC should change, for updating',  hash: 'cpcfix',    roles: ['buyer', 'manager', 'ceo'], only: () => canSeeCpcFix() },
