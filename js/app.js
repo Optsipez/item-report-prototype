@@ -4418,6 +4418,7 @@ function apPlaceFilters(isAll){
   document.body.classList.toggle('ap-view', isAll);
   if(!isAll) apDrawer(false);
 }
+wireVendorLookup(document.getElementById('apVendorIn'), document.getElementById('apVendorOut'));   // the Menu's vendor lookup, on All Products too (user, 17-Dec-2026)
 function apDrawer(open){
   const d = document.getElementById('apDrawer'), b = document.getElementById('apFiltersBtn');
   if(!d || d.hidden === !open) return;

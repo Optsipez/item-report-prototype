@@ -49,6 +49,20 @@ const EXPORT_PASSWORD = 'export@2xl';
 // local copy, PHP down) everyone with a valid password gets in. Like the
 // passwords, a gate, not real security.
 const ACCESS_URL = 'access.php';
+// Vendor code -> name lookup (Menu tiles screen + top of All Products, user 15/17-Dec-2026): one exact code, one name,
+// for EVERYONE -- buyers included, even with every Vendor names switch off.
+function wireVendorLookup(vin, vout){
+  if(!vin || !vout) return;
+  vin.oninput = () => {
+    const q = vin.value.trim().toUpperCase(), code = /^\d+$/.test(q) ? 'V' + q.padStart(4, '0') : q;   // "1892" finds V1892
+    if(!q){ vout.textContent = ''; vout.className = ''; return; }
+    if(typeof VENDOR_CODE_TO_NAME === 'undefined'){ vout.textContent = 'Still loading the data…'; vout.className = 'none'; return; }
+    const name = VENDOR_CODE_TO_NAME[code];
+    vout.textContent = name ? code + ' · ' + name : 'No vendor with code ' + q;
+    vout.className = name ? 'hit' : 'none';
+  };
+  vin.oninput();
+}
 function checkAccess(id){
   return fetch(ACCESS_URL + '?id=' + encodeURIComponent(id), { cache: 'no-store' })
     .then(r => { if(!r.ok) throw 0; return r.json(); }).catch(() => ({ allowed: true, offline: true }));   // offline: no answer, keep the switches already held
@@ -410,18 +424,7 @@ function renderPrimaryOverlay(){
   }));
   // Vendor code -> name box above the tiles (user, 15-Dec-2026): one exact code, one name, for EVERYONE --
   // buyers included, even with every Vendor names switch off; that's the one place they may see a name.
-  const vbox = document.getElementById('primaryVendor'), vin = document.getElementById('primaryVendorIn'), vout = document.getElementById('primaryVendorOut');
-  if(vbox){
-    vin.oninput = () => {
-      const q = vin.value.trim().toUpperCase(), code = /^\d+$/.test(q) ? 'V' + q.padStart(4, '0') : q;   // "1892" finds V1892
-      if(!q){ vout.textContent = ''; vout.className = ''; return; }
-      if(typeof VENDOR_CODE_TO_NAME === 'undefined'){ vout.textContent = 'Still loading the data…'; vout.className = 'none'; return; }
-      const name = VENDOR_CODE_TO_NAME[code];
-      vout.textContent = name ? code + ' · ' + name : 'No vendor with code ' + q;
-      vout.className = name ? 'hit' : 'none';
-    };
-    vin.oninput();
-  }
+  wireVendorLookup(document.getElementById('primaryVendorIn'), document.getElementById('primaryVendorOut'));
   const greet = document.getElementById('primaryGreeting');
   if(greet) greet.textContent = pickGreeting();
   const date = document.getElementById('primaryDate');

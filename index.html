@@ -281,6 +281,7 @@
            2) the Advanced filters drawer (#railAll is moved in by setView, the sales window + dates sit beside it);
            3) the table bar: pager on the left, table actions on the right; 4) the active-filter chips -->
       <div class="grid-toolbar ap-toolbar">
+        <div class="ap-vendor"><label for="apVendorIn">Vendor Lookup</label><input id="apVendorIn" type="text" placeholder="Vendor code, e.g. V1892" autocomplete="off" spellcheck="false"><span id="apVendorOut" aria-live="polite"></span></div>
         <div class="ap-bar">
           <div class="ap-search tool-box">
             <label class="grid-item-search" title="Find an item and filter the grid to it">
@@ -542,12 +543,12 @@ function loadData(files){ files.forEach(function(f){ if(ADMIN_LITE && /js\/(bran
   document.write('<script src="' + (IS_OC ? 'oc/' : '') + f + '"><\/script>'); }); }
 if(ADMIN_LITE) document.write('<script>var BRANCH_MONTHLY_SOLD_BY_ITEM = {}, WEEKLY_SOLD_BY_ITEM = {}, BRANCH_WEEKLY_SOLD_BY_ITEM = {}, LEAD_TIMES = { overall: 0, vendors: {} },' +
   ' SALES_DEPTS = [], SALES_STORES = [], SALES_DEPT_ROWS = [], SALES_DEPT_LYTD = [], SALES_DAY_GP = {}, ITEM_ATTRS = {}, CPC_FIX = [];<\/script>');
-loadData(['js/data.js?v=202612161306', 'js/branch-monthly.js?v=202612161306', 'js/sales-weekly.js?v=202612161306']);
+loadData(['js/data.js?v=202612170832', 'js/branch-monthly.js?v=202612170832', 'js/sales-weekly.js?v=202612170832']);
 document.write('<script src="po-data.php' + (IS_OC ? '?biz=oc' : '') + '"><\/script>');   // the admin's last PO upload if newer (po-upload.php)
 </script>
-<script>if(typeof PO_LINES === 'undefined') loadData(['js/po-data.js?v=202612161306']);</script>
-<script>loadData(['js/lead-times.js?v=202612161306', 'js/sales-values.js?v=202612161306', 'js/sales-dept.js?v=202612161306', 'js/sales-only.js?v=202612161306',
-  'js/item-attrs.js?v=202612161306', 'js/stock-ledger.js?v=202612161306', 'js/cpc-fix.js?v=202612161306', 'js/cdgsp.js?v=202612161306', 'js/img-index.js?v=202612161306']);</script>
+<script>if(typeof PO_LINES === 'undefined') loadData(['js/po-data.js?v=202612170832']);</script>
+<script>loadData(['js/lead-times.js?v=202612170832', 'js/sales-values.js?v=202612170832', 'js/sales-dept.js?v=202612170832', 'js/sales-only.js?v=202612170832',
+  'js/item-attrs.js?v=202612170832', 'js/stock-ledger.js?v=202612170832', 'js/cpc-fix.js?v=202612170832', 'js/cdgsp.js?v=202612170832', 'js/img-index.js?v=202612170832']);</script>
 <script src="js/app.js"></script>
 <script src="js/dashboard.js"></script>
 <script src="js/po-upload.js"></script>
