@@ -11,10 +11,11 @@
    ============================================================ */
 const RN_URL = 'range-names.php' + (IS_OC ? '?biz=oc' : '');
 const RN_REMOVERS = ['3111'];
-const RN_POLL_MS = 10000, RN_SHOW_MAX = 500;
+const RN_POLL_MS = 10000, RN_PAGE = 50;
 let rnList = [], rnRev = -1, rnLoaded = false, rnError = '';
-let rnState = { step: 'type', name: '', note: '' };   // step: type -> free (confirm) | taken
-let rnFilter = { q: '', from: '', to: '', data: false };
+// step: type -> checking -> free (confirm) -> saving -> added | taken | raced (claimed by someone else mid-confirm) | invalid
+let rnState = { step: 'type', name: '' };
+let rnFilter = { q: '', from: '', to: '', data: false }, rnSort = { k: 'at', dir: -1 }, rnPage = 0, rnStale = false;
 let rnPollTimer = null, rnDataIdx = null;
 
 const rnClean = s => String(s || '').replace(/\s+/g, ' ').trim();
@@ -71,23 +72,25 @@ function rnSimilar(name){
   rnDataNames().forEach((e, dk) => { if(rnNear(k, dk)) out.push(e.name); });
   return [...new Set(out)].slice(0, 6);
 }
+// "was added by X on date" / "is used on N items in the item data"
 function rnTakenText(f){
   return f.kind === 'claimed'
-    ? 'was added by <b>' + rnEsc(f.entry.by) + '</b> on ' + rnEsc(rnWhen(f.entry.at))
-    : 'is already used in the item data (' + f.entry.items + ' item' + (f.entry.items === 1 ? '' : 's') + ')';
+    ? 'Claimed by <b>' + rnEsc(f.entry.by) + '</b> on ' + rnEsc(rnWhen(f.entry.at)) + '.'
+    : 'Already used on <b>' + f.entry.items.toLocaleString() + ' item' + (f.entry.items === 1 ? '' : 's') + '</b> in the item data.';
 }
 
 function rnLoad(quiet){
+  const hadErr = rnError;
   return fetch(RN_URL + (RN_URL.includes('?') ? '&' : '?') + 'since=' + rnRev, { cache: 'no-store' })
     .then(r => { if(!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-    .then(j => { rnLoaded = true; rnError = ''; if(!j.same){ rnList = j.names || []; rnRev = j.rev; rnChanged(); } })
-    .catch(() => { rnError = 'Could not reach the server, so the claimed list may be out of date. It will retry.'; if(!quiet) rnRender(); });
+    .then(j => { rnLoaded = true; rnError = ''; if(!j.same){ rnList = j.names || []; rnRev = j.rev; rnChanged(); } else if(hadErr) rnRender(); })
+    .catch(() => { const was = rnError; rnError = 'Could not reach the server, so the register may be out of date. Retrying every 10 seconds.'; if(!quiet || !was) rnRender(); });
 }
 // a fresh list arrived: if the name being confirmed was just taken by someone else, say so
 function rnChanged(){
   if(rnState.step === 'free'){
     const f = rnFind(rnState.name);
-    if(f){ rnState = { step: 'taken', name: rnState.name, note: 'Someone else just took it: “' + rnEsc(rnState.name) + '” ' + rnTakenText(f) + '. Please choose a new one.' }; }
+    if(f) rnState = { step: 'raced', name: rnState.name, f };
   }
   rnRender();
 }
@@ -103,130 +106,176 @@ function renderRangeNames(){
   rnRender();
   rnLoad(false).finally(rnPoll);
 }
+
+// ---- the check card ----
+const rnPill = (cls, txt) => '<span class="rn-pill ' + cls + '">' + txt + '</span>';
+function rnResultHtml(){
+  const s = rnState, nm = '“' + rnEsc(s.f ? s.f.entry.name : s.name) + '”';
+  if(s.step === 'checking') return '<div class="rn-result info">' + rnPill('info', 'Checking') + '<p>Checking ' + nm + ' against the latest register…</p></div>';
+  if(s.step === 'invalid') return '<div class="rn-result bad">' + rnPill('bad', 'Not allowed') + '<p>A range name is 1 to 60 characters, without &lt; &gt; " or \\.</p></div>';
+  if(s.step === 'taken') return '<div class="rn-result bad">' + rnPill('bad', 'Taken') + '<p><b>' + nm + '</b> is not available. ' + rnTakenText(s.f) + ' Choose a different name.</p></div>';
+  if(s.step === 'raced') return '<div class="rn-result bad raced">' + rnPill('bad', 'Claimed by someone else') +
+    '<p>Another buyer claimed <b>' + nm + '</b> while you were confirming it. ' + rnTakenText(s.f) + ' Choose a different name.</p></div>';
+  if(s.step === 'added') return '<div class="rn-result ok">' + rnPill('ok', 'Claimed') + '<p><b>' + nm + '</b> is now in the register under your name. You can give it to data entry.</p></div>';
+  if(s.step !== 'free' && s.step !== 'saving') return '';
+  const sim = rnSimilar(s.name), saving = s.step === 'saving';
+  return '<div class="rn-result ok">' + rnPill('ok', 'Available') + '<p><b>' + nm + '</b> is free. Type it again to confirm, then claim it.</p></div>' +
+    (rnStale ? '<div class="rn-result warn"><p>The register could not be refreshed just now. The server still refuses a name that is already taken when you claim it.</p></div>' : '') +
+    (sim.length ? '<div class="rn-result warn">' + rnPill('warn', 'Similar names') + '<p>One letter away from: ' + sim.map(n => '<b class="rn-sim">' + rnEsc(n) + '</b>').join(' ') +
+      '<br>Make sure it is not the same range. You can still claim it.</p></div>' : '') +
+    '<div class="rn-confirm"><label class="rn-field"><span>Confirm range name</span><input id="rnConfirm" type="text" maxlength="60" autocomplete="off" spellcheck="false" placeholder="Type the name again"' + (saving ? ' disabled' : '') + '></label>' +
+      '<button type="button" id="rnAdd" class="rn-btn primary" disabled>' + (saving ? 'Claiming…' : 'Claim name') + '</button>' +
+      '<button type="button" id="rnCancel" class="rn-btn"' + (saving ? ' disabled' : '') + '>Cancel</button></div>' +
+    '<p class="rn-hint" id="rnConfirmHint">Pasting is turned off here: type it again so a typo can’t slip through.</p>' +
+    (s.err ? '<div class="rn-result bad">' + rnPill('bad', 'Not saved') + '<p>' + rnEsc(s.err) + '</p></div>' : '');
+}
 function rnRender(){
   const root = document.getElementById('rangeRoot');
   if(!root) return;
-  const s = rnState, inp = document.getElementById('rnName'), keepName = inp ? inp.value : s.name, conf = document.getElementById('rnConfirm');
+  const inp = document.getElementById('rnName'), keepName = inp ? inp.value : rnState.name, conf = document.getElementById('rnConfirm');
   const keepConf = conf ? conf.value : '', focus = document.activeElement && document.activeElement.id;
-  let msg = '';
-  if(s.step === 'taken') msg = '<div class="rn-msg bad" role="alert"><b>This range name exists.</b> ' + s.note + '</div>';
-  if(s.step === 'free'){
-    const sim = rnSimilar(s.name);
-    msg = '<div class="rn-msg ok" role="status"><b>“' + rnEsc(s.name) + '” is free.</b> Type it again below to confirm, then add it.</div>' +
-      (sim.length ? '<div class="rn-msg warn">Close to existing name' + (sim.length > 1 ? 's' : '') + ': <b>' + sim.map(rnEsc).join('</b>, <b>') + '</b>. Make sure it is not the same range.</div>' : '') +
-      '<div class="rn-row"><label class="rn-field"><span>Confirm range name</span><input id="rnConfirm" type="text" maxlength="60" autocomplete="off" spellcheck="false" placeholder="Type it again"></label>' +
-      '<button type="button" id="rnAdd" class="rn-btn primary" disabled>Add range name</button><button type="button" id="rnCancel" class="rn-btn">Cancel</button></div>';
-  }
-  if(s.step === 'added') msg = '<div class="rn-msg ok" role="status"><b>Added.</b> ' + s.note + '</div>';
+  const checking = rnState.step === 'checking', biz = IS_OC ? 'OC Home' : '2XL';
   root.innerHTML =
-    '<div class="dash-hero"><div class="dash-hero-line"><div class="dash-date">Range Name Checker</div>' +
-      '<h1 class="dash-greet">Is this range name free?</h1>' +
-      '<p class="dash-sub">Check a new range name before giving it to data entry. It is checked against every range name in the item data and every name added here' + (IS_OC ? ' for OC Home' : ' for 2XL') + '.</p></div></div>' +
-    (rnError ? '<div class="rn-msg warn">' + rnEsc(rnError) + '</div>' : '') +
-    '<section class="rn-card"><h2>Check a range name</h2>' +
-      '<div class="rn-row"><label class="rn-field"><span>Range name</span><input id="rnName" type="text" maxlength="60" autocomplete="off" spellcheck="false" placeholder="e.g. Rafa"></label>' +
-      '<button type="button" id="rnCheck" class="rn-btn primary"' + (rnLoaded ? '' : ' disabled title="Loading the list…"') + '>Check</button></div>' +
-      msg +
+    '<header class="rn-head"><div><h1>Range Name Checker</h1><p>Check availability before assigning a new range name to a product.</p></div>' +
+      '<span class="rn-biz" title="2XL and OC Home keep separate registers">' + biz + ' register</span></header>' +
+    '<section class="rn-card rn-checkcard" aria-labelledby="rnCheckH">' +
+      '<div class="rn-main"><h2 id="rnCheckH">Check name availability</h2>' +
+        '<div class="rn-form"><label class="rn-field"><span>Proposed range name</span><input id="rnName" type="text" maxlength="60" autocomplete="off" spellcheck="false" placeholder="e.g. Rafa"></label>' +
+        '<button type="button" id="rnCheck" class="rn-btn primary"' + (rnLoaded && !checking ? '' : ' disabled') + '>' + (checking ? 'Checking…' : rnLoaded ? 'Check availability' : 'Loading…') + '</button></div>' +
+        '<div class="rn-results" aria-live="polite">' + rnResultHtml() + '</div></div>' +
+      '<aside class="rn-info"><h3>What gets checked</h3><ul>' +
+        '<li>Range names already on items in the ' + biz + ' item data <b>(' + rnDataNames().size.toLocaleString() + ')</b></li>' +
+        '<li>Names claimed by buyers in this register <b>(' + (rnLoaded ? rnList.length.toLocaleString() : '…') + ')</b></li>' +
+        '<li>Capitals and extra spaces are ignored: “Rafa” and “ RAFA ” are the same name</li>' +
+        '<li>Names one letter apart are flagged so you can double-check</li></ul></aside>' +
     '</section>' +
     rnListHtml();
-  const ni = document.getElementById('rnName'); ni.value = keepName;
+  document.getElementById('rnName').value = keepName;
   const ci = document.getElementById('rnConfirm'); if(ci) ci.value = keepConf;
-  if(focus && document.getElementById(focus)) document.getElementById(focus).focus();
+  if(focus && document.getElementById(focus) && !document.getElementById(focus).disabled) document.getElementById(focus).focus();
   rnWire();
   rnSyncAdd();
 }
-function rnListHtml(){
+
+// ---- the register ----
+function rnRows(){
   const f = rnFilter, q = rnKey(f.q);
-  let rows = rnList.slice().reverse().filter(e => (!q || rnKey(e.name).includes(q)) && (!f.from || rnDay(e.at) >= f.from) && (!f.to || rnDay(e.at) <= f.to));
-  const nAdded = rows.length;
-  let dataRows = [];
-  if(f.data && !f.from && !f.to){
-    rnDataNames().forEach((e, k) => { if(!q || k.includes(q)) dataRows.push(e); });
-    dataRows.sort((a, b) => a.name.localeCompare(b.name));
-  }
-  const total = nAdded + dataRows.length, shown = Math.min(total, RN_SHOW_MAX), rm = rnCanRemove();
-  const body = rows.slice(0, RN_SHOW_MAX).map(e =>
-      '<tr><td class="rn-n">' + rnEsc(e.name) + '</td><td>' + rnEsc(e.by) + '</td><td class="rn-d">' + rnEsc(rnWhen(e.at)) + '</td>' +
-      (rm ? '<td class="rn-x"><button type="button" class="rn-btn danger sm" data-rm="' + rnEsc(e.name) + '">Remove</button></td>' : '') + '</tr>').join('') +
-    dataRows.slice(0, Math.max(0, RN_SHOW_MAX - nAdded)).map(e =>
-      '<tr class="rn-data"><td class="rn-n">' + rnEsc(e.name) + '</td><td>Item data · ' + e.items + ' item' + (e.items === 1 ? '' : 's') + '</td><td class="rn-d">—</td>' + (rm ? '<td></td>' : '') + '</tr>').join('');
-  return '<section class="rn-card"><div class="rn-list-head"><h2>Range names added</h2><span class="rn-count">' +
-      (total > shown ? 'Showing ' + shown + ' of ' + total.toLocaleString() : total.toLocaleString() + ' name' + (total === 1 ? '' : 's')) + '</span></div>' +
-    '<div class="rn-row rn-filters">' +
-      '<label class="rn-field"><span>Search</span><input id="rnQ" type="search" placeholder="Part of a name" value="' + rnEsc(f.q) + '"></label>' +
-      '<label class="rn-field rn-date"><span>Added from</span><input id="rnFrom" type="date" value="' + f.from + '"></label>' +
-      '<label class="rn-field rn-date"><span>Added to</span><input id="rnTo" type="date" value="' + f.to + '"></label>' +
-      '<label class="rn-check" title="Also list the range names already in the item data (they have no buyer or date, so a date search leaves them out)"><input id="rnData" type="checkbox"' + (f.data ? ' checked' : '') + '> Include item data names</label>' +
-      ((f.q || f.from || f.to) ? '<button type="button" id="rnClear" class="rn-btn">Clear</button>' : '') +
-    '</div>' +
-    (total ? '<div class="rn-table-wrap"><table class="rn-table"><thead><tr><th>Range name</th><th>Added by</th><th>Date added</th>' + (rm ? '<th></th>' : '') + '</tr></thead><tbody>' + body + '</tbody></table></div>'
-      : '<p class="rn-empty">' + (rnLoaded ? (rnList.length ? 'No range names match.' : 'No range names added yet.') : 'Loading…') + '</p>') +
-  '</section>';
+  const rows = rnList.filter(e => (!q || rnKey(e.name).includes(q)) && (!f.from || rnDay(e.at) >= f.from) && (!f.to || rnDay(e.at) <= f.to))
+    .map(e => ({ name: e.name, src: 'Buyer', by: e.by, at: e.at }));
+  if(f.data && !f.from && !f.to) rnDataNames().forEach((e, k) => { if(!q || k.includes(q)) rows.push({ name: e.name, src: 'Item Data', by: '', at: '', items: e.items }); });
+  const { k, dir } = rnSort;
+  rows.sort((a, b) => {
+    if(k === 'at' || k === 'by'){ if(!a[k] !== !b[k]) return a[k] ? -1 : 1; }   // blanks (item data) always last
+    const c = k === 'at' ? (a.at < b.at ? -1 : a.at > b.at ? 1 : 0) : String(a[k]).localeCompare(String(b[k]), undefined, { sensitivity: 'base', numeric: true });
+    return c * dir || a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+  });
+  return rows;
 }
+function rnListHtml(){
+  const f = rnFilter, filtered = !!(f.q || f.from || f.to), rm = rnCanRemove();
+  const rows = rnLoaded ? rnRows() : [], total = rows.length, pages = Math.max(1, Math.ceil(total / RN_PAGE));
+  if(rnPage >= pages) rnPage = pages - 1;
+  const start = rnPage * RN_PAGE, slice = rows.slice(start, start + RN_PAGE);
+  const th = (k, l) => { const on = rnSort.k === k; return '<th' + (on ? ' aria-sort="' + (rnSort.dir > 0 ? 'ascending' : 'descending') + '"' : '') + '><button type="button" class="rn-sort' + (on ? ' on' : '') + '" data-sort="' + k + '">' + l +
+    '<span class="rn-sort-i" aria-hidden="true">' + (on ? (rnSort.dir > 0 ? '▲' : '▼') : '↕') + '</span></button></th>'; };
+  const body = slice.map(r => '<tr' + (r.src === 'Item Data' ? ' class="rn-data"' : '') + '><td class="rn-n">' + rnEsc(r.name) + '</td>' +
+      '<td><span class="rn-src ' + (r.src === 'Buyer' ? 'buyer' : 'data') + '"' + (r.items ? ' title="Used on ' + r.items + ' item' + (r.items === 1 ? '' : 's') + '"' : '') + '>' + r.src + '</span></td>' +
+      '<td>' + rnEsc(r.by) + '</td><td class="rn-d">' + (r.at ? rnEsc(rnWhen(r.at)) : '') + '</td>' +
+      (rm ? '<td class="rn-x">' + (r.src === 'Buyer' ? '<button type="button" class="rn-btn danger sm" data-rm="' + rnEsc(r.name) + '">Remove</button>' : '') + '</td>' : '') + '</tr>').join('');
+  let content;
+  if(!rnLoaded) content = '<div class="rn-empty">' + (rnError ? 'The register could not be loaded. Retrying…' : 'Loading the register…') + '</div>';
+  else if(!total) content = '<div class="rn-empty">' + (filtered ? 'No range names match your search' + (f.from || f.to ? ' and dates' : '') + '.' : 'No range names have been claimed yet.') + '</div>';
+  else content = '<div class="rn-table-wrap"><table class="rn-table"><thead><tr>' + th('name', 'Range Name') + th('src', 'Source') + th('by', 'Added By') + th('at', 'Date Added') + (rm ? '<th class="rn-x">Action</th>' : '') +
+      '</tr></thead><tbody>' + body + '</tbody></table></div>' +
+    '<div class="rn-foot"><span>' + (total > RN_PAGE ? 'Showing ' + (start + 1).toLocaleString() + '–' + Math.min(start + RN_PAGE, total).toLocaleString() + ' of ' + total.toLocaleString() : total.toLocaleString() + ' name' + (total === 1 ? '' : 's')) + '</span>' +
+      (pages > 1 ? '<span class="rn-pager"><button type="button" class="rn-btn sm" id="rnPrev"' + (rnPage ? '' : ' disabled') + '>Previous</button><span>Page ' + (rnPage + 1) + ' of ' + pages + '</span>' +
+        '<button type="button" class="rn-btn sm" id="rnNext"' + (rnPage < pages - 1 ? '' : ' disabled') + '>Next</button></span>' : '') + '</div>';
+  return '<section class="rn-card" id="rnRegister" aria-labelledby="rnRegH">' +
+    '<div class="rn-reghead"><h2 id="rnRegH">Range Name Register</h2><div class="rn-stat"><b>' + (rnLoaded ? rnList.length.toLocaleString() : '–') + '</b><span>name' + (rnList.length === 1 ? '' : 's') + ' claimed</span></div></div>' +
+    (rnError ? '<div class="rn-result warn rn-banner"><p>' + rnEsc(rnError) + '</p></div>' : '') +
+    '<div class="rn-tools">' +
+      '<label class="rn-field rn-search"><span>Search</span><input id="rnQ" type="search" placeholder="Search range names" value="' + rnEsc(f.q) + '"></label>' +
+      '<div class="rn-field rn-range" role="group" aria-labelledby="rnRangeL"><span id="rnRangeL">Date added</span><div class="rn-range-box">' +
+        '<input id="rnFrom" type="date" aria-label="Added from" value="' + f.from + '"><span aria-hidden="true">to</span><input id="rnTo" type="date" aria-label="Added to" value="' + f.to + '"></div></div>' +
+      '<label class="rn-check' + (f.from || f.to ? ' off' : '') + '" title="' + (f.from || f.to ? 'Item data names have no claim date, so a date search leaves them out' : 'Also list the range names already used in the item data') + '"><input id="rnData" type="checkbox"' + (f.data ? ' checked' : '') + '> Include item data names</label>' +
+      (filtered ? '<button type="button" id="rnClear" class="rn-btn ghost">Clear filters</button>' : '') +
+    '</div>' + content + '</section>';
+}
+
 function rnSyncAdd(){
   const c = document.getElementById('rnConfirm'), b = document.getElementById('rnAdd');
   if(!c || !b) return;
   const same = rnClean(c.value) !== '' && rnKey(c.value) === rnKey(rnState.name);
-  b.disabled = !same;
+  b.disabled = !same || rnState.step === 'saving';
   c.classList.toggle('mismatch', rnClean(c.value) !== '' && !same);
   b.title = same ? '' : 'Type the same range name again to confirm';
 }
 function rnCheck(){
   const name = rnClean(document.getElementById('rnName').value);
   if(!name) return;
-  if(name.length > 60 || /[<>"\\]/.test(name)){ rnState = { step: 'taken', name, note: 'A range name is 1 to 60 characters, without &lt; &gt; " or \\.' }; rnRender(); return; }
+  if(name.length > 60 || /[<>"\\]/.test(name)){ rnState = { step: 'invalid', name }; rnRender(); return; }
+  rnState = { step: 'checking', name }; rnRender();
   rnLoad(true).finally(() => {   // check against the very latest list
+    if(rnState.step !== 'checking' || rnState.name !== name) return;   // the name was edited meanwhile
+    rnStale = !!rnError;
     const f = rnFind(name);
-    rnState = f ? { step: 'taken', name, note: '“' + rnEsc(f.entry.name) + '” ' + rnTakenText(f) + '. Select a new one.' } : { step: 'free', name, note: '' };
+    rnState = f ? { step: 'taken', name, f } : { step: 'free', name };
     rnRender();
-    const c = document.getElementById('rnConfirm'); if(c) c.focus();
+    const c = document.getElementById('rnConfirm'); if(c) c.focus(); else document.getElementById('rnName').focus();
   });
 }
 function rnAdd(){
-  const b = document.getElementById('rnAdd'); if(b){ b.disabled = true; b.textContent = 'Adding…'; }
   const name = rnState.name;
+  rnState = { step: 'saving', name }; rnRender();
   fetch(RN_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store',
     body: JSON.stringify({ action: 'add', id: CURRENT_EMPLOYEE_ID, by: CURRENT_EMPLOYEE_NAME || CURRENT_EMPLOYEE_ID, name }) })
     .then(r => r.json().then(j => ({ status: r.status, j })))
     .then(({ status, j }) => {
       if(status === 409 && j.exists){
-        rnState = { step: 'taken', name, note: 'Someone else just took it: “' + rnEsc(j.entry.name) + '” was added by <b>' + rnEsc(j.entry.by) + '</b> on ' + rnEsc(rnWhen(j.entry.at)) + '. Please choose a new one.' };
+        rnState = { step: 'raced', name, f: { kind: 'claimed', entry: j.entry } };
         return rnLoad(true).then(rnRender);
       }
-      if(!j.ok) throw new Error(j.error || 'Could not add it');
-      rnList = j.names; rnRev = j.rev;
-      rnState = { step: 'added', name: '', note: '“' + rnEsc(j.entry.name) + '” is now on the list under your name. Give it to data entry.' };
+      if(!j.ok) throw new Error(j.error || 'Could not claim it');
+      rnList = j.names; rnRev = j.rev; rnError = '';
+      rnState = { step: 'added', name, f: { kind: 'claimed', entry: j.entry } };
       document.getElementById('rnName').value = '';
       rnRender();
     })
-    .catch(e => { rnState.note = ''; rnError = e.message || 'Could not add it. Please try again.'; rnRender(); });
+    .catch(e => { rnState = { step: 'free', name, err: (e && e.message && !/JSON|fetch/i.test(e.message) ? e.message : 'Could not reach the server') + '. Your name was not claimed; please try again.' }; rnRender(); });
 }
 async function rnRemove(name){
-  if(!(await uiConfirm('Remove range name?', '“' + name + '” will be taken off the list, so anyone can use it again.', { ok: 'Remove', danger: true }))) return;
+  if(!(await uiConfirm('Remove range name?', '“' + name + '” will be taken off the register, so anyone can claim it again.', { ok: 'Remove', danger: true }))) return;
   fetch(RN_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store', body: JSON.stringify({ action: 'remove', id: CURRENT_EMPLOYEE_ID, name }) })
     .then(r => r.json())
-    .then(j => { if(!j.ok) throw new Error(j.error || 'Could not remove it'); rnList = j.names; rnRev = j.rev; rnError = ''; rnRender(); })
-    .catch(e => { rnError = e.message; rnRender(); });
+    .then(j => { if(!j.ok) throw new Error(j.error || 'Could not remove it'); rnList = j.names; rnRev = j.rev; rnError = ''; rnRender(); if(typeof uiToast === 'function') uiToast('“' + name + '” removed', 'good'); })
+    .catch(e => { rnError = e.message || 'Could not remove it'; rnRender(); });
 }
 function rnWire(){
   const $ = id => document.getElementById(id);
   $('rnCheck').onclick = rnCheck;
-  $('rnName').onkeydown = e => { if(e.key === 'Enter'){ e.preventDefault(); rnCheck(); } };
-  $('rnName').oninput = () => { if(rnState.step !== 'type'){ rnState = { step: 'type', name: '', note: '' }; rnRender(); } };
+  $('rnName').onkeydown = e => { if(e.key === 'Enter'){ e.preventDefault(); if(!$('rnCheck').disabled) rnCheck(); } };
+  $('rnName').oninput = () => { if(rnState.step !== 'type'){ rnState = { step: 'type', name: '' }; rnRender(); } };
   if($('rnConfirm')){
     $('rnConfirm').oninput = rnSyncAdd;
     $('rnConfirm').onkeydown = e => { if(e.key === 'Enter' && !$('rnAdd').disabled){ e.preventDefault(); rnAdd(); } };
     $('rnConfirm').onpaste = e => e.preventDefault();   // typed again, like a password
+    $('rnConfirm').ondrop = e => e.preventDefault();
     $('rnAdd').onclick = rnAdd;
-    $('rnCancel').onclick = () => { rnState = { step: 'type', name: '', note: '' }; rnRender(); $('rnName').focus(); };
+    $('rnCancel').onclick = () => { rnState = { step: 'type', name: '' }; rnRender(); $('rnName').focus(); };
   }
-  const relist = () => { const sec = document.querySelector('#rangeRoot .rn-card:last-child'), f = document.activeElement && document.activeElement.id;
-    sec.outerHTML = rnListHtml(); rnWire(); if(f && $(f)){ $(f).focus(); if($(f).type === 'search'){ const v = $(f).value; $(f).setSelectionRange(v.length, v.length); } } };
-  $('rnQ').oninput = e => { rnFilter.q = e.target.value; relist(); };
-  $('rnFrom').onchange = e => { rnFilter.from = e.target.value; relist(); };
-  $('rnTo').onchange = e => { rnFilter.to = e.target.value; relist(); };
-  $('rnData').onchange = e => { rnFilter.data = e.target.checked; relist(); };
-  if($('rnClear')) $('rnClear').onclick = () => { rnFilter = { q: '', from: '', to: '', data: rnFilter.data }; relist(); };
+  const relist = keepFocus => { const f = keepFocus && document.activeElement && document.activeElement.id;
+    $('rnRegister').outerHTML = rnListHtml(); rnWire();
+    if(f && $(f)){ $(f).focus(); if($(f).type === 'search'){ const v = $(f).value; $(f).setSelectionRange(v.length, v.length); } } };
+  $('rnQ').oninput = e => { rnFilter.q = e.target.value; rnPage = 0; relist(true); };
+  $('rnFrom').onchange = e => { rnFilter.from = e.target.value; rnPage = 0; relist(true); };
+  $('rnTo').onchange = e => { rnFilter.to = e.target.value; rnPage = 0; relist(true); };
+  $('rnData').onchange = e => { rnFilter.data = e.target.checked; rnPage = 0; relist(true); };
+  if($('rnClear')) $('rnClear').onclick = () => { rnFilter = { q: '', from: '', to: '', data: rnFilter.data }; rnPage = 0; relist(); $('rnQ').focus(); };
+  if($('rnPrev')) $('rnPrev').onclick = () => { rnPage--; relist(); $('rnRegister').scrollIntoView({ block: 'nearest' }); };
+  if($('rnNext')) $('rnNext').onclick = () => { rnPage++; relist(); $('rnRegister').scrollIntoView({ block: 'nearest' }); };
+  document.querySelectorAll('#rangeRoot [data-sort]').forEach(b => b.onclick = () => {
+    const k = b.dataset.sort; rnSort = rnSort.k === k ? { k, dir: -rnSort.dir } : { k, dir: k === 'at' ? -1 : 1 }; rnPage = 0; relist();
+    const nb = document.querySelector('#rangeRoot [data-sort="' + k + '"]'); if(nb) nb.focus(); });
   document.querySelectorAll('#rangeRoot [data-rm]').forEach(b => b.onclick = () => rnRemove(b.dataset.rm));
 }
 document.getElementById('navRanges').addEventListener('click', () => navigate('ranges'));
