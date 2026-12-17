@@ -4419,12 +4419,16 @@ function apPlaceFilters(isAll){
   if(!isAll) apDrawer(false);
 }
 wireVendorLookup(document.getElementById('apVendorIn'), document.getElementById('apVendorOut'));   // the Menu's vendor lookup, on All Products too (user, 17-Dec-2026)
-// narrow toolbar: the lookup sits behind its own button (CSS shows the button only there)
-document.getElementById('apVendorBtn').addEventListener('click', e => {
-  const top = e.currentTarget.parentElement, open = !top.classList.contains('v-open');
-  top.classList.toggle('v-open', open); e.currentTarget.setAttribute('aria-expanded', open);
+// the lookup opens as a small popover under its button (17-Dec-2026); Esc or a click elsewhere closes it
+function apVendorPop(open){
+  const pop = document.getElementById('apVendor'), btn = document.getElementById('apVendorBtn');
+  if(pop.hidden === !open) return;
+  pop.hidden = !open; btn.setAttribute('aria-expanded', open); btn.classList.toggle('on', open);
   if(open) document.getElementById('apVendorIn').focus();
-});
+}
+document.getElementById('apVendorBtn').addEventListener('click', () => apVendorPop(document.getElementById('apVendor').hidden));
+document.addEventListener('keydown', e => { if(e.key === 'Escape' && !document.getElementById('apVendor').hidden){ apVendorPop(false); document.getElementById('apVendorBtn').focus(); } });
+document.addEventListener('mousedown', e => { if(!e.target.closest('.ap-vwrap')) apVendorPop(false); });
 function apDrawer(open){
   const d = document.getElementById('apDrawer'), b = document.getElementById('apFiltersBtn');
   if(!d || d.hidden === !open) return;

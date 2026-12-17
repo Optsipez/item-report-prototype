@@ -281,23 +281,38 @@
            2) the Advanced filters drawer (#railAll is moved in by setView, the sales window + dates sit beside it);
            3) the table bar: pager on the left, table actions on the right; 4) the active-filter chips -->
       <div class="grid-toolbar ap-toolbar">
-        <!-- one grid, rearranged by the toolbar's own width (container queries in styles.css, 17-Dec-2026):
-             wide: title | vendor, search | quick filters; standard: title | compact vendor, search, quick filters;
-             narrow: title | Vendor button (opens the box), search, quick filters scrolling sideways -->
+        <!-- All Products controls (17-Dec-2026). One design system, laid out by the toolbar's own width
+             (container queries in styles.css): 1) header: title + description | Vendor lookup (button + popover);
+             2) one panel: search + Advanced filters | quick views (wide: one row; otherwise two);
+             3) the Advanced filters drawer; 4) table bar: count + pager | table actions; 5) active-filter chips -->
         <div class="ap-top">
-          <h1 class="dash-title ap-title">All Products</h1>
-          <button id="apVendorBtn" class="ap-vbtn" type="button" aria-expanded="false" aria-controls="apVendor"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10.5 10.5 14 14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>Vendor Lookup</button>
-          <div class="ap-vendor" id="apVendor"><label for="apVendorIn">Vendor Lookup</label><input id="apVendorIn" type="text" placeholder="Vendor code, e.g. V1892" autocomplete="off" spellcheck="false"><span id="apVendorOut" aria-live="polite"></span></div>
-          <div class="ap-search tool-box">
-            <label class="grid-item-search" title="Find an item and filter the grid to it">
-            <input type="text" id="gridItemSearch" list="gridItemSearchList" placeholder="Item code or description…" autocomplete="off">
-            </label>
-            <datalist id="gridItemSearchList"></datalist>
-            <button id="apFiltersBtn" class="ap-adv-btn" type="button" aria-expanded="false" aria-controls="apDrawer"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3.5h12M4.5 8h7M7 12.5h2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>Advanced filters<span id="apFiltersN" class="ap-adv-n" hidden></span></button>
+          <div class="ap-head">
+            <div class="ap-head-text">
+              <h1 class="dash-title ap-title">All Products</h1>
+              <p class="ap-sub">Every item in stock or on order. Search, filter, sort and export.</p>
+            </div>
+            <div class="ap-vwrap">
+              <button id="apVendorBtn" class="ap-btn ap-vbtn" type="button" aria-expanded="false" aria-controls="apVendor" aria-haspopup="dialog"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10.5 10.5 14 14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>Vendor lookup</button>
+              <div class="ap-vendor" id="apVendor" role="dialog" aria-label="Vendor lookup" hidden>
+                <label for="apVendorIn">Vendor code</label>
+                <input id="apVendorIn" type="text" placeholder="e.g. V1892 or 1892" autocomplete="off" spellcheck="false">
+                <span id="apVendorOut" aria-live="polite"></span>
+              </div>
+            </div>
           </div>
-          <div class="ap-quick tool-box grid-actions" aria-label="Quick filters">
-            <div id="gridCatSeg"></div>
-            <button id="omanToggleBtn" type="button" class="oman-toggle"></button>
+          <div class="ap-panel">
+            <div class="ap-search">
+              <label class="grid-item-search" title="Find an item and filter the grid to it">
+              <input type="text" id="gridItemSearch" list="gridItemSearchList" placeholder="Search by item code or description…" autocomplete="off">
+              </label>
+              <datalist id="gridItemSearchList"></datalist>
+              <button id="apFiltersBtn" class="ap-adv-btn" type="button" aria-expanded="false" aria-controls="apDrawer"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3.5h12M4.5 8h7M7 12.5h2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>Advanced filters<span id="apFiltersN" class="ap-adv-n" hidden></span></button>
+            </div>
+            <div class="ap-quick" role="group" aria-label="Quick views">
+              <span class="ap-qlabel">View</span>
+              <div id="gridCatSeg"></div>
+              <button id="omanToggleBtn" type="button" class="oman-toggle"></button>
+            </div>
           </div>
         </div>
         <div id="apDrawer" class="ap-drawer" hidden>
@@ -356,8 +371,10 @@
           <button id="apMoreBtn" class="ap-more-btn" type="button" aria-expanded="false" aria-controls="apActions">Table actions <span aria-hidden="true">▾</span></button>
           <div id="apActions" class="ap-actions grid-actions" aria-label="Table actions">
             <button id="clearSortBtn" type="button">Clear sort</button>
+            <div class="ap-colgrp" role="group" aria-label="Column groups">
             <button id="collapseAllBtn" type="button">Collapse</button>
             <button id="expandAllBtn" type="button">Expand</button>
+            </div>
             <button id="gridExportBtn" data-acc="all.export" type="button" title="Download every column, including collapsed ones, for all the rows the filters leave, as an Excel file">Export to Excel</button>
           </div>
         </div>

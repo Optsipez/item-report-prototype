@@ -3784,59 +3784,95 @@ html.switch-leave[data-switch]::before,html.switch-leave[data-switch]::after{ani
 @media (prefers-reduced-motion:reduce){ .tb-biz-thumb{transition:none;} }
 
 /* ============================================================
-   ALL PRODUCTS CONTROLS (rebuilt 16-Dec-2026, responsive by workspace 17-Dec-2026)
-   The toolbar is a size container (container "ap"): every layout below follows the
-   width the page actually has after the sidebar (expanded or collapsed), not the
-   monitor's resolution, and re-flows live on resize / sidebar toggle.
-     .ap-top       one grid: title, Vendor Lookup, search + Advanced filters, quick filters
-     #apDrawer     Advanced filters: the ten filter dropdowns (#railAll, moved in by
-                   apPlaceFilters), then the sales window + dates
-     .ap-tablebar  pager | table actions (folded into a menu when narrow)
+   ALL PRODUCTS CONTROLS (rebuilt 16-Dec-2026; laid out by the workspace's width and
+   restyled as one toolbar system 17-Dec-2026)
+   The toolbar is a size container (container "ap"): every layout follows the width the
+   page really has after the sidebar (expanded or collapsed), not the monitor's resolution.
+     .ap-head      title + one-line description | Vendor lookup (button -> small popover)
+     .ap-panel     ONE white panel: search + Advanced filters | quick views (All/KAF/WOS,
+                   Consignment, +/-OM); side by side when wide, stacked otherwise
+     #apDrawer     Advanced filters (#railAll, moved in by apPlaceFilters), sales window + dates
+     .ap-tablebar  count + pager | Clear sort, Collapse/Expand, Export (a menu when narrow)
      #filterChips  what's on
-   Widths are the toolbar's content width:
-     wide      >= 1100px  title | vendor           search + Advanced | quick filters
-     standard  760-1099   title | compact vendor   search + Advanced (full row)   quick filters (own row)
-     narrow    < 760      title | Vendor button    (vendor box opens below)  search (full)  quick filters scroll sideways
-   e.g. a 1440 window: 1328 with the sidebar collapsed (wide), 1156 expanded (wide);
-   1280: 1168 / 996 (wide / standard); 1024: 912 / 740 (standard / narrow).
+   Widths are the toolbar's content width: wide >= 1100, standard 760-1099, narrow < 760.
+   e.g. 1440 window: 1328 sidebar collapsed / 1156 expanded (both wide); 1280: 1168 / 996;
+   1024: 912 / 740 (standard / narrow).
+   One set of tokens for every control here: navy #0F172A, gold #D97706, borders #E2E8F0,
+   36px controls (40px for the search row), 8px radius, 14px text, 12px secondary text,
+   16px icons, no shadows except on things that float (drawer, popover, menu).
    ============================================================ */
 body.ap-view .rail{display:none;}                         /* the filters are in the drawer */
-.ap-toolbar{padding-right:var(--sp-6);container:ap / inline-size;}
-.ap-top{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"title vendor" "search search" "quick quick";
-  align-items:center;gap:var(--sp-2) var(--sp-4);margin-bottom:var(--sp-2);min-width:0;}
-.ap-title{grid-area:title;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-.ap-top > .tool-box{display:flex;flex-wrap:nowrap;align-items:center;gap:var(--sp-2);min-height:46px;box-sizing:border-box;min-width:0;}
-/* Vendor Lookup (user, 17-Dec-2026): same lookup as the Menu's, for everyone */
-.ap-vendor{grid-area:vendor;justify-self:end;display:flex;align-items:center;gap:var(--sp-2) var(--sp-3);min-width:0;}
-.ap-vendor label{flex:none;font-size:var(--fs-xs);font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-soft);white-space:nowrap;}
-.ap-vendor input{flex:0 1 auto;width:clamp(160px,18cqi,240px);min-width:0;height:34px;box-sizing:border-box;padding:0 12px;text-align:center;font-size:var(--fs-sm);
-  text-transform:uppercase;letter-spacing:.04em;border:1px solid var(--s-300);border-radius:var(--r-sm);background:var(--s-0);color:var(--s-900);}
-.ap-vendor input::placeholder{text-transform:none;letter-spacing:0;}
-.ap-vendor input:focus{outline:0;border-color:var(--i-400);box-shadow:0 0 0 3px rgba(202,161,66,.22);}
-.ap-vendor span{min-width:0;max-width:clamp(140px,24cqi,360px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-sm);color:var(--s-500);}
+.ap-toolbar{--ap-navy:#0f172a;--ap-navy-2:#1e293b;--ap-gold:#d97706;--ap-line:#e2e8f0;--ap-line-2:#cbd5e1;--ap-soft:#475569;--ap-muted:#64748b;
+  --ap-hover:#f8fafc;--ap-ring:0 0 0 3px rgba(217,119,6,.22);--ap-h:36px;--ap-h-lg:40px;--ap-r:8px;--ap-fs:14px;--ap-fs-sm:12px;
+  padding-right:var(--sp-6);container:ap / inline-size;}
+.ap-top{display:flex;flex-direction:column;gap:12px;margin-bottom:12px;min-width:0;}
+/* header */
+.ap-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px 16px;min-width:0;}
+.ap-head-text{min-width:0;}
+.grid-toolbar .ap-title{margin:0;font-size:24px;line-height:1.2;font-weight:700;letter-spacing:-.02em;color:var(--ap-navy);}
+.ap-sub{margin:2px 0 0;font-size:var(--ap-fs-sm);line-height:1.45;color:var(--ap-muted);}
+/* the one button style (Vendor lookup, table actions, the More menu button) */
+.ap-btn,.ap-toolbar .ap-actions button,.ap-more-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:var(--ap-h);padding:0 14px;box-sizing:border-box;
+  border:1px solid var(--ap-line-2);border-radius:var(--ap-r);background:#fff;color:var(--ap-navy);font:inherit;font-size:var(--ap-fs);font-weight:500;line-height:1;
+  white-space:nowrap;cursor:pointer;box-shadow:none;transition:border-color .15s,background .15s,color .15s,box-shadow .15s;}
+.ap-btn svg,.ap-more-btn svg{width:16px;height:16px;flex:none;}
+.ap-btn:hover,.ap-toolbar .ap-actions button:hover,.ap-more-btn:hover{border-color:#94a3b8;background:var(--ap-hover);color:var(--ap-navy);box-shadow:none;}
+.ap-btn:focus-visible,.ap-toolbar .ap-actions button:focus-visible,.ap-more-btn:focus-visible{outline:none;border-color:var(--ap-gold);box-shadow:var(--ap-ring);}
+.ap-toolbar .ap-actions button:active{transform:none;}
+/* Vendor lookup: a secondary action; its field opens in a small popover (same lookup as the Menu's) */
+.ap-vwrap{position:relative;flex:none;}
+.ap-vbtn.on{border-color:var(--ap-navy);background:var(--ap-hover);}
+.ap-vendor{position:absolute;right:0;top:calc(100% + 6px);z-index:45;width:min(340px,calc(100cqi - 8px));box-sizing:border-box;display:flex;flex-direction:column;gap:8px;padding:12px;
+  background:#fff;border:1px solid var(--ap-line);border-radius:10px;box-shadow:0 14px 34px -14px rgba(15,23,42,.3);}
+.ap-vendor[hidden]{display:none;}
+.ap-vendor label{font-size:var(--ap-fs-sm);font-weight:600;color:var(--ap-soft);}
+.ap-vendor input{height:var(--ap-h);box-sizing:border-box;padding:0 12px;border:1px solid var(--ap-line-2);border-radius:var(--ap-r);background:#fff;
+  font:inherit;font-size:var(--ap-fs);font-weight:500;color:var(--ap-navy);text-transform:uppercase;letter-spacing:.03em;}
+.ap-vendor input::placeholder{text-transform:none;letter-spacing:0;font-weight:400;color:#94a3b8;}
+.ap-vendor input:focus{outline:0;border-color:var(--ap-gold);box-shadow:var(--ap-ring);}
+.ap-vendor span{font-size:var(--ap-fs);line-height:1.4;color:var(--ap-muted);overflow-wrap:anywhere;}
 .ap-vendor span:empty{display:none;}
-.ap-vendor span.hit{font-weight:600;color:var(--i-600);}
-.ap-vbtn{grid-area:vbtn;display:none;align-items:center;gap:6px;justify-self:end;height:34px;padding:0 12px;border:1px solid var(--line-strong);border-radius:var(--r-sm);
-  background:var(--panel);font:inherit;font-size:var(--fs-xs);font-weight:600;color:var(--ink);cursor:pointer;white-space:nowrap;}
-.ap-vbtn svg{width:14px;height:14px;}
-.ap-vbtn:hover,.ap-top.v-open .ap-vbtn{border-color:var(--primary-line);color:var(--primary);background:var(--primary-weak);}
-.ap-vbtn:focus-visible{outline:none;box-shadow:var(--ring);}
-/* search: takes the room, the Advanced filters button stays beside it */
-.ap-search{grid-area:search;}
+.ap-vendor span.hit{font-weight:600;color:var(--ap-navy);}
+/* the panel: the primary controls, one white surface with a hairline between its two sections */
+.ap-panel{display:grid;grid-template-columns:minmax(0,1fr);background:#fff;border:1px solid var(--ap-line);border-radius:10px;min-width:0;}
+.ap-search{display:flex;align-items:center;gap:8px;padding:10px 12px;min-width:0;}
 .ap-search .grid-item-search{flex:1;min-width:0;}
-.ap-search .grid-item-search input{width:100%;box-sizing:border-box;height:34px;font-size:var(--fs-sm);}
-/* quick filters: one line always; sideways scroll if the row is ever too short */
-.ap-quick{grid-area:quick;justify-self:start;max-width:100%;overflow-x:auto;scrollbar-width:thin;}
-.ap-quick > *{flex:none;}
-.ap-adv-btn{display:inline-flex;align-items:center;gap:7px;flex:none;height:34px;padding:0 14px;white-space:nowrap;cursor:pointer;
-  background:var(--s-900,#0f172a);border:1px solid var(--s-900,#0f172a);border-radius:var(--r-sm);color:#fff;font:inherit;font-size:var(--fs-xs);font-weight:600;
-  transition:background var(--t-fast),border-color var(--t-fast),box-shadow var(--t-fast);}
-.ap-adv-btn svg{width:15px;height:15px;}
-.ap-adv-btn:hover{background:#1e293b;}
-.ap-adv-btn:focus-visible{outline:none;box-shadow:var(--ring);}
-.ap-adv-btn.on{background:var(--primary);border-color:var(--primary);}
-.ap-adv-n{min-width:18px;padding:0 5px;border-radius:var(--r-pill);background:var(--warn,#d97706);color:#fff;font-size:var(--fs-2xs);font-weight:700;line-height:18px;text-align:center;}
+.ap-search .grid-item-search input{width:100%;height:var(--ap-h-lg);box-sizing:border-box;padding:0 14px 0 38px;border:1px solid var(--ap-line-2);border-radius:var(--ap-r);
+  font:inherit;font-size:var(--ap-fs);color:var(--ap-navy);
+  background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='7' cy='7' r='4.5' fill='none' stroke='%2394a3b8' stroke-width='1.6'/%3E%3Cpath d='M10.5 10.5 14 14' stroke='%2394a3b8' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat 12px 50% / 16px 16px;}
+.ap-search .grid-item-search input::placeholder{color:#94a3b8;}
+.ap-search .grid-item-search input:focus{outline:none;border-color:var(--ap-gold);box-shadow:var(--ap-ring);}
+.ap-adv-btn{display:inline-flex;align-items:center;gap:8px;flex:none;height:var(--ap-h-lg);padding:0 16px;box-sizing:border-box;white-space:nowrap;cursor:pointer;
+  background:var(--ap-navy);border:1px solid var(--ap-navy);border-radius:var(--ap-r);color:#fff;font:inherit;font-size:var(--ap-fs);font-weight:600;
+  transition:background .15s,box-shadow .15s;}
+.ap-adv-btn svg{width:16px;height:16px;}
+.ap-adv-btn:hover{background:var(--ap-navy-2);}
+.ap-adv-btn:focus-visible{outline:none;box-shadow:var(--ap-ring);}
+.ap-adv-btn.on{background:var(--ap-navy-2);box-shadow:inset 0 -2px 0 var(--ap-gold);}
+.ap-adv-n{min-width:20px;padding:0 6px;box-sizing:border-box;border-radius:999px;background:var(--ap-gold);color:#fff;font-size:var(--ap-fs-sm);font-weight:700;line-height:20px;text-align:center;}
 .ap-adv-n[hidden]{display:none;}
+/* quick views: three controls drawn the same way -- 36px, 1px slate border, 8px radius, 14px text,
+   the chosen option navy with white text */
+.ap-quick{display:flex;align-items:center;gap:8px;padding:10px 12px;border-top:1px solid var(--ap-line);min-width:0;overflow-x:auto;scrollbar-width:thin;}
+.ap-quick > *{flex:none;}
+.ap-qlabel{margin-right:2px;font-size:var(--ap-fs-sm);font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--ap-muted);}
+.ap-quick .cat-seg{display:inline-flex;height:var(--ap-h);box-sizing:border-box;border:1px solid var(--ap-line-2);border-radius:var(--ap-r);overflow:hidden;background:#fff;}
+.ap-quick .cat-seg button{height:100%;padding:0 14px;border:0;border-radius:0;background:none;font:inherit;font-size:var(--ap-fs);font-weight:500;color:var(--ap-soft);cursor:pointer;transition:background .15s,color .15s;}
+.ap-quick .cat-seg button + button{border-left:1px solid var(--ap-line-2);}
+.ap-quick .cat-seg button:hover:not(.on){background:var(--ap-hover);color:var(--ap-navy);}
+.ap-quick .cat-seg button.on{background:var(--ap-navy);color:#fff;font-weight:600;}
+.ap-quick .cat-seg button:focus-visible{outline:none;box-shadow:inset var(--ap-ring);}
+.ap-quick .cons-sel{display:inline-flex;align-items:center;gap:0;height:var(--ap-h);box-sizing:border-box;padding-left:12px;border:1px solid var(--ap-line-2);border-radius:var(--ap-r);overflow:hidden;
+  background:var(--ap-hover);font-size:var(--ap-fs);font-weight:500;color:var(--ap-soft);}
+.ap-quick .cons-sel select{-webkit-appearance:none;appearance:none;align-self:stretch;margin-left:12px;padding:0 32px 0 12px;border:0;border-left:1px solid var(--ap-line-2);border-radius:0;
+  background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5' fill='none' stroke='%230f172a' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 11px center / 12px 12px;
+  font:inherit;font-size:var(--ap-fs);font-weight:600;color:var(--ap-navy);cursor:pointer;}
+.ap-quick .cons-sel select:focus-visible{outline:none;box-shadow:inset var(--ap-ring);}
+.ap-quick .oman-toggle{height:var(--ap-h);box-sizing:border-box;padding:0 14px;border:1px solid var(--ap-line-2);border-radius:var(--ap-r);background:#fff;
+  font:inherit;font-size:var(--ap-fs);font-weight:600;color:var(--ap-soft);cursor:pointer;transition:background .15s,color .15s,border-color .15s;}
+.ap-quick .oman-toggle:hover{background:var(--ap-hover);color:var(--ap-navy);}
+.ap-quick .oman-toggle.incl-om{background:var(--ap-navy);border-color:var(--ap-navy);color:#fff;}
+.ap-quick .oman-toggle:focus-visible{outline:none;box-shadow:var(--ap-ring);}
 /* the drawer */
 .ap-drawer{position:absolute;left:var(--sp-6);right:var(--sp-6);z-index:40;margin-top:-2px;
   background:var(--panel);border:1px solid var(--line-strong);border-radius:var(--r-md);box-shadow:0 18px 40px -12px rgba(15,23,42,.35),var(--sh-sm);
@@ -3862,17 +3898,36 @@ body.ap-view .filter-block.open{z-index:30;}   /* its list over the filters belo
 .ap-sec-filters{position:relative;z-index:2;}
 body.ap-view #filterBlocks .filter-pop{position:absolute;top:100%;left:0;right:auto;z-index:20;min-width:280px;}
 body.ap-view #filterBlocks .filter-block:nth-child(3n) .filter-pop{left:auto;right:0;}   /* last column opens leftwards */
-/* the table bar: pager | actions, always its own row */
-.ap-tablebar{position:relative;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-2) var(--sp-3);min-width:0;}
-.ap-pager{flex:none;min-width:0;}
-.ap-actions{display:flex;flex:none;flex-wrap:nowrap;}
-.ap-more-btn{display:none;align-items:center;gap:6px;flex:none;margin-left:auto;height:34px;padding:0 12px;border:1px solid var(--line-strong);border-radius:var(--r-sm);
-  background:var(--panel);font:inherit;font-size:var(--fs-xs);font-weight:600;color:var(--ink);cursor:pointer;}
+/* the table bar: count + pager on the left, table actions on the right */
+.ap-tablebar{position:relative;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;min-width:0;}
+.grid-toolbar .ap-pager{display:flex;align-items:center;flex-wrap:nowrap;gap:8px;flex:none;min-width:0;}
+.ap-pager .pager-btn{width:32px;height:32px;border:1px solid var(--ap-line-2);border-radius:var(--ap-r);background:#fff;font-size:18px;font-weight:500;color:var(--ap-navy);}
+.ap-pager .pager-btn:hover:not(:disabled){border-color:#94a3b8;background:var(--ap-hover);color:var(--ap-navy);box-shadow:none;}
+.grid-toolbar .ap-pager .rowcount{padding:0 4px;font-size:var(--ap-fs);font-weight:500;color:var(--ap-navy);font-variant-numeric:tabular-nums;}
+.ap-pager .page-jump{gap:8px;margin-left:8px;padding-left:16px;border-left:1px solid var(--ap-line);font-size:var(--ap-fs);font-weight:500;color:var(--ap-muted);}
+.ap-pager .page-jump input{width:64px;height:32px;box-sizing:border-box;padding:0 8px;border:1px solid var(--ap-line-2);border-radius:var(--ap-r);
+  font-family:inherit;font-size:var(--ap-fs);font-weight:500;color:var(--ap-navy);font-variant-numeric:tabular-nums;}
+.ap-pager .page-jump input:focus{border-color:var(--ap-gold);box-shadow:var(--ap-ring);}
+.ap-actions{display:flex;align-items:center;flex:none;flex-wrap:nowrap;gap:8px;}
+/* Clear sort: quiet until there is a sort to clear (then the orange it always had) */
+.ap-toolbar #clearSortBtn{height:var(--ap-h);padding:0 14px;border-radius:var(--ap-r);font-size:var(--ap-fs);font-weight:500;box-shadow:none;}
+.ap-toolbar #clearSortBtn:not(.active){border-color:transparent;background:none;color:var(--ap-soft);}
+.ap-toolbar #clearSortBtn:not(.active):hover{background:#f1f5f9;color:var(--ap-navy);}
+/* Collapse | Expand: one segmented control for the column groups */
+.ap-colgrp{display:inline-flex;border:1px solid var(--ap-line-2);border-radius:var(--ap-r);overflow:hidden;background:#fff;}
+.ap-toolbar .ap-colgrp button{border:0;border-radius:0;}
+.ap-toolbar .ap-colgrp button + button{border-left:1px solid var(--ap-line-2);}
+/* Export: the one emphasised table action, navy outline with a download icon */
+.ap-toolbar #gridExportBtn{border-color:var(--ap-navy);font-weight:600;}
+.ap-toolbar #gridExportBtn::before{content:'';width:16px;height:16px;flex:none;background:currentColor;
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 2.5v7.5M4.75 6.75 8 10l3.25-3.25M2.5 12.5h11' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/16px 16px no-repeat;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 2.5v7.5M4.75 6.75 8 10l3.25-3.25M2.5 12.5h11' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/16px 16px no-repeat;}
+.ap-toolbar #gridExportBtn:hover:not(:disabled){background:var(--ap-navy);border-color:var(--ap-navy);color:#fff;}
+.ap-more-btn{display:none;margin-left:auto;}
+/* wide: search and quick views share one row, split by a hairline */
 @container ap (min-width:1100px){
-  .ap-top{grid-template-areas:"title vendor" "search quick";}
-  .ap-search{justify-self:start;width:min(100%,clamp(420px,50cqi,760px));}
-  .ap-quick{justify-self:end;}
-  .ap-vendor label{font-family:'Cormorant Garamond',Georgia,serif;font-size:19px;font-weight:600;letter-spacing:.01em;text-transform:none;color:var(--s-900);}
+  .ap-panel{grid-template-columns:minmax(0,1fr) auto;}
+  .ap-quick{border-top:0;border-left:1px solid var(--ap-line);}
   body.ap-view #filterBlocks,body.ap-view #railAll:not(.m-open) #filterBlocks{grid-template-columns:repeat(5,minmax(0,1fr));}
   body.ap-view #filterBlocks .filter-block:nth-child(3n) .filter-pop{left:0;right:auto;}
   body.ap-view #filterBlocks .filter-block:nth-child(5n+4) .filter-pop,body.ap-view #filterBlocks .filter-block:nth-child(5n) .filter-pop{left:auto;right:0;}
@@ -3880,30 +3935,32 @@ body.ap-view #filterBlocks .filter-block:nth-child(3n) .filter-pop{left:auto;rig
 @container ap (min-width:1600px){
   .ap-drawer{right:auto;width:min(1500px,calc(100% - 2 * var(--sp-6)));}   /* big screens: a balanced panel, not a stretched one */
 }
+/* narrow: header wraps, the drawer's filters go two a row, the table actions fold into a menu */
 @container ap (max-width:759.98px){
-  .ap-top{grid-template-areas:"title vbtn" "search search" "quick quick";}
-  .ap-top.v-open{grid-template-areas:"title vbtn" "vendor vendor" "search search" "quick quick";}
-  .ap-vbtn{display:inline-flex;}
-  .ap-vendor{display:none;justify-self:stretch;flex-wrap:wrap;padding:8px 10px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-md);box-shadow:var(--sh-xs);}
-  .ap-top.v-open .ap-vendor{display:flex;}
-  .ap-vendor label{display:none;}   /* the button above already says what it is */
-  .ap-vendor input{flex:1 1 180px;width:auto;}
-  .ap-vendor span{flex:1 1 100%;max-width:none;white-space:normal;}
-  .ap-quick{justify-self:stretch;}
+  .ap-head{position:relative;align-items:flex-start;}
+  .ap-vwrap{position:static;}
+  .ap-vendor{left:0;right:0;width:auto;}   /* full width under the header, wherever the button wrapped to */
   .ap-sec-dates .date-field,.ap-sec-dates .stats-window-field{flex:1 1 150px;}
   body.ap-view #filterBlocks,body.ap-view #railAll:not(.m-open) #filterBlocks{grid-template-columns:repeat(2,minmax(0,1fr));}
   body.ap-view #filterBlocks .filter-pop{position:static;min-width:0;}
   body.ap-view #filterBlocks .filter-block.open{grid-column:1/-1;}
-  /* secondary table actions fold into a menu; the pager stays out */
-  .ap-pager{flex-wrap:wrap;}
+  .grid-toolbar .ap-pager{flex-wrap:wrap;}
   .ap-more-btn{display:inline-flex;}
-  .ap-actions{display:none;position:absolute;right:0;top:calc(100% + 6px);z-index:40;flex-direction:column;align-items:stretch;min-width:200px;padding:6px;
-    background:var(--panel);border:1px solid var(--line-strong);border-radius:var(--r-md);box-shadow:var(--sh-lg);}
+  .ap-actions{display:none;position:absolute;right:0;top:calc(100% + 6px);z-index:40;flex-direction:column;align-items:stretch;gap:2px;min-width:200px;padding:6px;
+    background:#fff;border:1px solid var(--ap-line);border-radius:10px;box-shadow:0 14px 34px -14px rgba(15,23,42,.3);}
   .ap-actions.open{display:flex;}
-  .ap-actions button{text-align:left;}
+  .ap-colgrp{display:contents;}
+  .ap-toolbar .ap-actions button,.ap-toolbar .ap-colgrp button + button{justify-content:flex-start;border:0;border-radius:6px;}
+  .ap-toolbar #gridExportBtn{border:0;}
+}
+/* phone width: the Advanced filters button takes its own full row under the search */
+@container ap (max-width:479.98px){
+  .ap-search{flex-wrap:wrap;}
+  .ap-search .grid-item-search{flex:1 1 100%;}
+  .ap-adv-btn{flex:1 1 100%;justify-content:center;}
 }
 /* phones / small tablets: the toolbar scrolls with the page (see .grid-toolbar), so the drawer opens in place */
 @media (max-width:900px){
-  .ap-toolbar{padding-right:0;}
+  .ap-toolbar{padding-right:0;position:relative;z-index:30;}   /* its menus and popover over the table's sticky header */
   .ap-drawer{position:static;margin:0 0 var(--sp-2);animation:none;}
 }
