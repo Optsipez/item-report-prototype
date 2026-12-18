@@ -3999,6 +3999,13 @@ body.ap-view #filterBlocks .filter-block:nth-child(3n) .filter-pop{left:auto;rig
 .rn-btn.danger:hover:not(:disabled){background:#fef2f2;border-color:#fca5a5}
 .rn-btn.sm{height:30px;padding:0 10px;font-size:13px}
 .rn-btn:disabled{opacity:.45;cursor:not-allowed}
+.rn-ideas{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px}
+.rn-ideas:empty{display:none}
+.rn-ideas-l{font-size:12px;font-weight:600;color:var(--rn-soft);margin-right:2px}
+.rn-idea{height:30px;padding:0 12px;border:1px solid var(--rn-line-2);border-radius:999px;background:#fff;color:var(--rn-navy);font:inherit;font-size:13px;font-weight:600;cursor:pointer;transition:border-color .15s,background .15s}
+.rn-idea:hover{border-color:var(--rn-gold);background:#fffbeb}
+.rn-idea:focus-visible{outline:2px solid var(--rn-gold);outline-offset:2px}
+.rn-ideas-none{font-size:12px;color:var(--rn-muted)}
 .rn-hint{margin:6px 0 0;font-size:12px;color:var(--rn-muted)}
 /* result states */
 .rn-results:not(:empty){margin-top:14px}

@@ -8,6 +8,8 @@
    second of two buyers adding the same name at once. Names match ignoring case and repeated
    spaces; a name one letter away from an existing one is allowed but flagged.
    Only Javaid (3111) may remove a claimed name. Names from the item data can't be removed.
+   Ideas (18-Dec-2026): after a letter or two, three free names that start with them are offered
+   from RN_IDEAS (js/range-name-ideas.js, never Arabic names); click one to check it, or type your own.
    ============================================================ */
 const RN_URL = 'range-names.php' + (IS_OC ? '?biz=oc' : '');
 const RN_REMOVERS = ['3111'];
@@ -15,6 +17,7 @@ const RN_POLL_MS = 10000, RN_PAGE = 50;
 let rnList = [], rnRev = -1, rnLoaded = false, rnError = '';
 // step: type -> checking -> free (confirm) -> saving -> added | taken | raced (claimed by someone else mid-confirm) | invalid
 let rnState = { step: 'type', name: '' };
+let rnIdeaFor = '', rnIdeaShift = 0, rnIdeaCache = { key: '', list: [] };
 let rnFilter = { q: '', from: '', to: '', by: '', data: false }, rnSort = { k: 'at', dir: -1 }, rnPage = 0, rnStale = false;
 let rnPollTimer = null, rnDataIdx = null;
 
@@ -141,8 +144,10 @@ function rnRender(){
       '<div class="rn-main"><h2 id="rnCheckH">Check name availability</h2>' +
         '<div class="rn-form"><label class="rn-field"><span>Proposed range name</span><input id="rnName" type="text" maxlength="60" autocomplete="off" spellcheck="false" placeholder="e.g. Rafa"></label>' +
         '<button type="button" id="rnCheck" class="rn-btn primary"' + (rnLoaded && !checking ? '' : ' disabled') + '>' + (checking ? 'Checking…' : rnLoaded ? 'Check availability' : 'Loading…') + '</button></div>' +
+        '<div class="rn-ideas" id="rnIdeas" aria-live="polite"></div>' +
         '<div class="rn-results" aria-live="polite">' + rnResultHtml() + '</div></div>' +
       '<aside class="rn-info"><h3>What gets checked</h3><ul>' +
+        '<li>Type a letter or two for three free name ideas, or use your own</li>' +
         '<li>Range names already on items in the ' + biz + ' item data <b>(' + rnDataNames().size.toLocaleString() + ')</b></li>' +
         '<li>Names claimed by buyers in this register <b>(' + (rnLoaded ? rnList.length.toLocaleString() : '…') + ')</b></li>' +
         '<li>Capitals and extra spaces are ignored: “Rafa” and “ RAFA ” are the same name</li>' +
@@ -150,10 +155,40 @@ function rnRender(){
     '</section>' +
     rnListHtml();
   document.getElementById('rnName').value = keepName;
+  rnShowIdeas();
   const ci = document.getElementById('rnConfirm'); if(ci) ci.value = keepConf;
   if(focus && document.getElementById(focus) && !document.getElementById(focus).disabled) document.getElementById(focus).focus();
   rnWire();
   rnSyncAdd();
+}
+
+// ---- name ideas ----
+// the same letters always give the same order (FNV hash), so ideas don't jump about while typing
+const rnHash = s => { let h = 2166136261; for(let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
+// free ideas starting with p: not in the item data, not claimed, not one letter from either; worked out
+// once per letters typed and register version
+function rnIdeaList(p){
+  const key = p + '|' + rnRev;
+  if(rnIdeaCache.key !== key){
+    const m = RN_IDEAS.filter(n => { const k = n.toLowerCase(); return k !== p && k.startsWith(p); });
+    m.sort((a, b) => rnHash(p + a) - rnHash(p + b));
+    rnIdeaCache = { key, list: m.filter(n => !rnFind(n) && !rnSimilar(n).length) };
+  }
+  return rnIdeaCache.list;
+}
+function rnShowIdeas(){
+  const box = document.getElementById('rnIdeas'), inp = document.getElementById('rnName');
+  if(!box || !inp) return;
+  const p = rnKey(inp.value);
+  if(!p || !rnLoaded || typeof RN_IDEAS === 'undefined' || !['type', 'taken', 'raced', 'invalid'].includes(rnState.step)){ box.innerHTML = ''; return; }
+  if(p !== rnIdeaFor){ rnIdeaFor = p; rnIdeaShift = 0; }
+  const all = rnIdeaList(p), n = all.length;
+  if(!n){ box.innerHTML = p.length <= 2 ? '<span class="rn-ideas-none">No ideas start with “' + rnEsc(rnClean(inp.value)) + '”. Type your own name.</span>' : ''; return; }
+  const start = (rnIdeaShift * 3) % n, pick = [];
+  for(let i = 0; i < Math.min(3, n); i++) pick.push(all[(start + i) % n]);
+  box.innerHTML = '<span class="rn-ideas-l">Ideas</span>' +
+    pick.map(x => '<button type="button" class="rn-idea" data-idea="' + rnEsc(x) + '" title="Check ' + rnEsc(x) + '">' + rnEsc(x) + '</button>').join('') +
+    (n > 3 ? '<button type="button" class="rn-btn ghost sm rn-idea-more" title="Show three other ideas">More ideas</button>' : '');
 }
 
 // ---- the register ----
@@ -260,7 +295,12 @@ function rnWire(){
   const $ = id => document.getElementById(id);
   $('rnCheck').onclick = rnCheck;
   $('rnName').onkeydown = e => { if(e.key === 'Enter'){ e.preventDefault(); if(!$('rnCheck').disabled) rnCheck(); } };
-  $('rnName').oninput = () => { if(rnState.step !== 'type'){ rnState = { step: 'type', name: '' }; rnRender(); } };
+  $('rnName').oninput = () => { if(rnState.step !== 'type'){ rnState = { step: 'type', name: '' }; rnRender(); } else rnShowIdeas(); };
+  $('rnIdeas').onclick = e => {
+    const b = e.target.closest('[data-idea]');
+    if(b){ $('rnName').value = b.dataset.idea; rnCheck(); return; }
+    if(e.target.closest('.rn-idea-more')){ rnIdeaShift++; rnShowIdeas(); const m = $('rnIdeas').querySelector('.rn-idea-more'); if(m) m.focus(); }
+  };
   if($('rnConfirm')){
     $('rnConfirm').oninput = rnSyncAdd;
     $('rnConfirm').onkeydown = e => { if(e.key === 'Enter' && !$('rnAdd').disabled){ e.preventDefault(); rnAdd(); } };
