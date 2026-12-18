@@ -2,8 +2,9 @@
 // Range Name Checker (js/range-names.js, user 17-Dec-2026): the list of range names buyers
 // have claimed for new products, so two buyers never pick the same one. Kept in
 // /home/a2xlmec/2xlpurchase-data/range-names.json (OC Home: range-names-oc.json), outside the
-// web folder, so a deploy never overwrites it. Names already in the item data are checked
-// by the browser; this file guards the claimed list. An add holds an exclusive lock while it
+// web folder, so a deploy never overwrites it. It is the only list checked (user, 18-Dec-2026): it
+// starts with the agreed range names (Book2 (1).xlsx, loaded as Javaid's, dated 1-Nov-2026; that list
+// can hold a name twice, which the page shows as a duplicate), not the item data. An add holds an exclusive lock while it
 // reads, checks and writes, so of two buyers adding the same name at once only the first gets
 // it and the second is told who took it. Written for the server's PHP 5.6.
 //   GET  [?biz=oc][&since=REV]           -> {"rev", "names": [{"name", "by", "id", "at"}]}  ({"rev", "same": true} if unchanged)

@@ -1,17 +1,19 @@
 /* ============================================================
    RANGE NAME CHECKER (#ranges, user 17-Dec-2026)
-   A buyer proposes a range name for a new product: Check -> if it is taken (in the item data,
-   or already claimed on this page) they are told by whom; if it is free they enter it again to
-   confirm (typed or pasted, 18-Dec-2026) and Add claims it. The claimed list lives on the server
+   A buyer proposes a range name for a new product: Check -> if it is taken (in the register) they
+   are told by whom; if it is free they enter it again to confirm (typed or pasted, 18-Dec-2026)
+   and Add claims it. The register is the only source (user, 18-Dec-2026): the agreed range name
+   list (Book2, 2XL and OC Home separately, loaded on the server as Javaid's, dated 1-Nov-2026)
+   plus every name claimed here since; range names in the item data are NOT checked. It lives on the server
    (range-names.php, one per business) and is re-read every 10 s while the page is open, so a
    name another buyer just took shows up on everyone's screen, and the server refuses the
    second of two buyers adding the same name at once. Names match ignoring case and repeated
    spaces; a name one letter away from an existing one is allowed but flagged.
-   Only Javaid (3111) may remove a claimed name. Names from the item data can't be removed.
+   Only Javaid (3111) may remove a name.
    Ideas (18-Dec-2026): after a letter or two, three free names that start with them are offered
    from RN_IDEAS (js/range-name-ideas.js, never Arabic names); click one to check it, or type your own.
-   Duplicates (18-Dec-2026): a counter beside "names claimed" counts claimed names that are now also in
-   the item data; clicking it lists just those, so Javaid can remove the claims no longer needed.
+   Duplicates (18-Dec-2026): the uploaded list can hold a name twice (a claim never can); a counter
+   beside the name count shows the extra copies, and clicking it lists them so Javaid can remove one.
    ============================================================ */
 const RN_URL = 'range-names.php' + (IS_OC ? '?biz=oc' : '');
 const RN_REMOVERS = ['3111'];
@@ -20,8 +22,8 @@ let rnList = [], rnRev = -1, rnLoaded = false, rnError = '';
 // step: type -> checking -> free (confirm) -> saving -> added | taken | raced (claimed by someone else mid-confirm) | invalid
 let rnState = { step: 'type', name: '' };
 let rnIdeaFor = '', rnIdeaShift = 0, rnIdeaCache = { key: '', list: [] };
-let rnFilter = { q: '', from: '', to: '', by: '', dup: false, data: false }, rnSort = { k: 'at', dir: -1 }, rnPage = 0, rnStale = false;
-let rnPollTimer = null, rnDataIdx = null;
+let rnFilter = { q: '', from: '', to: '', by: '', dup: false }, rnSort = { k: 'at', dir: -1 }, rnPage = 0, rnStale = false;
+let rnPollTimer = null, rnIdx = { list: null, map: new Map(), keys: [] };
 
 const rnClean = s => String(s || '').replace(/\s+/g, ' ').trim();
 const rnKey = s => rnClean(s).toLowerCase();
@@ -36,30 +38,20 @@ function rnWhen(iso){
     String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0');
 }
 
-// Range names in the item data (stock items, consignment, sales-only): key -> {name, items}
-function rnDataNames(){
-  if(rnDataIdx) return rnDataIdx;
-  rnDataIdx = new Map();
-  const add = it => {
-    const n = rnClean(it && it['Range Name']);
-    if(!n || n === '-') return;
-    const k = n.toLowerCase(), e = rnDataIdx.get(k);
-    if(e) e.items++; else rnDataIdx.set(k, { name: n, items: 1 });
-  };
-  [typeof ITEMS !== 'undefined' ? ITEMS : [], typeof CONS_STOCK_ITEMS !== 'undefined' ? CONS_STOCK_ITEMS : [],
-   typeof SALES_ONLY_ITEMS !== 'undefined' ? SALES_ONLY_ITEMS : []].forEach(list => list.forEach(add));
-  return rnDataIdx;
+// The register indexed once per version (~9,000 names): key -> its entries (more than one = a duplicate)
+function rnIndex(){
+  if(rnIdx.list !== rnList){
+    const map = new Map();
+    rnList.forEach(e => { const k = rnKey(e.name); if(map.has(k)) map.get(k).push(e); else map.set(k, [e]); });
+    rnIdx = { list: rnList, map, keys: [...map.keys()] };
+  }
+  return rnIdx;
 }
-// Duplicates (user, 18-Dec-2026): the server never holds one name twice, so a duplicate is a claimed
-// name that is now also in the item data (data entry used it). The claim is no longer needed and can go.
-const rnDupItems = e => (rnDataNames().get(rnKey(e.name)) || {}).items || 0;
+const rnCopies = e => (rnIndex().map.get(rnKey(e.name)) || []).length;
 // Where a name is taken, or null if free
 function rnFind(name){
-  const k = rnKey(name);
-  const claimed = rnList.find(e => rnKey(e.name) === k);
-  if(claimed) return { kind: 'claimed', entry: claimed };
-  const d = rnDataNames().get(k);
-  return d ? { kind: 'data', entry: d } : null;
+  const m = rnIndex().map.get(rnKey(name));
+  return m ? { entry: m[0] } : null;
 }
 // one edit apart (insert, delete or change one letter): Rafa ~ Rafaa ~ Raffa
 function rnNear(a, b){
@@ -75,17 +67,10 @@ function rnNear(a, b){
 function rnSimilar(name){
   const k = rnKey(name);
   if(k.length < 4) return [];
-  const out = [];
-  rnList.forEach(e => { if(rnNear(k, rnKey(e.name))) out.push(e.name); });
-  rnDataNames().forEach((e, dk) => { if(rnNear(k, dk)) out.push(e.name); });
-  return [...new Set(out)].slice(0, 6);
+  const { map, keys } = rnIndex();
+  return keys.filter(x => rnNear(k, x)).slice(0, 6).map(x => map.get(x)[0].name);
 }
-// "was added by X on date" / "is used on N items in the item data"
-function rnTakenText(f){
-  return f.kind === 'claimed'
-    ? 'Claimed by <b>' + rnEsc(f.entry.by) + '</b> on ' + rnEsc(rnWhen(f.entry.at)) + '.'
-    : 'Already used on <b>' + f.entry.items.toLocaleString() + ' item' + (f.entry.items === 1 ? '' : 's') + '</b> in the item data.';
-}
+const rnTakenText = f => 'Added by <b>' + rnEsc(f.entry.by) + '</b> on ' + rnEsc(rnWhen(f.entry.at)) + '.';
 
 function rnLoad(quiet){
   const hadErr = rnError;
@@ -153,8 +138,7 @@ function rnRender(){
         '<div class="rn-results" aria-live="polite">' + rnResultHtml() + '</div></div>' +
       '<aside class="rn-info"><h3>What gets checked</h3><ul>' +
         '<li>Type a letter or two for three free name ideas, or use your own</li>' +
-        '<li>Range names already on items in the ' + biz + ' item data <b>(' + rnDataNames().size.toLocaleString() + ')</b></li>' +
-        '<li>Names claimed by buyers in this register <b>(' + (rnLoaded ? rnList.length.toLocaleString() : '…') + ')</b></li>' +
+        '<li>Every range name in the ' + biz + ' register <b>(' + (rnLoaded ? rnList.length.toLocaleString() : '…') + ')</b>: the agreed list plus names claimed since</li>' +
         '<li>Capitals and extra spaces are ignored: “Rafa” and “ RAFA ” are the same name</li>' +
         '<li>Names one letter apart are flagged so you can double-check</li></ul></aside>' +
     '</section>' +
@@ -170,7 +154,7 @@ function rnRender(){
 // ---- name ideas ----
 // the same letters always give the same order (FNV hash), so ideas don't jump about while typing
 const rnHash = s => { let h = 2166136261; for(let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
-// free ideas starting with p: not in the item data, not claimed, not one letter from either; worked out
+// free ideas starting with p: not in the register, not one letter from a name in it; worked out
 // once per letters typed and register version
 function rnIdeaList(p){
   const key = p + '|' + rnRev;
@@ -205,51 +189,45 @@ function rnBuyers(){
 }
 function rnRows(){
   const f = rnFilter, q = rnKey(f.q);
-  const rows = rnList.filter(e => (!q || rnKey(e.name).includes(q)) && (!f.from || rnDay(e.at) >= f.from) && (!f.to || rnDay(e.at) <= f.to) && (!f.by || e.by === f.by) && (!f.dup || rnDupItems(e)))
-    .map(e => ({ name: e.name, src: 'Buyer', by: e.by, at: e.at, dup: rnDupItems(e) }));
-  if(f.data && !f.dup && !f.from && !f.to && !f.by) rnDataNames().forEach((e, k) => { if(!q || k.includes(q)) rows.push({ name: e.name, src: 'Item Data', by: '', at: '', items: e.items }); });
+  const rows = rnList.filter(e => (!q || rnKey(e.name).includes(q)) && (!f.from || rnDay(e.at) >= f.from) && (!f.to || rnDay(e.at) <= f.to) && (!f.by || e.by === f.by) && (!f.dup || rnCopies(e) > 1))
+    .map(e => ({ name: e.name, by: e.by, at: e.at, copies: rnCopies(e) }));
   const { k, dir } = rnSort;
-  rows.sort((a, b) => {
-    if(k === 'at' || k === 'by'){ if(!a[k] !== !b[k]) return a[k] ? -1 : 1; }   // blanks (item data) always last
-    const c = k === 'at' ? (a.at < b.at ? -1 : a.at > b.at ? 1 : 0) : String(a[k]).localeCompare(String(b[k]), undefined, { sensitivity: 'base', numeric: true });
-    return c * dir || a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
-  });
+  rows.sort((a, b) => (k === 'at' ? (a.at < b.at ? -1 : a.at > b.at ? 1 : 0) : rnColl.compare(String(a[k]), String(b[k]))) * dir || rnColl.compare(a.name, b.name));
   return rows;
 }
+const rnColl = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });   // one collator: ~9,000 rows sort in a blink
 function rnListHtml(){
-  const f = rnFilter, filtered = !!(f.q || f.from || f.to || f.by || f.dup), rm = rnCanRemove(), noData = f.from || f.to || f.by || f.dup;
-  const dups = rnLoaded ? rnList.filter(rnDupItems).length : 0;
+  const f = rnFilter, filtered = !!(f.q || f.from || f.to || f.by || f.dup), rm = rnCanRemove();
+  const dups = rnLoaded ? rnList.length - rnIndex().map.size : 0;   // extra copies: removing one of a pair leaves the name once
   const rows = rnLoaded ? rnRows() : [], total = rows.length, pages = Math.max(1, Math.ceil(total / RN_PAGE));
   if(rnPage >= pages) rnPage = pages - 1;
   const start = rnPage * RN_PAGE, slice = rows.slice(start, start + RN_PAGE);
   const th = (k, l) => { const on = rnSort.k === k; return '<th' + (on ? ' aria-sort="' + (rnSort.dir > 0 ? 'ascending' : 'descending') + '"' : '') + '><button type="button" class="rn-sort' + (on ? ' on' : '') + '" data-sort="' + k + '">' + l +
     '<span class="rn-sort-i" aria-hidden="true">' + (on ? (rnSort.dir > 0 ? '▲' : '▼') : '↕') + '</span></button></th>'; };
-  const body = slice.map(r => '<tr' + (r.src === 'Item Data' ? ' class="rn-data"' : '') + '><td class="rn-n">' + rnEsc(r.name) + '</td>' +
-      '<td><span class="rn-src ' + (r.src === 'Buyer' ? 'buyer' : 'data') + '"' + (r.items ? ' title="Used on ' + r.items + ' item' + (r.items === 1 ? '' : 's') + '"' : '') + '>' + r.src + '</span>' +
-        (r.dup ? ' <span class="rn-src dup" title="Also used on ' + r.dup + ' item' + (r.dup === 1 ? '' : 's') + ' in the item data">Duplicate</span>' : '') + '</td>' +
-      '<td>' + rnEsc(r.by) + '</td><td class="rn-d">' + (r.at ? rnEsc(rnWhen(r.at)) : '') + '</td>' +
-      (rm ? '<td class="rn-x">' + (r.src === 'Buyer' ? '<button type="button" class="rn-btn danger sm" data-rm="' + rnEsc(r.name) + '">Remove</button>' : '') + '</td>' : '') + '</tr>').join('');
+  const body = slice.map(r => '<tr><td class="rn-n">' + rnEsc(r.name) +
+        (r.copies > 1 ? ' <span class="rn-src dup" title="In the register ' + r.copies + ' times">Duplicate</span>' : '') + '</td>' +
+      '<td>' + rnEsc(r.by) + '</td><td class="rn-d">' + rnEsc(rnWhen(r.at)) + '</td>' +
+      (rm ? '<td class="rn-x"><button type="button" class="rn-btn danger sm" data-rm="' + rnEsc(r.name) + '">Remove</button></td>' : '') + '</tr>').join('');
   let content;
   if(!rnLoaded) content = '<div class="rn-empty">' + (rnError ? 'The register could not be loaded. Retrying…' : 'Loading the register…') + '</div>';
   else if(!total) content = '<div class="rn-empty">' + (f.dup && !dups ? 'No duplicates left.' : filtered ? 'No range names match these filters.' : 'No range names have been claimed yet.') + '</div>';
-  else content = '<div class="rn-table-wrap"><table class="rn-table"><thead><tr>' + th('name', 'Range Name') + th('src', 'Source') + th('by', 'Added By') + th('at', 'Date Added') + (rm ? '<th class="rn-x">Action</th>' : '') +
+  else content = '<div class="rn-table-wrap"><table class="rn-table"><thead><tr>' + th('name', 'Range Name') + th('by', 'Added By') + th('at', 'Date Added') + (rm ? '<th class="rn-x">Action</th>' : '') +
       '</tr></thead><tbody>' + body + '</tbody></table></div>' +
     '<div class="rn-foot"><span>' + (total > RN_PAGE ? 'Showing ' + (start + 1).toLocaleString() + '–' + Math.min(start + RN_PAGE, total).toLocaleString() + ' of ' + total.toLocaleString() : total.toLocaleString() + ' name' + (total === 1 ? '' : 's')) + '</span>' +
       (pages > 1 ? '<span class="rn-pager"><button type="button" class="rn-btn sm" id="rnPrev"' + (rnPage ? '' : ' disabled') + '>Previous</button><span>Page ' + (rnPage + 1) + ' of ' + pages + '</span>' +
         '<button type="button" class="rn-btn sm" id="rnNext"' + (rnPage < pages - 1 ? '' : ' disabled') + '>Next</button></span>' : '') + '</div>';
   return '<section class="rn-card" id="rnRegister" aria-labelledby="rnRegH">' +
-    '<div class="rn-reghead"><h2 id="rnRegH">Range Name Register</h2><div class="rn-stat"><b>' + (rnLoaded ? rnList.length.toLocaleString() : '–') + '</b><span>name' + (rnList.length === 1 ? '' : 's') + ' claimed</span>' +
-      (dups || f.dup ? '<button type="button" id="rnDup" class="rn-dup' + (f.dup ? ' on' : '') + '" aria-pressed="' + f.dup + '" title="' + (f.dup ? 'Show every claimed name again' : 'Show the claimed names that are now also in the item data') + '"><b>' +
+    '<div class="rn-reghead"><h2 id="rnRegH">Range Name Register</h2><div class="rn-stat"><b>' + (rnLoaded ? rnList.length.toLocaleString() : '–') + '</b><span>name' + (rnList.length === 1 ? '' : 's') + '</span>' +
+      (dups || f.dup ? '<button type="button" id="rnDup" class="rn-dup' + (f.dup ? ' on' : '') + '" aria-pressed="' + f.dup + '" title="' + (f.dup ? 'Show every name again' : 'Show the names that are in the register more than once') + '"><b>' +
         dups.toLocaleString() + '</b> duplicate' + (dups === 1 ? '' : 's') + '</button>' : '') + '</div></div>' +
     (rnError ? '<div class="rn-result warn rn-banner"><p>' + rnEsc(rnError) + '</p></div>' : '') +
-    (f.dup ? '<div class="rn-result warn rn-banner"><p>These names were claimed here and are now also used in the item data, so the claim is no longer needed. ' +
-      (rm ? 'Remove them to tidy the register.' : 'Javaid can remove them.') + '</p></div>' : '') +
+    (f.dup ? '<div class="rn-result warn rn-banner"><p>These names are in the register more than once. ' +
+      (rm ? 'Remove the extra copy to keep one of each.' : 'Javaid can remove the extra copies.') + '</p></div>' : '') +
     '<div class="rn-tools">' +
       '<label class="rn-field rn-search"><span>Search</span><input id="rnQ" type="search" placeholder="Search range names" value="' + rnEsc(f.q) + '"></label>' +
       '<div class="rn-field rn-range" role="group" aria-labelledby="rnRangeL"><span id="rnRangeL">Date added</span><div class="rn-range-box">' +
         '<input id="rnFrom" type="date" aria-label="Added from" value="' + f.from + '"><span aria-hidden="true">to</span><input id="rnTo" type="date" aria-label="Added to" value="' + f.to + '"></div></div>' +
       '<label class="rn-field rn-by"><span>Added by</span><select id="rnBy"><option value="">All buyers</option>' + rnBuyers().map(b => '<option' + (b === f.by ? ' selected' : '') + '>' + rnEsc(b) + '</option>').join('') + '</select></label>' +
-      '<label class="rn-check' + (noData ? ' off' : '') + '" title="' + (noData ? 'Item data names have no buyer or claim date, so a buyer, date or duplicates filter leaves them out' : 'Also list the range names already used in the item data') + '"><input id="rnData" type="checkbox"' + (f.data ? ' checked' : '') + '> Include item data names</label>' +
       (filtered ? '<button type="button" id="rnClear" class="rn-btn ghost">Clear filters</button>' : '') +
     '</div>' + content + '</section>';
 }
@@ -284,12 +262,12 @@ function rnAdd(){
     .then(r => r.json().then(j => ({ status: r.status, j })))
     .then(({ status, j }) => {
       if(status === 409 && j.exists){
-        rnState = { step: 'raced', name, f: { kind: 'claimed', entry: j.entry } };
+        rnState = { step: 'raced', name, f: { entry: j.entry } };
         return rnLoad(true).then(rnRender);
       }
       if(!j.ok) throw new Error(j.error || 'Could not claim it');
       rnList = j.names; rnRev = j.rev; rnError = '';
-      rnState = { step: 'added', name, f: { kind: 'claimed', entry: j.entry } };
+      rnState = { step: 'added', name, f: { entry: j.entry } };
       document.getElementById('rnName').value = '';
       rnRender();
     })
@@ -325,9 +303,8 @@ function rnWire(){
   $('rnFrom').onchange = e => { rnFilter.from = e.target.value; rnPage = 0; relist(true); };
   $('rnTo').onchange = e => { rnFilter.to = e.target.value; rnPage = 0; relist(true); };
   $('rnBy').onchange = e => { rnFilter.by = e.target.value; rnPage = 0; relist(true); };
-  $('rnData').onchange = e => { rnFilter.data = e.target.checked; rnPage = 0; relist(true); };
   if($('rnDup')) $('rnDup').onclick = () => { rnFilter.dup = !rnFilter.dup; rnPage = 0; relist(); if($('rnDup')) $('rnDup').focus(); };
-  if($('rnClear')) $('rnClear').onclick = () => { rnFilter = { q: '', from: '', to: '', by: '', dup: false, data: rnFilter.data }; rnPage = 0; relist(); $('rnQ').focus(); };
+  if($('rnClear')) $('rnClear').onclick = () => { rnFilter = { q: '', from: '', to: '', by: '', dup: false }; rnPage = 0; relist(); $('rnQ').focus(); };
   if($('rnPrev')) $('rnPrev').onclick = () => { rnPage--; relist(); $('rnRegister').scrollIntoView({ block: 'nearest' }); };
   if($('rnNext')) $('rnNext').onclick = () => { rnPage++; relist(); $('rnRegister').scrollIntoView({ block: 'nearest' }); };
   document.querySelectorAll('#rangeRoot [data-sort]').forEach(b => b.onclick = () => {
