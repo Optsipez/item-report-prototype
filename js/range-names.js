@@ -22,7 +22,7 @@ let rnList = [], rnRev = -1, rnLoaded = false, rnError = '';
 // step: type -> checking -> free (confirm) -> saving -> added | taken | raced (claimed by someone else mid-confirm) | invalid
 let rnState = { step: 'type', name: '' };
 let rnIdeaFor = '', rnIdeaShift = 0, rnIdeaCache = { key: '', list: [] };
-let rnFilter = { q: '', from: '', to: '', by: '', dup: false }, rnSort = { k: 'at', dir: -1 }, rnPage = 0, rnStale = false;
+let rnFilter = { q: '', from: '', to: '', dup: false }, rnSort = { k: 'at', dir: -1 }, rnPage = 0, rnStale = false;
 let rnPollTimer = null, rnIdx = { list: null, map: new Map(), keys: [] };
 
 const rnClean = s => String(s || '').replace(/\s+/g, ' ').trim();
@@ -181,15 +181,14 @@ function rnShowIdeas(){
 }
 
 // ---- the register ----
-// buyers who have claimed names, A-Z (plus the one picked, if all their names were since removed)
-function rnBuyers(){
-  const s = new Set(rnList.map(e => e.by).filter(Boolean));
-  if(rnFilter.by) s.add(rnFilter.by);
-  return [...s].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
-}
+// Added By is filtered from its header, Excel-style (user, 18-Dec-2026): the All Products column filter
+// (openColFilter in app.js) pointed at this table. rnColf: 'by' -> { col, keep: Set of buyer names }
+const rnColf = new Map(), RN_BY = { field: 'by', label: 'Added By' };
+const RN_COLF = { filters: rnColf, rows: () => rnRows(), text: r => r.by,
+  done: () => { rnPage = 0; rnRelist(); }, sort: (col, dir) => { rnSort = { k: 'by', dir: dir === 'asc' ? 1 : -1 }; rnPage = 0; rnRelist(); } };
 function rnRows(){
-  const f = rnFilter, q = rnKey(f.q);
-  const rows = rnList.filter(e => (!q || rnKey(e.name).includes(q)) && (!f.from || rnDay(e.at) >= f.from) && (!f.to || rnDay(e.at) <= f.to) && (!f.by || e.by === f.by) && (!f.dup || rnCopies(e) > 1))
+  const f = rnFilter, q = rnKey(f.q), by = rnColf.get('by');
+  const rows = rnList.filter(e => (!q || rnKey(e.name).includes(q)) && (!f.from || rnDay(e.at) >= f.from) && (!f.to || rnDay(e.at) <= f.to) && (!by || by.keep.has(e.by)) && (!f.dup || rnCopies(e) > 1))
     .map(e => ({ name: e.name, by: e.by, at: e.at, copies: rnCopies(e) }));
   const { k, dir } = rnSort;
   rows.sort((a, b) => (k === 'at' ? (a.at < b.at ? -1 : a.at > b.at ? 1 : 0) : rnColl.compare(String(a[k]), String(b[k]))) * dir || rnColl.compare(a.name, b.name));
@@ -197,13 +196,14 @@ function rnRows(){
 }
 const rnColl = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });   // one collator: ~9,000 rows sort in a blink
 function rnListHtml(){
-  const f = rnFilter, filtered = !!(f.q || f.from || f.to || f.by || f.dup), rm = rnCanRemove();
+  const f = rnFilter, filtered = !!(f.q || f.from || f.to || rnColf.size || f.dup), rm = rnCanRemove();
   const dups = rnLoaded ? rnList.length - rnIndex().map.size : 0;   // extra copies: removing one of a pair leaves the name once
   const rows = rnLoaded ? rnRows() : [], total = rows.length, pages = Math.max(1, Math.ceil(total / RN_PAGE));
   if(rnPage >= pages) rnPage = pages - 1;
   const start = rnPage * RN_PAGE, slice = rows.slice(start, start + RN_PAGE);
-  const th = (k, l) => { const on = rnSort.k === k; return '<th' + (on ? ' aria-sort="' + (rnSort.dir > 0 ? 'ascending' : 'descending') + '"' : '') + '><button type="button" class="rn-sort' + (on ? ' on' : '') + '" data-sort="' + k + '">' + l +
-    '<span class="rn-sort-i" aria-hidden="true">' + (on ? (rnSort.dir > 0 ? '▲' : '▼') : '↕') + '</span></button></th>'; };
+  const th = (k, l, colf) => { const on = rnSort.k === k; return '<th' + (on ? ' aria-sort="' + (rnSort.dir > 0 ? 'ascending' : 'descending') + '"' : '') + '><div class="rn-th"><button type="button" class="rn-sort' + (on ? ' on' : '') + '" data-sort="' + k + '">' + l +
+    '<span class="rn-sort-i" aria-hidden="true">' + (on ? (rnSort.dir > 0 ? '▲' : '▼') : '↕') + '</span></button>' +
+    (colf ? '<span class="colf-btn' + (rnColf.has(k) ? ' on' : '') + '" data-colf="' + k + '" role="button" tabindex="0" aria-label="Filter ' + l + '" title="Filter this column"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 2h13l-5 6.2V14l-3-1.6V8.2z" fill="currentColor"/></svg></span>' : '') + '</div></th>'; };
   const body = slice.map(r => '<tr><td class="rn-n">' + rnEsc(r.name) +
         (r.copies > 1 ? ' <span class="rn-src dup" title="In the register ' + r.copies + ' times">Duplicate</span>' : '') + '</td>' +
       '<td>' + rnEsc(r.by) + '</td><td class="rn-d">' + rnEsc(rnWhen(r.at)) + '</td>' +
@@ -211,7 +211,7 @@ function rnListHtml(){
   let content;
   if(!rnLoaded) content = '<div class="rn-empty">' + (rnError ? 'The register could not be loaded. Retrying…' : 'Loading the register…') + '</div>';
   else if(!total) content = '<div class="rn-empty">' + (f.dup && !dups ? 'No name is in the register more than once.' : filtered ? 'No range names match these filters.' : 'No range names have been claimed yet.') + '</div>';
-  else content = '<div class="rn-table-wrap"><table class="rn-table"><thead><tr>' + th('name', 'Range Name') + th('by', 'Added By') + th('at', 'Date Added') + (rm ? '<th class="rn-x">Action</th>' : '') +
+  else content = '<div class="rn-table-wrap"><table class="rn-table"><thead><tr>' + th('name', 'Range Name') + th('by', 'Added By', true) + th('at', 'Date Added') + (rm ? '<th class="rn-x">Action</th>' : '') +
       '</tr></thead><tbody>' + body + '</tbody></table></div>' +
     '<div class="rn-foot"><span>' + (total > RN_PAGE ? 'Showing ' + (start + 1).toLocaleString() + '–' + Math.min(start + RN_PAGE, total).toLocaleString() + ' of ' + total.toLocaleString() : total.toLocaleString() + ' name' + (total === 1 ? '' : 's')) + '</span>' +
       (pages > 1 ? '<span class="rn-pager"><button type="button" class="rn-btn sm" id="rnPrev"' + (rnPage ? '' : ' disabled') + '>Previous</button><span>Page ' + (rnPage + 1) + ' of ' + pages + '</span>' +
@@ -228,11 +228,15 @@ function rnListHtml(){
       '<label class="rn-field rn-search"><span>Search</span><input id="rnQ" type="search" placeholder="Search range names" value="' + rnEsc(f.q) + '"></label>' +
       '<div class="rn-field rn-range" role="group" aria-labelledby="rnRangeL"><span id="rnRangeL">Date added</span><div class="rn-range-box">' +
         '<input id="rnFrom" type="date" aria-label="Added from" value="' + f.from + '"><span aria-hidden="true">to</span><input id="rnTo" type="date" aria-label="Added to" value="' + f.to + '"></div></div>' +
-      '<label class="rn-field rn-by"><span>Added by</span><select id="rnBy"><option value="">All buyers</option>' + rnBuyers().map(b => '<option' + (b === f.by ? ' selected' : '') + '>' + rnEsc(b) + '</option>').join('') + '</select></label>' +
       (filtered ? '<button type="button" id="rnClear" class="rn-btn ghost">Clear filters</button>' : '') +
     '</div>' + content + '</section>';
 }
 
+// redraw just the register (filters, sort, page) and wire it again
+function rnRelist(){
+  const el = document.getElementById('rnRegister');
+  if(el){ el.outerHTML = rnListHtml(); rnWire(); }
+}
 function rnSyncAdd(){
   const c = document.getElementById('rnConfirm'), b = document.getElementById('rnAdd');
   if(!c || !b) return;
@@ -298,14 +302,18 @@ function rnWire(){
     $('rnCancel').onclick = () => { rnState = { step: 'type', name: '' }; rnRender(); $('rnName').focus(); };
   }
   const relist = keepFocus => { const f = keepFocus && document.activeElement && document.activeElement.id;
-    $('rnRegister').outerHTML = rnListHtml(); rnWire();
+    rnRelist();
     if(f && $(f)){ $(f).focus(); if($(f).type === 'search'){ const v = $(f).value; $(f).setSelectionRange(v.length, v.length); } } };
   $('rnQ').oninput = e => { rnFilter.q = e.target.value; rnPage = 0; relist(true); };
   $('rnFrom').onchange = e => { rnFilter.from = e.target.value; rnPage = 0; relist(true); };
   $('rnTo').onchange = e => { rnFilter.to = e.target.value; rnPage = 0; relist(true); };
-  $('rnBy').onchange = e => { rnFilter.by = e.target.value; rnPage = 0; relist(true); };
+  document.querySelectorAll('#rangeRoot [data-colf]').forEach(b => {
+    const open = e => { e.stopPropagation(); const had = document.querySelector('.colf-pop[data-f="by"]'); closeColFilter(); if(!had) openColFilter(b, RN_BY, true, RN_COLF); };
+    b.onmousedown = e => e.stopPropagation(); b.onclick = open;
+    b.onkeydown = e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); open(e); } };
+  });
   if($('rnDup')) $('rnDup').onclick = () => { rnFilter.dup = !rnFilter.dup; rnPage = 0; relist(); if($('rnDup')) $('rnDup').focus(); };
-  if($('rnClear')) $('rnClear').onclick = () => { rnFilter = { q: '', from: '', to: '', by: '', dup: false }; rnPage = 0; relist(); $('rnQ').focus(); };
+  if($('rnClear')) $('rnClear').onclick = () => { rnFilter = { q: '', from: '', to: '', dup: false }; rnColf.clear(); rnPage = 0; relist(); $('rnQ').focus(); };
   if($('rnPrev')) $('rnPrev').onclick = () => { rnPage--; relist(); $('rnRegister').scrollIntoView({ block: 'nearest' }); };
   if($('rnNext')) $('rnNext').onclick = () => { rnPage++; relist(); $('rnRegister').scrollIntoView({ block: 'nearest' }); };
   document.querySelectorAll('#rangeRoot [data-sort]').forEach(b => b.onclick = () => {
