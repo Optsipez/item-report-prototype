@@ -210,7 +210,7 @@ function rnListHtml(){
       (rm ? '<td class="rn-x"><button type="button" class="rn-btn danger sm" data-rm="' + rnEsc(r.name) + '">Remove</button></td>' : '') + '</tr>').join('');
   let content;
   if(!rnLoaded) content = '<div class="rn-empty">' + (rnError ? 'The register could not be loaded. Retrying…' : 'Loading the register…') + '</div>';
-  else if(!total) content = '<div class="rn-empty">' + (f.dup && !dups ? 'No duplicates left.' : filtered ? 'No range names match these filters.' : 'No range names have been claimed yet.') + '</div>';
+  else if(!total) content = '<div class="rn-empty">' + (f.dup && !dups ? 'No name is in the register more than once.' : filtered ? 'No range names match these filters.' : 'No range names have been claimed yet.') + '</div>';
   else content = '<div class="rn-table-wrap"><table class="rn-table"><thead><tr>' + th('name', 'Range Name') + th('by', 'Added By') + th('at', 'Date Added') + (rm ? '<th class="rn-x">Action</th>' : '') +
       '</tr></thead><tbody>' + body + '</tbody></table></div>' +
     '<div class="rn-foot"><span>' + (total > RN_PAGE ? 'Showing ' + (start + 1).toLocaleString() + '–' + Math.min(start + RN_PAGE, total).toLocaleString() + ' of ' + total.toLocaleString() : total.toLocaleString() + ' name' + (total === 1 ? '' : 's')) + '</span>' +
@@ -218,10 +218,11 @@ function rnListHtml(){
         '<button type="button" class="rn-btn sm" id="rnNext"' + (rnPage < pages - 1 ? '' : ' disabled') + '>Next</button></span>' : '') + '</div>';
   return '<section class="rn-card" id="rnRegister" aria-labelledby="rnRegH">' +
     '<div class="rn-reghead"><h2 id="rnRegH">Range Name Register</h2><div class="rn-stat"><b>' + (rnLoaded ? rnList.length.toLocaleString() : '–') + '</b><span>name' + (rnList.length === 1 ? '' : 's') + '</span>' +
-      (dups || f.dup ? '<button type="button" id="rnDup" class="rn-dup' + (f.dup ? ' on' : '') + '" aria-pressed="' + f.dup + '" title="' + (f.dup ? 'Show every name again' : 'Show the names that are in the register more than once') + '"><b>' +
-        dups.toLocaleString() + '</b> duplicate' + (dups === 1 ? '' : 's') + '</button>' : '') + '</div></div>' +
+      // always shown, for everyone (user, 18-Dec-2026): grey at 0, red when there is something to remove
+      '<button type="button" id="rnDup" class="rn-dup' + (f.dup ? ' on' : '') + (dups ? '' : ' zero') + '" aria-pressed="' + f.dup + '" title="' + (f.dup ? 'Show every name again' : 'Show the names that are in the register more than once') + '"><b>' +
+        (rnLoaded ? dups.toLocaleString() : '–') + '</b> duplicate' + (dups === 1 ? '' : 's') + '</button></div></div>' +
     (rnError ? '<div class="rn-result warn rn-banner"><p>' + rnEsc(rnError) + '</p></div>' : '') +
-    (f.dup ? '<div class="rn-result warn rn-banner"><p>These names are in the register more than once. ' +
+    (f.dup && dups ? '<div class="rn-result warn rn-banner"><p>These names are in the register more than once. ' +
       (rm ? 'Remove the extra copy to keep one of each.' : 'Javaid can remove the extra copies.') + '</p></div>' : '') +
     '<div class="rn-tools">' +
       '<label class="rn-field rn-search"><span>Search</span><input id="rnQ" type="search" placeholder="Search range names" value="' + rnEsc(f.q) + '"></label>' +

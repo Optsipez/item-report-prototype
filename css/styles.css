@@ -4040,7 +4040,10 @@ body.ap-view #filterBlocks .filter-block:nth-child(3n) .filter-pop{left:auto;rig
   background:#fef2f2;color:#b91c1c;font:inherit;font-size:12px;font-weight:600;line-height:26px;cursor:pointer;white-space:nowrap;transition:background .15s,border-color .15s}
 .rn-stat .rn-dup b{font-size:14px;line-height:26px;color:inherit}
 .rn-dup:hover{background:#fee2e2;border-color:#fca5a5}
+.rn-dup.zero{background:#f8fafc;border-color:var(--rn-line-2);color:var(--rn-soft)}
+.rn-dup.zero:hover{background:#f1f5f9;border-color:#94a3b8}
 .rn-dup.on{background:#b91c1c;border-color:#b91c1c;color:#fff}
+.rn-dup.zero.on{background:var(--rn-soft);border-color:var(--rn-soft)}
 .rn-dup:focus-visible{outline:2px solid var(--rn-gold);outline-offset:2px}
 .rn-banner{margin-bottom:12px}
 .rn-tools{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 14px;margin-bottom:14px}
