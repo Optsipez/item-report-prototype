@@ -1,8 +1,8 @@
 /* ============================================================
    RANGE NAME CHECKER (#ranges, user 17-Dec-2026)
    A buyer proposes a range name for a new product: Check -> if it is taken (in the item data,
-   or already claimed on this page) they are told by whom; if it is free they type it again to
-   confirm (like a password) and Add claims it. The claimed list lives on the server
+   or already claimed on this page) they are told by whom; if it is free they enter it again to
+   confirm (typed or pasted, 18-Dec-2026) and Add claims it. The claimed list lives on the server
    (range-names.php, one per business) and is re-read every 10 s while the page is open, so a
    name another buyer just took shows up on everyone's screen, and the server refuses the
    second of two buyers adding the same name at once. Names match ignoring case and repeated
@@ -15,7 +15,7 @@ const RN_POLL_MS = 10000, RN_PAGE = 50;
 let rnList = [], rnRev = -1, rnLoaded = false, rnError = '';
 // step: type -> checking -> free (confirm) -> saving -> added | taken | raced (claimed by someone else mid-confirm) | invalid
 let rnState = { step: 'type', name: '' };
-let rnFilter = { q: '', from: '', to: '', data: false }, rnSort = { k: 'at', dir: -1 }, rnPage = 0, rnStale = false;
+let rnFilter = { q: '', from: '', to: '', by: '', data: false }, rnSort = { k: 'at', dir: -1 }, rnPage = 0, rnStale = false;
 let rnPollTimer = null, rnDataIdx = null;
 
 const rnClean = s => String(s || '').replace(/\s+/g, ' ').trim();
@@ -119,14 +119,13 @@ function rnResultHtml(){
   if(s.step === 'added') return '<div class="rn-result ok">' + rnPill('ok', 'Claimed') + '<p><b>' + nm + '</b> is now in the register under your name. You can give it to data entry.</p></div>';
   if(s.step !== 'free' && s.step !== 'saving') return '';
   const sim = rnSimilar(s.name), saving = s.step === 'saving';
-  return '<div class="rn-result ok">' + rnPill('ok', 'Available') + '<p><b>' + nm + '</b> is free. Type it again to confirm, then claim it.</p></div>' +
+  return '<div class="rn-result ok">' + rnPill('ok', 'Available') + '<p><b>' + nm + '</b> is free. Enter it again to confirm, then claim it.</p></div>' +
     (rnStale ? '<div class="rn-result warn"><p>The register could not be refreshed just now. The server still refuses a name that is already taken when you claim it.</p></div>' : '') +
     (sim.length ? '<div class="rn-result warn">' + rnPill('warn', 'Similar names') + '<p>One letter away from: ' + sim.map(n => '<b class="rn-sim">' + rnEsc(n) + '</b>').join(' ') +
       '<br>Make sure it is not the same range. You can still claim it.</p></div>' : '') +
-    '<div class="rn-confirm"><label class="rn-field"><span>Confirm range name</span><input id="rnConfirm" type="text" maxlength="60" autocomplete="off" spellcheck="false" placeholder="Type the name again"' + (saving ? ' disabled' : '') + '></label>' +
+    '<div class="rn-confirm"><label class="rn-field"><span>Confirm range name</span><input id="rnConfirm" type="text" maxlength="60" autocomplete="off" spellcheck="false" placeholder="Enter the name again"' + (saving ? ' disabled' : '') + '></label>' +
       '<button type="button" id="rnAdd" class="rn-btn primary" disabled>' + (saving ? 'Claiming…' : 'Claim name') + '</button>' +
       '<button type="button" id="rnCancel" class="rn-btn"' + (saving ? ' disabled' : '') + '>Cancel</button></div>' +
-    '<p class="rn-hint" id="rnConfirmHint">Pasting is turned off here: type it again so a typo can’t slip through.</p>' +
     (s.err ? '<div class="rn-result bad">' + rnPill('bad', 'Not saved') + '<p>' + rnEsc(s.err) + '</p></div>' : '');
 }
 function rnRender(){
@@ -158,11 +157,17 @@ function rnRender(){
 }
 
 // ---- the register ----
+// buyers who have claimed names, A-Z (plus the one picked, if all their names were since removed)
+function rnBuyers(){
+  const s = new Set(rnList.map(e => e.by).filter(Boolean));
+  if(rnFilter.by) s.add(rnFilter.by);
+  return [...s].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+}
 function rnRows(){
   const f = rnFilter, q = rnKey(f.q);
-  const rows = rnList.filter(e => (!q || rnKey(e.name).includes(q)) && (!f.from || rnDay(e.at) >= f.from) && (!f.to || rnDay(e.at) <= f.to))
+  const rows = rnList.filter(e => (!q || rnKey(e.name).includes(q)) && (!f.from || rnDay(e.at) >= f.from) && (!f.to || rnDay(e.at) <= f.to) && (!f.by || e.by === f.by))
     .map(e => ({ name: e.name, src: 'Buyer', by: e.by, at: e.at }));
-  if(f.data && !f.from && !f.to) rnDataNames().forEach((e, k) => { if(!q || k.includes(q)) rows.push({ name: e.name, src: 'Item Data', by: '', at: '', items: e.items }); });
+  if(f.data && !f.from && !f.to && !f.by) rnDataNames().forEach((e, k) => { if(!q || k.includes(q)) rows.push({ name: e.name, src: 'Item Data', by: '', at: '', items: e.items }); });
   const { k, dir } = rnSort;
   rows.sort((a, b) => {
     if(k === 'at' || k === 'by'){ if(!a[k] !== !b[k]) return a[k] ? -1 : 1; }   // blanks (item data) always last
@@ -172,7 +177,7 @@ function rnRows(){
   return rows;
 }
 function rnListHtml(){
-  const f = rnFilter, filtered = !!(f.q || f.from || f.to), rm = rnCanRemove();
+  const f = rnFilter, filtered = !!(f.q || f.from || f.to || f.by), rm = rnCanRemove();
   const rows = rnLoaded ? rnRows() : [], total = rows.length, pages = Math.max(1, Math.ceil(total / RN_PAGE));
   if(rnPage >= pages) rnPage = pages - 1;
   const start = rnPage * RN_PAGE, slice = rows.slice(start, start + RN_PAGE);
@@ -184,7 +189,7 @@ function rnListHtml(){
       (rm ? '<td class="rn-x">' + (r.src === 'Buyer' ? '<button type="button" class="rn-btn danger sm" data-rm="' + rnEsc(r.name) + '">Remove</button>' : '') + '</td>' : '') + '</tr>').join('');
   let content;
   if(!rnLoaded) content = '<div class="rn-empty">' + (rnError ? 'The register could not be loaded. Retrying…' : 'Loading the register…') + '</div>';
-  else if(!total) content = '<div class="rn-empty">' + (filtered ? 'No range names match your search' + (f.from || f.to ? ' and dates' : '') + '.' : 'No range names have been claimed yet.') + '</div>';
+  else if(!total) content = '<div class="rn-empty">' + (filtered ? 'No range names match these filters.' : 'No range names have been claimed yet.') + '</div>';
   else content = '<div class="rn-table-wrap"><table class="rn-table"><thead><tr>' + th('name', 'Range Name') + th('src', 'Source') + th('by', 'Added By') + th('at', 'Date Added') + (rm ? '<th class="rn-x">Action</th>' : '') +
       '</tr></thead><tbody>' + body + '</tbody></table></div>' +
     '<div class="rn-foot"><span>' + (total > RN_PAGE ? 'Showing ' + (start + 1).toLocaleString() + '–' + Math.min(start + RN_PAGE, total).toLocaleString() + ' of ' + total.toLocaleString() : total.toLocaleString() + ' name' + (total === 1 ? '' : 's')) + '</span>' +
@@ -197,7 +202,8 @@ function rnListHtml(){
       '<label class="rn-field rn-search"><span>Search</span><input id="rnQ" type="search" placeholder="Search range names" value="' + rnEsc(f.q) + '"></label>' +
       '<div class="rn-field rn-range" role="group" aria-labelledby="rnRangeL"><span id="rnRangeL">Date added</span><div class="rn-range-box">' +
         '<input id="rnFrom" type="date" aria-label="Added from" value="' + f.from + '"><span aria-hidden="true">to</span><input id="rnTo" type="date" aria-label="Added to" value="' + f.to + '"></div></div>' +
-      '<label class="rn-check' + (f.from || f.to ? ' off' : '') + '" title="' + (f.from || f.to ? 'Item data names have no claim date, so a date search leaves them out' : 'Also list the range names already used in the item data') + '"><input id="rnData" type="checkbox"' + (f.data ? ' checked' : '') + '> Include item data names</label>' +
+      '<label class="rn-field rn-by"><span>Added by</span><select id="rnBy"><option value="">All buyers</option>' + rnBuyers().map(b => '<option' + (b === f.by ? ' selected' : '') + '>' + rnEsc(b) + '</option>').join('') + '</select></label>' +
+      '<label class="rn-check' + (f.from || f.to || f.by ? ' off' : '') + '" title="' + (f.from || f.to || f.by ? 'Item data names have no buyer or claim date, so a buyer or date filter leaves them out' : 'Also list the range names already used in the item data') + '"><input id="rnData" type="checkbox"' + (f.data ? ' checked' : '') + '> Include item data names</label>' +
       (filtered ? '<button type="button" id="rnClear" class="rn-btn ghost">Clear filters</button>' : '') +
     '</div>' + content + '</section>';
 }
@@ -258,8 +264,6 @@ function rnWire(){
   if($('rnConfirm')){
     $('rnConfirm').oninput = rnSyncAdd;
     $('rnConfirm').onkeydown = e => { if(e.key === 'Enter' && !$('rnAdd').disabled){ e.preventDefault(); rnAdd(); } };
-    $('rnConfirm').onpaste = e => e.preventDefault();   // typed again, like a password
-    $('rnConfirm').ondrop = e => e.preventDefault();
     $('rnAdd').onclick = rnAdd;
     $('rnCancel').onclick = () => { rnState = { step: 'type', name: '' }; rnRender(); $('rnName').focus(); };
   }
@@ -269,8 +273,9 @@ function rnWire(){
   $('rnQ').oninput = e => { rnFilter.q = e.target.value; rnPage = 0; relist(true); };
   $('rnFrom').onchange = e => { rnFilter.from = e.target.value; rnPage = 0; relist(true); };
   $('rnTo').onchange = e => { rnFilter.to = e.target.value; rnPage = 0; relist(true); };
+  $('rnBy').onchange = e => { rnFilter.by = e.target.value; rnPage = 0; relist(true); };
   $('rnData').onchange = e => { rnFilter.data = e.target.checked; rnPage = 0; relist(true); };
-  if($('rnClear')) $('rnClear').onclick = () => { rnFilter = { q: '', from: '', to: '', data: rnFilter.data }; rnPage = 0; relist(); $('rnQ').focus(); };
+  if($('rnClear')) $('rnClear').onclick = () => { rnFilter = { q: '', from: '', to: '', by: '', data: rnFilter.data }; rnPage = 0; relist(); $('rnQ').focus(); };
   if($('rnPrev')) $('rnPrev').onclick = () => { rnPage--; relist(); $('rnRegister').scrollIntoView({ block: 'nearest' }); };
   if($('rnNext')) $('rnNext').onclick = () => { rnPage++; relist(); $('rnRegister').scrollIntoView({ block: 'nearest' }); };
   document.querySelectorAll('#rangeRoot [data-sort]').forEach(b => b.onclick = () => {

@@ -4037,6 +4037,9 @@ body.ap-view #filterBlocks .filter-block:nth-child(3n) .filter-pop{left:auto;rig
 .rn-range-box input{height:100%;border:0;border-radius:0;width:150px;padding:0 8px}
 .rn-range-box input:focus-visible{outline:0}
 .rn-range-box span{padding:0 4px;font-size:12px;font-weight:500;color:var(--rn-muted)}
+.rn-by{flex:0 1 200px;min-width:150px}
+.rn-by select{height:var(--rn-h);padding:0 30px 0 10px;border:1px solid var(--rn-line-2);border-radius:8px;background:#fff;font:inherit;font-size:14px;font-weight:400;color:var(--rn-navy);cursor:pointer}
+.rn-by select:focus-visible{outline:2px solid var(--rn-gold);outline-offset:1px;border-color:var(--rn-gold)}
 .rn-check{display:flex;align-items:center;gap:7px;height:var(--rn-h);font-size:13px;font-weight:500;color:var(--rn-soft);cursor:pointer}
 .rn-check input{width:16px;height:16px;accent-color:var(--rn-navy);margin:0}
 .rn-check.off{opacity:.55}
