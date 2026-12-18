@@ -16,6 +16,8 @@
    beside the name count shows the extra copies, and clicking it lists them so Javaid can remove one.
    Second UI refinement (18-Dec-2026, look only): How it works panel, suggestion chips, result
    colours, Total/Duplicates metrics, Live badge, DD-MMM-YYYY date boxes, 25/50/100 rows, no inner scroll.
+   Final polish (18-Dec-2026): Source column (agreed list vs buyer claim), green "No duplicates", plain
+   dates for the agreed list (no 00:00), a footer bar with matching / total counts and paging.
    ============================================================ */
 const RN_URL = 'range-names.php' + (IS_OC ? '?biz=oc' : '');
 const RN_REMOVERS = ['3111'];
@@ -37,8 +39,13 @@ const rnLocal = iso => new Date(new Date(iso).getTime() + 4 * 3600 * 1000);
 const rnDay = iso => rnLocal(iso).toISOString().slice(0, 10);
 const rnDayText = day => { const [y, m, d] = day.split('-'); return d + '-' + RN_MON[m - 1] + '-' + y; };   // 2026-11-01 -> 01-Nov-2026
 const rnDate = iso => rnDayText(rnDay(iso));
-const rnTime = iso => rnLocal(iso).toISOString().slice(11, 16);
-const rnWhen = iso => rnDate(iso) + ' ' + rnTime(iso);
+// '' when the value is a plain date (midnight to the second, as the agreed list is stored), else HH:MM
+const rnTime = iso => { const t = rnLocal(iso).toISOString().slice(11, 19); return t === '00:00:00' ? '' : t.slice(0, 5); };
+const rnWhen = iso => (rnDate(iso) + ' ' + rnTime(iso)).trim();
+// Source: the agreed list (Book2) was loaded with one stamp, 1-Nov-2026 00:00 Dubai; a claim gets the real time
+// ponytail: told apart by that stamp; store a 'src' field on the server if the list is ever re-uploaded with another date
+const RN_LIST_AT = Date.parse('2026-10-31T20:00:00Z');
+const rnSrc = e => Date.parse(e.at) === RN_LIST_AT ? 'Agreed list' : 'Buyer claim';
 
 // The register indexed once per version (~9,000 names): key -> its entries (more than one = a duplicate)
 function rnIndex(){
@@ -72,7 +79,8 @@ function rnSimilar(name){
   const { map, keys } = rnIndex();
   return keys.filter(x => rnNear(k, x)).slice(0, 6).map(x => map.get(x)[0].name);
 }
-const rnOwner = f => '<dl class="rn-owner"><div><dt>Added by</dt><dd>' + rnEsc(f.entry.by) + '</dd></div><div><dt>Date added</dt><dd>' + rnEsc(rnWhen(f.entry.at)) + '</dd></div></dl>';
+const rnOwner = f => '<dl class="rn-owner"><div><dt>Source</dt><dd>' + rnSrc(f.entry) + '</dd></div><div><dt>Added by</dt><dd>' + rnEsc(f.entry.by) + '</dd></div>' +
+  '<div><dt>Date added</dt><dd>' + rnEsc(rnWhen(f.entry.at)) + '</dd></div></dl>';
 const rnLiveTip = () => 'The register updates every 10 seconds' + (rnSyncedAt ? '. Last checked ' + rnSyncedAt.toTimeString().slice(0, 8) : '');
 
 function rnLoad(quiet){
@@ -145,11 +153,11 @@ function rnRender(){
         '<div class="rn-results" aria-live="polite">' + rnResultHtml() + '</div></div>' +
       '<aside class="rn-info" aria-labelledby="rnHowH"><h3 id="rnHowH">How it works</h3><ul>' +
         '<li><b>Check</b> a name, or pick a suggestion</li>' +
-        '<li><b>Register</b>: agreed list + claims, ' + (rnLoaded ? rnList.length.toLocaleString() : '…') + ' names</li>' +
+        '<li><b>Register</b>: ' + (rnLoaded ? rnList.length.toLocaleString() : '…') + ' ' + biz + ' names (agreed + claims)</li>' +
         '<li><b>Same name</b>: capitals and spaces ignored</li>' +
         '<li><b>Similar</b>: one letter apart is flagged</li>' +
-        '<li><b>Claim</b>: enter it again; live for all in 10 s</li></ul>' +
-        '<p class="rn-info-f">2XL and OC Home keep separate registers. Only Javaid can remove a name.</p></aside>' +
+        '<li><b>Claim</b>: enter the name again to confirm</li></ul>' +
+        '<p class="rn-info-f">Only Javaid can remove a name.</p></aside>' +
     '</section>' +
     rnListHtml();
   document.getElementById('rnName').value = keepName;
@@ -199,7 +207,7 @@ const RN_COLF = { filters: rnColf, rows: () => rnRows(), text: r => r.by,
 function rnRows(){
   const f = rnFilter, q = rnKey(f.q), by = rnColf.get('by');
   const rows = rnList.filter(e => (!q || rnKey(e.name).includes(q)) && (!f.from || rnDay(e.at) >= f.from) && (!f.to || rnDay(e.at) <= f.to) && (!by || by.keep.has(e.by)) && (!f.dup || rnCopies(e) > 1))
-    .map(e => ({ name: e.name, by: e.by, at: e.at, copies: rnCopies(e) }));
+    .map(e => ({ name: e.name, src: rnSrc(e), by: e.by, at: e.at, copies: rnCopies(e) }));
   const { k, dir } = rnSort;
   rows.sort((a, b) => (k === 'at' ? (a.at < b.at ? -1 : a.at > b.at ? 1 : 0) : rnColl.compare(String(a[k]), String(b[k]))) * dir || rnColl.compare(a.name, b.name));
   return rows;
@@ -218,36 +226,47 @@ function rnDateBox(k, label){
       '<input type="date" class="rn-cal-n" id="rnN' + k + '" tabindex="-1" aria-hidden="true" value="' + rnFilter[k] + '"' + lim + '></span></div>';
 }
 function rnListHtml(){
-  const f = rnFilter, filtered = !!(f.q || f.from || f.to || rnDates.from || rnDates.to || rnColf.size || f.dup), rm = rnCanRemove();
   const dups = rnLoaded ? rnList.length - rnIndex().map.size : 0;   // extra copies: removing one of a pair leaves the name once
+  if(rnLoaded && !dups) rnFilter.dup = false;   // the last extra copy went: back to every name
+  const f = rnFilter, filtered = !!(f.q || f.from || f.to || rnDates.from || rnDates.to || rnColf.size || f.dup), rm = rnCanRemove();
+  const all = rnList.length, agreed = rnLoaded ? rnList.filter(e => rnSrc(e) === 'Agreed list').length : 0;
   const rows = rnLoaded ? rnRows() : [], total = rows.length, pages = Math.max(1, Math.ceil(total / rnPer));
   if(rnPage >= pages) rnPage = pages - 1;
-  const start = rnPage * rnPer, slice = rows.slice(start, start + rnPer);
-  const live = rnError ? ['off', 'Offline', 'Could not reach the server. Retrying every 10 seconds.'] : rnLoaded ? ['on', 'Live', rnLiveTip()] : ['wait', 'Connecting', 'Loading the register…'];
-  const th = (k, l, colf) => { const on = rnSort.k === k; return '<th' + (on ? ' aria-sort="' + (rnSort.dir > 0 ? 'ascending' : 'descending') + '"' : '') + '><div class="rn-th"><button type="button" class="rn-sort' + (on ? ' on' : '') + '" data-sort="' + k + '">' + l +
+  const start = rnPage * rnPer, slice = rows.slice(start, start + rnPer), n = x => x.toLocaleString();
+  const live = rnError ? ['off', 'Offline · retrying', 'Could not reach the server. Retrying every 10 seconds.'] : rnLoaded ? ['on', 'Live · updates every 10 s', rnLiveTip()] : ['wait', 'Connecting…', 'Loading the register…'];
+  const th = (k, l, colf, cls) => { const on = rnSort.k === k; return '<th' + (cls ? ' class="' + cls + '"' : '') + (on ? ' aria-sort="' + (rnSort.dir > 0 ? 'ascending' : 'descending') + '"' : '') + '><div class="rn-th"><button type="button" class="rn-sort' + (on ? ' on' : '') + '" data-sort="' + k + '">' + l +
     '<span class="rn-sort-i" aria-hidden="true">' + (on ? (rnSort.dir > 0 ? '▲' : '▼') : '↕') + '</span></button>' +
     (colf ? '<span class="colf-btn' + (rnColf.has(k) ? ' on' : '') + '" data-colf="' + k + '" role="button" tabindex="0" aria-label="Filter ' + l + '" title="Filter this column"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 2h13l-5 6.2V14l-3-1.6V8.2z" fill="currentColor"/></svg></span>' : '') + '</div></th>'; };
-  const body = slice.map(r => '<tr><td class="rn-n">' + rnEsc(r.name) +
-        (r.copies > 1 ? ' <span class="rn-src dup" title="In the register ' + r.copies + ' times">Duplicate</span>' : '') + '</td>' +
-      '<td>' + rnEsc(r.by) + '</td><td class="rn-d">' + rnDate(r.at) + ' <span class="rn-tm">' + rnTime(r.at) + '</span></td>' +
-      (rm ? '<td class="rn-x"><button type="button" class="rn-btn danger sm" data-rm="' + rnEsc(r.name) + '">Remove</button></td>' : '') + '</tr>').join('');
+  const srcPill = s => '<span class="rn-orig ' + (s === 'Agreed list' ? 'list' : 'claim') + '">' + s + '</span>';
+  const body = slice.map(r => { const tm = rnTime(r.at);
+    return '<tr><td class="rn-n">' + rnEsc(r.name) +
+        (r.copies > 1 ? ' <span class="rn-src dup" title="In the register ' + r.copies + ' times">Duplicate</span>' : '') +
+        '<span class="rn-orig-m">' + r.src + '</span></td>' +   // the Source column folds under the name on a phone
+      '<td class="rn-o">' + srcPill(r.src) + '</td><td>' + rnEsc(r.by) + '</td><td class="rn-d">' + rnDate(r.at) + (tm ? ' <span class="rn-tm">' + tm + '</span>' : '') + '</td>' +
+      (rm ? '<td class="rn-x"><button type="button" class="rn-btn danger sm" data-rm="' + rnEsc(r.name) + '">Remove</button></td>' : '') + '</tr>'; }).join('');
+  const per = '<label class="rn-per">Rows per page <select id="rnPer">' + [25, 50, 100].map(x => '<option' + (x === rnPer ? ' selected' : '') + '>' + x + '</option>').join('') + '</select></label>';
+  // footer: what is showing, matching vs the whole register, rows per page, pages
+  const foot = '<div class="rn-foot"><span class="rn-count">' +
+      (total ? 'Showing <b>' + n(start + 1) + '–' + n(Math.min(start + rnPer, total)) + '</b> of <b>' + n(total) + '</b>' + (filtered ? ' matching' : '') + ' name' + (total === 1 ? '' : 's') : 'No matching names') +
+      (filtered ? '<span class="rn-of"> · ' + n(all) + ' in the register</span>' : '') + '</span>' +
+    '<div class="rn-foot-r">' + per + '<span class="rn-pager"><button type="button" class="rn-btn sm" id="rnPrev"' + (rnPage ? '' : ' disabled') + '>Previous</button>' +
+      '<span>Page ' + n(rnPage + 1) + ' of ' + n(pages) + '</span><button type="button" class="rn-btn sm" id="rnNext"' + (rnPage < pages - 1 ? '' : ' disabled') + '>Next</button></span></div></div>';
   let content;
-  if(!rnLoaded) content = '<div class="rn-empty">' + (rnError ? 'The register could not be loaded. Retrying…' : 'Loading the register…') + '</div>';
-  else if(!total) content = '<div class="rn-empty">' + (f.dup && !dups ? 'No name is in the register more than once.' : filtered ? 'No range names match these filters.' : 'No range names have been claimed yet.') + '</div>';
-  else content = '<div class="rn-table-wrap"><table class="rn-table"><thead><tr>' + th('name', 'Range Name') + th('by', 'Added By', true) + th('at', 'Date Added') + (rm ? '<th class="rn-x">Action</th>' : '') +
-      '</tr></thead><tbody>' + body + '</tbody></table></div>' +
-    '<div class="rn-foot"><div class="rn-foot-l"><span>' + (total > rnPer ? 'Showing ' + (start + 1).toLocaleString() + '–' + Math.min(start + rnPer, total).toLocaleString() + ' of ' + total.toLocaleString() : total.toLocaleString() + ' name' + (total === 1 ? '' : 's')) + '</span>' +
-        (total > 25 ? '<label class="rn-per">Rows per page <select id="rnPer">' + [25, 50, 100].map(n => '<option' + (n === rnPer ? ' selected' : '') + '>' + n + '</option>').join('') + '</select></label>' : '') + '</div>' +
-      (pages > 1 ? '<span class="rn-pager"><button type="button" class="rn-btn sm" id="rnPrev"' + (rnPage ? '' : ' disabled') + '>Previous</button><span>Page ' + (rnPage + 1) + ' of ' + pages + '</span>' +
-        '<button type="button" class="rn-btn sm" id="rnNext"' + (rnPage < pages - 1 ? '' : ' disabled') + '>Next</button></span>' : '') + '</div>';
+  if(!rnLoaded) content = '<div class="rn-empty solo">' + (rnError ? 'The register could not be loaded. Retrying…' : 'Loading the register…') + '</div>';
+  else content = '<div class="rn-table-wrap">' + (total ? '<table class="rn-table"><thead><tr>' + th('name', 'Range Name') + th('src', 'Source', false, 'rn-o') + th('by', 'Added By', true) + th('at', 'Date Added') +
+      (rm ? '<th class="rn-x">Action</th>' : '') + '</tr></thead><tbody>' + body + '</tbody></table>' :
+      '<div class="rn-empty">' + (filtered ? 'No range names match these filters.' : 'No range names in the register yet.') + '</div>') + '</div>' + foot;
+  // Duplicates: a quiet green "No duplicates", or an amber box that lists them when clicked (user, 18-Dec-2026)
+  const dupBox = !rnLoaded ? '<div class="rn-metric dup"><span>Duplicates</span><b>–</b></div>'
+    : dups ? '<button type="button" id="rnDup" class="rn-metric dup has' + (f.dup ? ' on' : '') + '" aria-pressed="' + f.dup + '" title="' + (f.dup ? 'Show every name again' : 'List the names that are in the register more than once') + '">' +
+        '<span>Duplicates</span><span class="rn-metric-v"><b>' + n(dups) + '</b><span class="rn-dup-act">' + (f.dup ? 'Show all names' : 'View duplicates') + ' <span aria-hidden="true">→</span></span></span></button>'
+    : '<div class="rn-metric dup none"><span>Duplicates</span><span class="rn-none"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5.2 8.2l1.9 1.9 3.7-3.9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>No duplicates</span></div>';
   return '<section class="rn-card" id="rnRegister" aria-labelledby="rnRegH">' +
     '<div class="rn-reghead"><div class="rn-reg-t"><h2 id="rnRegH">Range Name Register</h2>' +
         '<span id="rnLive" class="rn-live ' + live[0] + '" title="' + rnEsc(live[2]) + '"><i aria-hidden="true"></i>' + live[1] + '</span></div>' +
-      '<div class="rn-metrics"><div class="rn-metric"><span>Total names</span><b>' + (rnLoaded ? rnList.length.toLocaleString() : '–') + '</b></div>' +
-        // always shown, for everyone (user, 18-Dec-2026): amber when there is something to remove, grey at 0
-        '<div class="rn-metric dup' + (dups ? ' has' : '') + (f.dup ? ' on' : '') + '"><span>Duplicates</span><div class="rn-metric-v"><b>' + (rnLoaded ? dups.toLocaleString() : '–') + '</b>' +
-          '<button type="button" id="rnDup" class="rn-dup-btn" aria-pressed="' + f.dup + '"' + (dups || f.dup ? '' : ' disabled title="No name is in the register more than once"') + '>' +
-          (f.dup ? 'Show all names' : 'View duplicates') + '</button></div></div></div></div>' +
+      // the whole register of this business: the agreed list plus every claim since
+      '<div class="rn-metrics"><div class="rn-metric"><span>Total names</span><b>' + (rnLoaded ? n(all) : '–') + '</b>' +
+        (rnLoaded ? '<small>' + n(agreed) + ' agreed · ' + n(all - agreed) + ' claimed</small>' : '') + '</div>' + dupBox + '</div></div>' +
     (rnError ? '<div class="rn-result warn rn-banner"><div class="rn-rbody"><p>' + rnEsc(rnError) + '</p></div></div>' : '') +
     (f.dup && dups ? '<div class="rn-result warn rn-banner"><div class="rn-rbody"><p>These names are in the register more than once. ' +
       (rm ? 'Remove the extra copy to keep one of each.' : 'Javaid can remove the extra copies.') + '</p></div></div>' : '') +
