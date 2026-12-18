@@ -3843,14 +3843,14 @@ body.ap-view .rail{display:none;}                         /* the filters are in 
   background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='7' cy='7' r='4.5' fill='none' stroke='%2394a3b8' stroke-width='1.6'/%3E%3Cpath d='M10.5 10.5 14 14' stroke='%2394a3b8' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat 12px 50% / 16px 16px;}
 .ap-search .grid-item-search input::placeholder{color:#94a3b8;}
 .ap-search .grid-item-search input:focus{outline:none;border-color:var(--ap-gold);box-shadow:var(--ap-ring);}
+/* Advanced filters: brass, set apart from the navy view buttons (user, 18-Dec-2026); the darker brass keeps white text at 5.8:1 */
 .ap-adv-btn{display:inline-flex;align-items:center;gap:8px;flex:none;height:var(--ap-h-lg);padding:0 16px;box-sizing:border-box;white-space:nowrap;cursor:pointer;
-  background:var(--ap-navy);border:1px solid var(--ap-navy);border-radius:var(--ap-r);color:#fff;font:inherit;font-size:var(--ap-fs);font-weight:600;
+  background:var(--primary-hover);border:1px solid var(--primary-hover);border-radius:var(--ap-r);color:#fff;font:inherit;font-size:var(--ap-fs);font-weight:600;
   transition:background .15s,box-shadow .15s;}
 .ap-adv-btn svg{width:16px;height:16px;}
-.ap-adv-btn:hover{background:var(--ap-navy-2);}
+.ap-adv-btn:hover,.ap-adv-btn.on{background:#6b4d13;border-color:#6b4d13;}
 .ap-adv-btn:focus-visible{outline:none;box-shadow:var(--ap-ring);}
-.ap-adv-btn.on{background:var(--ap-navy-2);box-shadow:inset 0 -2px 0 var(--ap-gold);}
-.ap-adv-n{min-width:20px;padding:0 6px;box-sizing:border-box;border-radius:999px;background:var(--ap-gold);color:#fff;font-size:var(--ap-fs-sm);font-weight:700;line-height:20px;text-align:center;}
+.ap-adv-n{min-width:20px;padding:0 6px;box-sizing:border-box;border-radius:999px;background:#fff;color:var(--primary-hover);font-size:var(--ap-fs-sm);font-weight:700;line-height:20px;text-align:center;}
 .ap-adv-n[hidden]{display:none;}
 /* quick views: three controls drawn the same way -- 36px, 1px slate border, 8px radius, 14px text,
    the chosen option navy with white text */
@@ -3874,18 +3874,18 @@ body.ap-view .rail{display:none;}                         /* the filters are in 
 .ap-quick .oman-toggle:hover{background:var(--ap-hover);color:var(--ap-navy);}
 .ap-quick .oman-toggle.incl-om{background:var(--ap-navy);border-color:var(--ap-navy);color:#fff;}
 .ap-quick .oman-toggle:focus-visible{outline:none;box-shadow:var(--ap-ring);}
-/* the drawer */
+/* the drawer: the Stock Dashboard filter bar's slate tint (.dash-scope), fields stay white (user, 18-Dec-2026) */
 .ap-drawer{position:absolute;left:var(--sp-6);right:var(--sp-6);z-index:40;margin-top:-2px;
-  background:var(--panel);border:1px solid var(--line-strong);border-radius:var(--r-md);box-shadow:0 18px 40px -12px rgba(15,23,42,.35),var(--sh-sm);
+  background:#e7ebf1;border:1px solid #cdd4de;border-radius:var(--r-md);box-shadow:0 18px 40px -12px rgba(15,23,42,.35),var(--sh-sm);
   animation:menuIn .16s var(--ease-out,ease);}
 .ap-drawer[hidden]{display:none;}
-.ap-drawer-head{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3);padding:10px var(--sp-4);border-bottom:1px solid var(--line);background:var(--sunken,#f8fafc);border-radius:var(--r-md) var(--r-md) 0 0;}
+.ap-drawer-head{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3);padding:10px var(--sp-4);border-bottom:1px solid #cdd4de;border-radius:var(--r-md) var(--r-md) 0 0;}
 .ap-drawer-head h2{margin:0;font-size:var(--fs-sm);font-weight:700;color:var(--ink);letter-spacing:0;text-transform:none;}
 .ap-drawer-x{height:30px;padding:0 14px;border:1px solid var(--line-strong);border-radius:var(--r-sm);background:var(--panel);font:inherit;font-size:var(--fs-xs);font-weight:600;color:var(--ink);cursor:pointer;}
 .ap-drawer-x:hover{border-color:var(--primary-line);color:var(--primary);background:var(--primary-weak);}
 .ap-drawer-body{display:flex;flex-direction:column;gap:var(--sp-3);padding:var(--sp-3) var(--sp-4) var(--sp-4);}
 .ap-sec h3{margin:0 0 var(--sp-2);font-size:var(--fs-2xs);font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-faint);}
-.ap-sec-dates{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2) var(--sp-3);padding-top:var(--sp-3);border-top:1px solid var(--line);}
+.ap-sec-dates{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2) var(--sp-3);padding-top:var(--sp-3);border-top:1px solid #cdd4de;}
 .ap-sec-dates h3{flex-basis:100%;}
 .ap-sec-dates .date-field .date-text{width:84px;}
 /* the filter list inside the drawer, in hierarchy order (Category, Department, Group, PUDA, CPC /

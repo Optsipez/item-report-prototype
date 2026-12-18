@@ -63,6 +63,13 @@ function wireVendorLookup(vin, vout){
     vout.title = vout.textContent;   // a long name is cut short with … in a tight toolbar
   };
   vin.oninput();
+  // Leaving the lookup clears it (user, 18-Dec-2026): a click outside its box, or Tab / Esc out of the field.
+  // A click on the name inside the box keeps it, so the name can still be selected and copied.
+  if(vin.dataset.clears) return;   // the Menu wires its box again on every render
+  vin.dataset.clears = '1';
+  const box = vin.parentElement, clear = () => { if(vin.value){ vin.value = ''; vin.oninput(); } };
+  document.addEventListener('mousedown', e => { if(!box.contains(e.target)) clear(); });
+  vin.addEventListener('focusout', e => { if(e.relatedTarget && !box.contains(e.relatedTarget)) clear(); });
 }
 function checkAccess(id){
   return fetch(ACCESS_URL + '?id=' + encodeURIComponent(id), { cache: 'no-store' })
