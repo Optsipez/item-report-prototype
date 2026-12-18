@@ -280,7 +280,8 @@
     <div id="viewAll" class="view">
       <!-- All Products controls (rebuilt 16-Dec-2026): 1) search + Advanced filters, quick filters;
            2) the Advanced filters drawer (#railAll is moved in by setView, the sales window + dates sit beside it);
-           3) the table bar: pager on the left, table actions on the right; 4) the active-filter chips -->
+           3) the table bar: pager on the left, table actions on the right. Clear all sits beside Advanced filters and
+           the active-filter chips inside the drawer (user, 18-Dec-2026) -->
       <div class="grid-toolbar ap-toolbar">
         <!-- All Products controls (17-Dec-2026). One design system, laid out by the toolbar's own width
              (container queries in styles.css): 1) header: title + description | Vendor lookup (button + popover);
@@ -308,6 +309,7 @@
               </label>
               <datalist id="gridItemSearchList"></datalist>
               <button id="apFiltersBtn" class="ap-adv-btn" type="button" aria-expanded="false" aria-controls="apDrawer"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3.5h12M4.5 8h7M7 12.5h2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>Advanced filters<span id="apFiltersN" class="ap-adv-n" hidden></span></button>
+              <button id="apClearBtn" class="ap-btn ap-clear-btn" type="button" hidden title="Clear every filter: the advanced filters, column filters and focus"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>Clear all</button>
             </div>
             <div class="ap-quick" role="group" aria-label="Quick views">
               <span class="ap-qlabel">View</span>
@@ -322,6 +324,8 @@
             <button id="apDrawerClose" class="ap-drawer-x" type="button" aria-label="Close advanced filters">Done</button>
           </div>
           <div class="ap-drawer-body">
+            <!-- the filters that are on, one chip each with its own x (moved in from under the table bar, 18-Dec-2026) -->
+            <section class="ap-sec ap-sec-chips" hidden><h3>Active filters</h3><div id="filterChips" class="filter-chips" hidden></div></section>
             <section class="ap-sec ap-sec-filters"><h3>Product</h3><div id="apFilterSlot"></div></section>
             <section class="ap-sec ap-sec-dates grid-actions"><h3>Sales window &amp; dates</h3>
               <label class="stats-window-field" title="Recalculate AVG, YTD Sold (renamed to match), and Total Received Qty over a shorter trailing window instead of the full history — the window is always that many months back PLUS the current month.">
@@ -379,7 +383,6 @@
             <button id="gridExportBtn" data-acc="all.export" type="button" title="Download every column, including collapsed ones, for all the rows the filters leave, as an Excel file">Export to Excel</button>
           </div>
         </div>
-        <div id="filterChips" class="filter-chips" hidden></div>
       </div>
       <div class="grid-scroll">
         <table class="grid" id="gridTable"></table>

@@ -3852,6 +3852,11 @@ body.ap-view .rail{display:none;}                         /* the filters are in 
 .ap-adv-btn:focus-visible{outline:none;box-shadow:var(--ap-ring);}
 .ap-adv-n{min-width:20px;padding:0 6px;box-sizing:border-box;border-radius:999px;background:#fff;color:var(--primary-hover);font-size:var(--ap-fs-sm);font-weight:700;line-height:20px;text-align:center;}
 .ap-adv-n[hidden]{display:none;}
+/* Clear all, beside Advanced filters while any filter is on (moved out of the drawer, 18-Dec-2026) */
+.ap-search .ap-clear-btn{flex:none;height:var(--ap-h-lg);border-color:var(--i-200);color:var(--primary-hover);font-weight:600;}
+.ap-search .ap-clear-btn:hover{border-color:var(--i-400);background:var(--i-50);color:var(--i-800);}
+.ap-clear-btn svg{width:14px;height:14px;}
+.ap-clear-btn[hidden]{display:none;}
 /* quick views: three controls drawn the same way -- 36px, 1px slate border, 8px radius, 14px text,
    the chosen option navy with white text */
 .ap-quick{display:flex;align-items:center;gap:8px;padding:10px 12px;border-top:1px solid var(--ap-line);min-width:0;overflow-x:auto;scrollbar-width:thin;}
@@ -3888,11 +3893,14 @@ body.ap-view .rail{display:none;}                         /* the filters are in 
 .ap-sec-dates{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2) var(--sp-3);padding-top:var(--sp-3);border-top:1px solid #cdd4de;}
 .ap-sec-dates h3{flex-basis:100%;}
 .ap-sec-dates .date-field .date-text{width:84px;}
+/* Active filters: the chips, first in the drawer, each with its own x (18-Dec-2026) */
+.ap-sec-chips{padding-bottom:var(--sp-3);border-bottom:1px solid #cdd4de;}
+.ap-sec-chips[hidden]{display:none;}
+.ap-sec-chips .filter-chips{margin-top:0;}
 /* the filter list inside the drawer, in hierarchy order (Category, Department, Group, PUDA, CPC /
    Vendor, Range, Event, Lifestyle, Price Point): 3 per row standard, 5 wide, 2 narrow */
 body.ap-view #railAll{display:flex;flex-direction:column;align-items:stretch;gap:var(--sp-2);width:auto;padding:0;background:none;border:0;box-shadow:none;overflow:visible;}
-body.ap-view #railAll .filters-head{order:2;display:flex;justify-content:flex-end;margin:0;}
-body.ap-view #railAll .filters-head h2{display:none;}
+body.ap-view #railAll .filters-head{display:none;}   /* its Clear all is outside the drawer on All Products (#apClearBtn) */
 body.ap-view #filterBlocks,body.ap-view #railAll:not(.m-open) #filterBlocks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--sp-2) var(--sp-3);}
 body.ap-view .filter-block{position:relative;min-width:0;}
 body.ap-view .filter-block.open{z-index:30;}   /* its list over the filters below it, not under them */
@@ -3956,7 +3964,7 @@ body.ap-view #filterBlocks .filter-block:nth-child(3n) .filter-pop{left:auto;rig
 @container ap (max-width:479.98px){
   .ap-search{flex-wrap:wrap;}
   .ap-search .grid-item-search{flex:1 1 160px;}   /* stays beside the Vendor lookup button */
-  .ap-adv-btn{flex:1 1 100%;justify-content:center;}
+  .ap-adv-btn{flex:1 1 60%;justify-content:center;}   /* Clear all shares its row when shown */
 }
 /* phones / small tablets: the toolbar scrolls with the page (see .grid-toolbar), so the drawer opens in place */
 @media (max-width:900px){

@@ -4443,8 +4443,9 @@ function apDrawer(open){
   if(!open) document.querySelectorAll('#apDrawer .filter-block.open').forEach(x => x.classList.remove('open'));
 }
 // how many advanced filters are on, on the button, so a closed drawer never hides a filter
+// (column filters and focus too: their chips are in the drawer now)
 function apFilterCount(){
-  const n = Object.values(activeFilters).filter(v => v.size).length
+  const n = Object.values(activeFilters).filter(v => v.size).length + gridColFilters.size + (gridFocus ? 1 : 0)
     + (statsWindow !== 'all' ? 1 : 0) + (gridDateRange && (gridDateRange.from || gridDateRange.to) ? 1 : 0);
   const el = document.getElementById('apFiltersN');
   if(!el) return;
@@ -4453,9 +4454,11 @@ function apFilterCount(){
 }
 document.getElementById('apFiltersBtn').addEventListener('click', () => apDrawer(document.getElementById('apDrawer').hidden));
 document.getElementById('apDrawerClose').addEventListener('click', () => { apDrawer(false); document.getElementById('apFiltersBtn').focus(); });
+// Clear all, outside the drawer: the same clear as the filter list's own (it hides itself, so focus goes back to the button)
+document.getElementById('apClearBtn').addEventListener('click', () => { document.getElementById('clearFiltersBtn').click(); document.getElementById('apFiltersBtn').focus(); });
 document.addEventListener('keydown', e => { if(e.key === 'Escape' && !document.getElementById('apDrawer').hidden && !document.querySelector('#apDrawer .filter-block.open')) apDrawer(false); });
 document.addEventListener('mousedown', e => {
-  if(document.getElementById('apDrawer').hidden || e.target.closest('#apDrawer, #apFiltersBtn, .colf-pop')) return;
+  if(document.getElementById('apDrawer').hidden || e.target.closest('#apDrawer, #apFiltersBtn, #apClearBtn, .colf-pop')) return;
   apDrawer(false);
 });
 ['statsWindowSelect', 'dateRangeModeSelect'].forEach(id => document.getElementById(id).addEventListener('change', () => setTimeout(apFilterCount)));
@@ -4738,15 +4741,10 @@ function renderFilterChips(){
     wrap.appendChild(chip);
   });
   const nColf = gridColFilters.size;
-  if(checked.length + nColf + (gridFocus ? 1 : 0) > 1){
-    const clr = document.createElement('button');
-    clr.type = 'button';
-    clr.className = 'chip chip-clear filters-active-btn';
-    clr.textContent = 'Clear all';
-    clr.addEventListener('click', () => document.getElementById('clearFiltersBtn').click());
-    wrap.appendChild(clr);
-  }
+  // the chips live in the Advanced filters drawer and Clear all beside its button (user, 18-Dec-2026)
   wrap.hidden = checked.length === 0 && !nColf && !gridFocus;
+  const sec = wrap.closest('.ap-sec'); if(sec) sec.hidden = wrap.hidden;
+  const apClear = document.getElementById('apClearBtn'); if(apClear) apClear.hidden = wrap.hidden;
   // The chip row above is easy to miss (or scroll past) -- someone filtering
   // then forgetting a filter is on, and reading a thin/empty result as "no
   // data" rather than "still filtered", is the actual failure this fixes.
