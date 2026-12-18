@@ -1,148 +1,136 @@
-# Item Report — Inventory Intelligence
+# Inventory Intelligence
 
-A prototype reporting UI for merchandising / buying teams, built on a Navision
-(Dynamics NAV) item export. One screen for looking at a single product in depth,
-or scanning the whole catalogue.
+Stock, sales and purchasing reports for the buying and management teams of
+**2XL** and **OC Home**. It is one web app for both businesses: a sign-in loads
+that business's data.
 
-No build step, no server, no dependencies. Open `index.html` in a browser and it
-runs — everything is plain HTML/CSS/JS and the dataset is embedded as a
-JavaScript file, so it works straight from disk (`file://`).
-
----
-
-## The two views
-
-The app opens on **All Products**. Switch views from the top bar.
-
-### All Products
-
-Every product in one grid, two rows per item — the **current year on top
-(shaded), the prior year clean underneath**. The pair always stays together.
-
-- **Column groups** — related columns sit under a dark header: Range,
-  Classification, PUDA, Pricing, Attributes, FOB Cost, Receipts & Sales,
-  **Sold by Month**, then **Stock In by Month**. Click a group header to collapse
-  it to a slim vertical label; **Collapse / Expand all sections** does the lot.
-  The grid narrows to fit whatever is open.
-- **Colour-coded month blocks** — Sold by Month is tinted cool green, Stock In by
-  Month warm peach, so the two Jan–Dec blocks never blur together. A monthly
-  value of `0` shows as `—`.
-- **Item Code stays frozen** on the left as you scroll right. **Last Sold Qty**
-  is pulled out as its own always-visible column so it survives collapsing
-  Receipts & Sales.
-- **AVG** — a monthly demand figure (`U-FNL AVG` from the Navision sales
-  workbook), computed on load from each item's rolling 13-month sales history.
-  **SM** (SOH ÷ AVG) and **PM** (PO Qty ÷ AVG) sit next to it — months of cover
-  from stock on hand and from what's on order. All three also appear in the Item
-  Lookup → Stock & Orders panel.
-- **Resize any column** — drag the right edge of a header, spreadsheet-style.
-  Drag an expanded group's header bar to scale every column in that group at
-  once. Content that no longer fits is trimmed with an ellipsis.
-- **Sort** — click a **SOH**, **PO Qty**, **Last Sold Qty**, or **Year** header to
-  cycle high→low, low→high, then back to data order. Sorting keeps each item's two
-  rows together; sorting by **Year** just flips which year sits on top. A
-  **Clear sort** button appears in the toolbar while a sort is active.
-- **Click any row** to open that item in Item Lookup.
-- **Collapsible filter rail** — the chevron tab on the rail's edge hides the
-  filters and lets the grid take the full width; click it again to bring them
-  back.
-
-### Item Lookup
-
-Search by item code, description, or vendor code. **Generate** — or just clicking
-a result row — pulls the full report for one product:
-
-- **Header** — code, description, a plan-code pill, vendor, country of origin,
-  colour swatch
-- **Metrics band** — four panels: Pricing (AED), Stock & Orders, FOB Cost (USD),
-  Classification
-- **Tabs**
-  - **Overview** — Colour / Lifestyle / PUDA, and Vendor Code / Vendor Name /
-    Country of Origin
-  - **Stock In by Month** — units received, by month, for each year
-  - **Sold by Month** — units sold, by month, for each year
-  - **Branch Wise** — stock on hand per branch / warehouse
-
-  > The source workbook has no branch-level *sales*, so Branch Wise shows
-  > branch-level *stock on hand* as a stand-in. Branch codes are shown as-is from
-  > NAV (DCSHJ, MARIN, JUMRA, …).
+- **Live:** https://2xlme.com/2xlpurchase/ (office network only; IT's
+  `.htaccess` on the server blocks other addresses)
+- **Data:** refreshed automatically from IT's OneDrive workbooks twice a day
+- **Stack:** plain HTML, CSS and JavaScript, plus a few small PHP files on the
+  server. There is no build step, no npm and no framework.
 
 ---
 
-## Filters (All Products)
+## Pages
 
-Left rail: **Category Code, Department Desc, Vendor Code, PUDA Desc, Current Plan
-Code, Range Name**. Multi-select — checks within one filter are OR'd, filters are
-AND'd across each other.
+Pages are listed in the left sidebar. `Ctrl+K` searches them, and any page can
+be pinned to Favourites. The admin decides who sees each page, table and column
+(admin console → Page Access).
 
-- **Faceted** — once any filter is active, every *other* filter drops the options
-  that would return nothing. With no filter active, Category Code and Current
-  Plan Code show their full master list with unused codes greyed out.
-- **Searchable** — Vendor Code, PUDA Desc, and Range Name each have a search box
-  for long lists.
-- **PUDA Desc** options show the full `<area> / <product>` string but filter by
-  the **product name** (everything after the `/`), so the same product under a
-  different area is caught too.
+| Group | Page | What it's for |
+|---|---|---|
+| Overview | **Stock Dashboard** | What needs attention: reorder now, out of stock with no PO, late POs, overstock, rising and falling items, POs landing soon, discount banding |
+| Sales & Performance | **Sales Dashboard** | Sales by month and department, sales against stock, and stores month on month. Buyers don't see COGS or margin in AED |
+| | **Sales Summary** | The furniture sales report's Summary sheet, by store |
+| | **Compare** | Up to 6 departments, vendors, items and so on against each other, over any months: what moved net sales and the biggest movers |
+| Products & Catalogue | **All Products** | Every item in one grid: monthly sold and received, AVG, stock cover, POs. Has filters and Excel export |
+| | **Pictures** | The catalogue as pictures, with stock and prices |
+| | **Item Lookup** | One item in depth: prices, stock by branch, open POs |
+| | **Product Review** | Last receipt against sold since then, with Excel export |
+| | **Range Name Checker** | Check a new range name against every name in use, claim it, and get name ideas |
+| Planning & Purchasing | **SIM PIM** | Months of stock cover (SIM) and PO cover (PIM) by category, department and PUDA |
+| | **Option Count** | Options in stock per PUDA against the CDGSP benchmark |
+| | **PO Data** | Every PO line with status and dates; click a PO to see its detail page |
+| | **Trip Requirement** | Sell-through for a vendor's items before a supplier trip, with Excel and PDF export |
+| Operations & Tools | **CPC Fix** | Daily list of plan-code corrections (shown to a few IDs only) |
+
+The **admin** gets a separate console (`js/admin.js`) instead of the report
+pages. Its sections are Overview, Users, Page Access, Activity Log, Sign-ins,
+PO Data and Option CDGSP (uploads), Refresh Data, Data Changes, Stock Ledger
+and Missing Pictures.
 
 ---
 
-## Business rules applied on load / display
+## How it fits together
 
-These live near the top of `js/app.js` and are easy to extend:
+```
+IT's OneDrive workbooks
+      │   tools/onedrive_import.py   (reads, checks, builds)
+      ▼
+js/*.js  (2XL)   oc/js/*.js  (OC Home)     ← generated data, committed to git
+      │   git push
+      ▼
+GitHub (main)  ──git push cpanel main:master──►  cPanel  →  public_html/2xlpurchase
+```
+
+- **The data files are generated; don't edit them by hand.** `data.js` (items),
+  `sales-*.js`, `stock-ledger.js`, `po-data.js` and the rest are written by the
+  import. `tools/README.md` explains every step and every check.
+- **The refresh** (`tools/auto_refresh.py`) runs every 15 minutes from 07:30 to
+  09:00 and from 13:00 to 14:00 (UAE time). It runs only when IT has saved a new
+  file. When the checks pass, it commits the data and pushes `main` to GitHub
+  **and** cPanel. The admin can also start one with **Refresh Data**.
+  It currently runs from a Windows PC (Task Scheduler). Moving it to the server
+  is waiting on approval.
+- **Don't edit code during those windows.** A refresh commits whatever is in
+  `js/` and `index.html` and pushes the whole `main` branch live.
+- **Which business:** the sign-in stores `biz` in `sessionStorage`
+  (`empSession`). `index.html` then loads `js/` for 2XL or `oc/js/` for OC Home,
+  and `app.js` reads `BIZ` / `IS_OC`.
+- **Kept on the server only, never in git:**
+  - product pictures (`img/`, uploaded by `tools/images_import.py`)
+  - everything under `~/2xlpurchase-data/`: PO and CDGSP uploads, range names,
+    user access, the activity log, and the admin password hash
+
+---
+
+## Files
+
+| Path | What it is |
+|---|---|
+| `index.html` | All page markup and the data-loading order |
+| `css/styles.css` | All styling; design tokens are at the top |
+| `js/app.js` | Core: routing, All Products, Item Lookup, Pictures, Product Review, Trip Requirement, PO Data, shared formulas |
+| `js/dashboard.js` | Stock Dashboard, Sales Dashboard, Sales Summary, Compare, SIM PIM, Option Count, CPC Fix |
+| `js/auth.js` | Sign-in, user list, Page Access, the refresh pop-up |
+| `js/admin.js` | Admin console |
+| `js/nav.js` | Sidebar, favourites, `Ctrl+K` page search |
+| `js/range-names.js`, `js/range-name-ideas.js` | Range Name Checker and its pool of name ideas |
+| `js/po-upload.js`, `js/option-upload.js` | Admin upload screens for PO Data and CDGSP |
+| `js/vendor/` | SheetJS (Excel export) and jsPDF (PDF export) |
+| `*.php` | Server endpoints, PHP 5.6: `access.php` (sign-in, user access, refresh requests), `activity.php` (activity log), `po-data.php` + `po-upload.php`, `option-upload.php`, `range-names.php` |
+| `tools/` | Python import and refresh scripts ([tools/README.md](tools/README.md)) |
+| `oc/js/` | OC Home's generated data |
+| `.cpanel.yml` | What cPanel runs after a push: copies the repo into `public_html/2xlpurchase` |
+| [KNOWN-ERRORS.md](KNOWN-ERRORS.md) | Problems seen so far, how to recognise each one, and the fix |
+
+---
+
+## Where the business rules live
+
+The app is the only calculation; there is no reference Excel to check against.
+Each rule has a comment next to it in the code.
 
 | Rule | Where |
-|------|-------|
-| **Products are dropped entirely on load** — never shown in the grid, search, filters, or counts — when their **Current Plan Code** is `B`, `O`, `W`, or `S`, or their **Category** is Office Furniture / Services / Wall Paper & Window Décor (Catg Code `O` / `S` / `W`) | `isHiddenItem`, `HIDDEN_PLAN_CODES`, `HIDDEN_CATG_CODES`, `HIDDEN_CATEGORIES` |
-| **Lifestyle codes expand to full names** — TRANS → Transitional, MIMOD → Minimalist Modern, CNMOD → Contemporary Modern, CLASC → Classic, MODRN → Modern (Gnrl), COMMN → Common, OFICE → Office; unknown codes shown as-is | `LIFESTYLE_LABELS` |
-| **Category Code filter shows names** — A = Accessory, F = Furniture, K = Kids; the stored value stays the letter | `FILTER_VALUE_LABELS` |
-| **A monthly value of `0` renders as `—`** in the Stock In / Sold cells; non-zero values (including negatives) are unchanged | `buildGridBody` / `buildMatrix` |
-| **AVG (`U-FNL AVG`)** — a rolling 13-month sales window (newest first) ending at the latest month with any sale; AVG is the largest of eight trailing non-zero averages (see the comment in the code). Ported verbatim from the workbook formula | `avgFnl`, `detectAvgAnchor` |
-| **AVG for plan code `N`** (new items, no sales history) is instead `round(PO-Qty × rate)` where rate tapers by order size: `<100 → 0.30`, `<300 → 0.27`, `<700 → 0.25`, else `0.22` | `itemAvg`, `poQtyAvgRate` |
-| **SM / PM** — months of cover to one decimal: `SM = SOH ÷ AVG`, `PM = PO Qty ÷ AVG`. If AVG is 0 or the result rounds to 0, the cell shows `X` | `monthsOfCover` |
+|---|---|
+| Which items exist (Action-FINAL = Keep-Fnl), CPC correction, Lrcv date/qty | `tools/stocklogic.py`, `tools/stock_import.py` |
+| AVG (`U-FNL AVG`, 13-month window; new items from PO Qty) | `avgFnl`, `itemAvg` in `js/app.js` |
+| Months of cover on All Products: SM = SOH ÷ AVG, PM = PO Qty ÷ AVG | `monthsOfCover` in `js/app.js` |
+| SIM PIM page: cover from average sales over the chosen months | `simCompute` in `js/dashboard.js` |
+| Recovery % (SOH ≥ Lrcv Qty → 0%, else Sold ÷ Lrcv Qty) | `recoveryPct` in `js/app.js` |
+| PO cost (FOB in AED) and All Products L-Cost (landed, else FOB × 1.25) | `fobAed`, `poUnitCost` in `js/app.js` |
+| Excel-style rounding | `excelRound` in `js/app.js`, `xl_round` in `tools/derive.py` |
+| PO status, ETD and ETA | `tools/pologic.py` (import) and `po-upload.php` (upload) |
 
 ---
 
-## Project structure
+## Running it locally
 
-| File | Purpose |
-|------|---------|
-| `index.html`     | Page markup only — links the CSS, loads `data.js` then `app.js` |
-| `css/styles.css` | All styling; the palette is CSS custom properties at the top of the file |
-| `js/data.js`     | The dataset — `ITEMS` (array) and `BRANCH_BY_ITEM` (object), extracted from `Navision_Report_Format.xlsx` |
-| `js/app.js`      | All behaviour — view switching, search, report rendering, the grid, resizing, filters, business rules |
+Open `index.html` in a browser. It works straight from disk (`file://`).
 
-The bundled dataset is 11 sample items covering 2025 and 2026.
+- Employee sign-in and the report pages work.
+- These need the live server: the admin console, uploads, the Range Name
+  Checker and pictures. The PHP files don't run from disk, so `Unexpected token
+  '<'` in the console is expected.
 
----
+## Deploying
 
-## Updating the data
+1. Commit, then `git push origin main`.
+2. To publish: `git push cpanel main:master`. It has to be `main:master`; a
+   plain push only creates a branch on cPanel.
+3. Check that `git ls-remote cpanel refs/heads/master` equals
+   `git rev-parse HEAD`.
 
-Edit `js/data.js`. Keep the key names exactly — `app.js` reads them by name.
-
-**`ITEMS`** — one object per product:
-
-```
-Item Code, Description, Vendor Code, Vendor Name, Range Name,
-Catg Code, Category, Department Code, Department Desc,
-Group Code, Group Desc, Sub Group Code, Sub Group Desc,
-PUDA Code, PUDA Desc, Current Plan Code, Lifestyle,
-Item Color Name, Country Of Origin, Currency Code,
-L-Cost (Aed), Was (Aed), Now (Aed), Disct%, MRG Factor,
-SOH, PO-Qty, First FOB, Previous FOB Cost, Latest FOB Cost,
-Lrcv Date, Lrcv Qty, Last Sold Date, Last Sold Qty,
-years: {
-  "2026": { stock: [12 numbers, Jan–Dec], sales: [12 numbers, Jan–Dec] },
-  "2025": { stock: [...], sales: [...] }
-}
-```
-
-Any number of years is supported; they're sorted newest-first.
-
-**`BRANCH_BY_ITEM`** — `{ "<Item Code>": { "<BRANCH>": <SOH number>, … }, … }`,
-used by the Branch Wise tab.
-
----
-
-## Running
-
-Double-click `index.html`, or in VS Code right-click → **Open with Live Server**.
+Data refreshes do steps 1 and 2 on their own. If something goes wrong, see
+[KNOWN-ERRORS.md](KNOWN-ERRORS.md).
