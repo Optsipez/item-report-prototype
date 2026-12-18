@@ -292,19 +292,19 @@
               <h1 class="dash-title ap-title">All Products</h1>
               <p class="ap-sub">Every item in stock or on order. Search, filter, sort and export.</p>
             </div>
-            <div class="ap-vwrap">
-              <button id="apVendorBtn" class="ap-btn ap-vbtn" type="button" aria-expanded="false" aria-controls="apVendor" aria-haspopup="dialog"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10.5 10.5 14 14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>Vendor lookup</button>
-              <div class="ap-vendor" id="apVendor" role="dialog" aria-label="Vendor lookup" hidden>
-                <label for="apVendorIn">Vendor code</label>
-                <input id="apVendorIn" type="text" placeholder="e.g. V1892 or 1892" autocomplete="off" spellcheck="false">
-                <span id="apVendorOut" aria-live="polite"></span>
-              </div>
-            </div>
           </div>
           <div class="ap-panel">
             <div class="ap-search">
+              <div class="ap-vwrap">
+                <button id="apVendorBtn" class="ap-btn ap-vbtn" type="button" aria-expanded="false" aria-controls="apVendor" aria-haspopup="dialog"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10.5 10.5 14 14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>Vendor lookup</button>
+                <div class="ap-vendor" id="apVendor" role="dialog" aria-label="Vendor lookup" hidden>
+                  <label for="apVendorIn">Vendor code</label>
+                  <input id="apVendorIn" type="text" placeholder="e.g. V1892 or 1892" autocomplete="off" spellcheck="false">
+                  <span id="apVendorOut" aria-live="polite"></span>
+                </div>
+              </div>
               <label class="grid-item-search" title="Find an item and filter the grid to it">
-              <input type="text" id="gridItemSearch" list="gridItemSearchList" placeholder="Search by item code or description…" autocomplete="off">
+              <input type="text" id="gridItemSearch" list="gridItemSearchList" placeholder="Item code or description…" autocomplete="off">
               </label>
               <datalist id="gridItemSearchList"></datalist>
               <button id="apFiltersBtn" class="ap-adv-btn" type="button" aria-expanded="false" aria-controls="apDrawer"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3.5h12M4.5 8h7M7 12.5h2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>Advanced filters<span id="apFiltersN" class="ap-adv-n" hidden></span></button>

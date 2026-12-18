@@ -3788,8 +3788,8 @@ html.switch-leave[data-switch]::before,html.switch-leave[data-switch]::after{ani
    restyled as one toolbar system 17-Dec-2026)
    The toolbar is a size container (container "ap"): every layout follows the width the
    page really has after the sidebar (expanded or collapsed), not the monitor's resolution.
-     .ap-head      title + one-line description | Vendor lookup (button -> small popover)
-     .ap-panel     ONE white panel: search + Advanced filters | quick views (All/KAF/WOS,
+     .ap-head      title + one-line description
+     .ap-panel     ONE white panel: Vendor lookup (button -> small popover) + search + Advanced filters | quick views (All/KAF/WOS,
                    Consignment, +/-OM); side by side when wide, stacked otherwise
      #apDrawer     Advanced filters (#railAll, moved in by apPlaceFilters), sales window + dates
      .ap-tablebar  count + pager | Clear sort, Collapse/Expand, Export (a menu when narrow)
@@ -3820,9 +3820,10 @@ body.ap-view .rail{display:none;}                         /* the filters are in 
 .ap-btn:focus-visible,.ap-toolbar .ap-actions button:focus-visible,.ap-more-btn:focus-visible{outline:none;border-color:var(--ap-gold);box-shadow:var(--ap-ring);}
 .ap-toolbar .ap-actions button:active{transform:none;}
 /* Vendor lookup: a secondary action; its field opens in a small popover (same lookup as the Menu's) */
-.ap-vwrap{position:relative;flex:none;}
+.ap-vwrap{position:relative;flex:none;}   /* first in the search row, in front of the item search (18-Dec-2026) */
+.ap-search .ap-vbtn{height:var(--ap-h-lg);}
 .ap-vbtn.on{border-color:var(--ap-navy);background:var(--ap-hover);}
-.ap-vendor{position:absolute;right:0;top:calc(100% + 6px);z-index:45;width:min(340px,calc(100cqi - 8px));box-sizing:border-box;display:flex;flex-direction:column;gap:8px;padding:12px;
+.ap-vendor{position:absolute;left:0;top:calc(100% + 6px);z-index:45;width:min(340px,calc(100cqi - 8px));box-sizing:border-box;display:flex;flex-direction:column;gap:8px;padding:12px;
   background:#fff;border:1px solid var(--ap-line);border-radius:10px;box-shadow:0 14px 34px -14px rgba(15,23,42,.3);}
 .ap-vendor[hidden]{display:none;}
 .ap-vendor label{font-size:var(--ap-fs-sm);font-weight:600;color:var(--ap-soft);}
@@ -3937,9 +3938,7 @@ body.ap-view #filterBlocks .filter-block:nth-child(3n) .filter-pop{left:auto;rig
 }
 /* narrow: header wraps, the drawer's filters go two a row, the table actions fold into a menu */
 @container ap (max-width:759.98px){
-  .ap-head{position:relative;align-items:flex-start;}
-  .ap-vwrap{position:static;}
-  .ap-vendor{left:0;right:0;width:auto;}   /* full width under the header, wherever the button wrapped to */
+  .ap-head{align-items:flex-start;}
   .ap-sec-dates .date-field,.ap-sec-dates .stats-window-field{flex:1 1 150px;}
   body.ap-view #filterBlocks,body.ap-view #railAll:not(.m-open) #filterBlocks{grid-template-columns:repeat(2,minmax(0,1fr));}
   body.ap-view #filterBlocks .filter-pop{position:static;min-width:0;}
@@ -3956,7 +3955,7 @@ body.ap-view #filterBlocks .filter-block:nth-child(3n) .filter-pop{left:auto;rig
 /* phone width: the Advanced filters button takes its own full row under the search */
 @container ap (max-width:479.98px){
   .ap-search{flex-wrap:wrap;}
-  .ap-search .grid-item-search{flex:1 1 100%;}
+  .ap-search .grid-item-search{flex:1 1 160px;}   /* stays beside the Vendor lookup button */
   .ap-adv-btn{flex:1 1 100%;justify-content:center;}
 }
 /* phones / small tablets: the toolbar scrolls with the page (see .grid-toolbar), so the drawer opens in place */
