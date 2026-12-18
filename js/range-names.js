@@ -14,15 +14,18 @@
    from RN_IDEAS (js/range-name-ideas.js, never Arabic names); click one to check it, or type your own.
    Duplicates (18-Dec-2026): the uploaded list can hold a name twice (a claim never can); a counter
    beside the name count shows the extra copies, and clicking it lists them so Javaid can remove one.
+   Second UI refinement (18-Dec-2026, look only): How it works panel, suggestion chips, result
+   colours, Total/Duplicates metrics, Live badge, DD-MMM-YYYY date boxes, 25/50/100 rows, no inner scroll.
    ============================================================ */
 const RN_URL = 'range-names.php' + (IS_OC ? '?biz=oc' : '');
 const RN_REMOVERS = ['3111'];
-const RN_POLL_MS = 10000, RN_PAGE = 50;
-let rnList = [], rnRev = -1, rnLoaded = false, rnError = '';
+const RN_POLL_MS = 10000, RN_MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+let rnList = [], rnRev = -1, rnLoaded = false, rnError = '', rnSyncedAt = null;
 // step: type -> checking -> free (confirm) -> saving -> added | taken | raced (claimed by someone else mid-confirm) | invalid
 let rnState = { step: 'type', name: '' };
 let rnIdeaFor = '', rnIdeaShift = 0, rnIdeaCache = { key: '', list: [] };
-let rnFilter = { q: '', from: '', to: '', dup: false }, rnSort = { k: 'at', dir: -1 }, rnPage = 0, rnStale = false;
+// from/to: the ISO day once a valid date is entered; rnDates: the date boxes as typed (DD-MMM-YYYY)
+let rnFilter = { q: '', from: '', to: '', dup: false }, rnDates = { from: '', to: '' }, rnSort = { k: 'at', dir: -1 }, rnPage = 0, rnPer = 50, rnStale = false;
 let rnPollTimer = null, rnIdx = { list: null, map: new Map(), keys: [] };
 
 const rnClean = s => String(s || '').replace(/\s+/g, ' ').trim();
@@ -32,11 +35,10 @@ const rnCanRemove = () => RN_REMOVERS.includes(String(CURRENT_EMPLOYEE_ID || '')
 // Dubai time for the list: dates are stored in UTC
 const rnLocal = iso => new Date(new Date(iso).getTime() + 4 * 3600 * 1000);
 const rnDay = iso => rnLocal(iso).toISOString().slice(0, 10);
-function rnWhen(iso){
-  const d = rnLocal(iso), mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getUTCMonth()];
-  return String(d.getUTCDate()).padStart(2, '0') + '-' + mon + '-' + String(d.getUTCFullYear()).slice(2) + ' ' +
-    String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0');
-}
+const rnDayText = day => { const [y, m, d] = day.split('-'); return d + '-' + RN_MON[m - 1] + '-' + y; };   // 2026-11-01 -> 01-Nov-2026
+const rnDate = iso => rnDayText(rnDay(iso));
+const rnTime = iso => rnLocal(iso).toISOString().slice(11, 16);
+const rnWhen = iso => rnDate(iso) + ' ' + rnTime(iso);
 
 // The register indexed once per version (~9,000 names): key -> its entries (more than one = a duplicate)
 function rnIndex(){
@@ -70,13 +72,16 @@ function rnSimilar(name){
   const { map, keys } = rnIndex();
   return keys.filter(x => rnNear(k, x)).slice(0, 6).map(x => map.get(x)[0].name);
 }
-const rnTakenText = f => 'Added by <b>' + rnEsc(f.entry.by) + '</b> on ' + rnEsc(rnWhen(f.entry.at)) + '.';
+const rnOwner = f => '<dl class="rn-owner"><div><dt>Added by</dt><dd>' + rnEsc(f.entry.by) + '</dd></div><div><dt>Date added</dt><dd>' + rnEsc(rnWhen(f.entry.at)) + '</dd></div></dl>';
+const rnLiveTip = () => 'The register updates every 10 seconds' + (rnSyncedAt ? '. Last checked ' + rnSyncedAt.toTimeString().slice(0, 8) : '');
 
 function rnLoad(quiet){
   const hadErr = rnError;
   return fetch(RN_URL + (RN_URL.includes('?') ? '&' : '?') + 'since=' + rnRev, { cache: 'no-store' })
     .then(r => { if(!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-    .then(j => { rnLoaded = true; rnError = ''; if(!j.same){ rnList = j.names || []; rnRev = j.rev; rnChanged(); } else if(hadErr) rnRender(); })
+    .then(j => { rnLoaded = true; rnError = ''; rnSyncedAt = new Date();
+      if(!j.same){ rnList = j.names || []; rnRev = j.rev; rnChanged(); } else if(hadErr) rnRender();
+      else { const lv = document.getElementById('rnLive'); if(lv) lv.title = rnLiveTip(); } })
     .catch(() => { const was = rnError; rnError = 'Could not reach the server, so the register may be out of date. Retrying every 10 seconds.'; if(!quiet || !was) rnRender(); });
 }
 // a fresh list arrived: if the name being confirmed was just taken by someone else, say so
@@ -104,22 +109,24 @@ function renderRangeNames(){
 const rnPill = (cls, txt) => '<span class="rn-pill ' + cls + '">' + txt + '</span>';
 function rnResultHtml(){
   const s = rnState, nm = '“' + rnEsc(s.f ? s.f.entry.name : s.name) + '”';
-  if(s.step === 'checking') return '<div class="rn-result info">' + rnPill('info', 'Checking') + '<p>Checking ' + nm + ' against the latest register…</p></div>';
-  if(s.step === 'invalid') return '<div class="rn-result bad">' + rnPill('bad', 'Not allowed') + '<p>A range name is 1 to 60 characters, without &lt; &gt; " or \\.</p></div>';
-  if(s.step === 'taken') return '<div class="rn-result bad">' + rnPill('bad', 'Taken') + '<p><b>' + nm + '</b> is not available. ' + rnTakenText(s.f) + ' Choose a different name.</p></div>';
-  if(s.step === 'raced') return '<div class="rn-result bad raced">' + rnPill('bad', 'Claimed by someone else') +
-    '<p>Another buyer claimed <b>' + nm + '</b> while you were confirming it. ' + rnTakenText(s.f) + ' Choose a different name.</p></div>';
-  if(s.step === 'added') return '<div class="rn-result ok">' + rnPill('ok', 'Claimed') + '<p><b>' + nm + '</b> is now in the register under your name. You can give it to data entry.</p></div>';
+  const box = (cls, pill, body) => '<div class="rn-result ' + cls + '">' + rnPill(cls, pill) + '<div class="rn-rbody">' + body + '</div></div>';
+  if(s.step === 'checking') return box('info', 'Checking', '<p>Checking ' + nm + ' against the latest register…</p>');
+  if(s.step === 'invalid') return box('bad', 'Not allowed', '<p>A range name is 1 to 60 characters, without &lt; &gt; " or \\.</p>');
+  // raced: another buyer claimed it while this one was confirming; it reads as Taken, with what happened
+  if(s.step === 'taken' || s.step === 'raced') return box('bad', 'Taken', '<p><b>' + nm + '</b> ' +
+    (s.step === 'raced' ? 'was just claimed by another buyer while you were confirming it.' : 'is already in the register.') + ' Choose a different name.</p>' + rnOwner(s.f));
+  if(s.step === 'added') return box('ok', 'Claimed', '<p><b>' + nm + '</b> is now in the register under your name. You can give it to data entry.</p>');
   if(s.step !== 'free' && s.step !== 'saving') return '';
   const sim = rnSimilar(s.name), saving = s.step === 'saving';
-  return '<div class="rn-result ok">' + rnPill('ok', 'Available') + '<p><b>' + nm + '</b> is free. Enter it again to confirm, then claim it.</p></div>' +
-    (rnStale ? '<div class="rn-result warn"><p>The register could not be refreshed just now. The server still refuses a name that is already taken when you claim it.</p></div>' : '') +
-    (sim.length ? '<div class="rn-result warn">' + rnPill('warn', 'Similar names') + '<p>One letter away from: ' + sim.map(n => '<b class="rn-sim">' + rnEsc(n) + '</b>').join(' ') +
-      '<br>Make sure it is not the same range. You can still claim it.</p></div>' : '') +
-    '<div class="rn-confirm"><label class="rn-field"><span>Confirm range name</span><input id="rnConfirm" type="text" maxlength="60" autocomplete="off" spellcheck="false" placeholder="Enter the name again"' + (saving ? ' disabled' : '') + '></label>' +
+  return box('ok', 'Available', '<p><b>' + nm + '</b> is not in the register. You can claim it.</p>') +
+    (rnStale ? box('warn', 'Not refreshed', '<p>The register could not be refreshed just now. The server still refuses a name that is already taken when you claim it.</p>') : '') +
+    (sim.length ? box('warn', 'Similar names', '<p>One letter away from ' + (sim.length === 1 ? 'a name' : 'names') + ' already in the register. Make sure it is not the same range; you can still claim it.</p>' +
+      '<ul class="rn-sims">' + sim.map(n => '<li class="rn-sim">' + rnEsc(n) + '</li>').join('') + '</ul>') : '') +
+    '<div class="rn-confirm" role="group" aria-labelledby="rnConfirmH"><div class="rn-confirm-h"><b id="rnConfirmH">Confirm your claim</b><span>Enter ' + nm + ' again, then claim it.</span></div>' +
+      '<div class="rn-confirm-row"><div class="rn-field"><label for="rnConfirm">Confirm range name</label><input id="rnConfirm" type="text" maxlength="60" autocomplete="off" spellcheck="false" placeholder="Enter the name again"' + (saving ? ' disabled' : '') + '></div>' +
       '<button type="button" id="rnAdd" class="rn-btn primary" disabled>' + (saving ? 'Claiming…' : 'Claim name') + '</button>' +
-      '<button type="button" id="rnCancel" class="rn-btn"' + (saving ? ' disabled' : '') + '>Cancel</button></div>' +
-    (s.err ? '<div class="rn-result bad">' + rnPill('bad', 'Not saved') + '<p>' + rnEsc(s.err) + '</p></div>' : '');
+      '<button type="button" id="rnCancel" class="rn-btn"' + (saving ? ' disabled' : '') + '>Cancel</button></div></div>' +
+    (s.err ? box('bad', 'Not saved', '<p>' + rnEsc(s.err) + '</p>') : '');
 }
 function rnRender(){
   const root = document.getElementById('rangeRoot');
@@ -132,21 +139,24 @@ function rnRender(){
       '<span class="rn-biz" title="2XL and OC Home keep separate registers">' + biz + ' register</span></header>' +
     '<section class="rn-card rn-checkcard" aria-labelledby="rnCheckH">' +
       '<div class="rn-main"><h2 id="rnCheckH">Check name availability</h2>' +
-        '<div class="rn-form"><label class="rn-field"><span>Proposed range name</span><input id="rnName" type="text" maxlength="60" autocomplete="off" spellcheck="false" placeholder="e.g. Rafa"></label>' +
+        '<div class="rn-form"><div class="rn-field"><label for="rnName">Proposed range name</label><input id="rnName" type="text" maxlength="60" autocomplete="off" spellcheck="false" placeholder="e.g. Rafa"></div>' +
         '<button type="button" id="rnCheck" class="rn-btn primary"' + (rnLoaded && !checking ? '' : ' disabled') + '>' + (checking ? 'Checking…' : rnLoaded ? 'Check availability' : 'Loading…') + '</button></div>' +
         '<div class="rn-ideas" id="rnIdeas" aria-live="polite"></div>' +
         '<div class="rn-results" aria-live="polite">' + rnResultHtml() + '</div></div>' +
-      '<aside class="rn-info"><h3>What gets checked</h3><ul>' +
-        '<li>Type a letter or two for three free name ideas, or use your own</li>' +
-        '<li>Every range name in the ' + biz + ' register <b>(' + (rnLoaded ? rnList.length.toLocaleString() : '…') + ')</b>: the agreed list plus names claimed since</li>' +
-        '<li>Capitals and extra spaces are ignored: “Rafa” and “ RAFA ” are the same name</li>' +
-        '<li>Names one letter apart are flagged so you can double-check</li></ul></aside>' +
+      '<aside class="rn-info" aria-labelledby="rnHowH"><h3 id="rnHowH">How it works</h3><ul>' +
+        '<li><b>Check</b> a name, or pick a suggestion</li>' +
+        '<li><b>Register</b>: agreed list + claims, ' + (rnLoaded ? rnList.length.toLocaleString() : '…') + ' names</li>' +
+        '<li><b>Same name</b>: capitals and spaces ignored</li>' +
+        '<li><b>Similar</b>: one letter apart is flagged</li>' +
+        '<li><b>Claim</b>: enter it again; live for all in 10 s</li></ul>' +
+        '<p class="rn-info-f">2XL and OC Home keep separate registers. Only Javaid can remove a name.</p></aside>' +
     '</section>' +
     rnListHtml();
   document.getElementById('rnName').value = keepName;
   rnShowIdeas();
   const ci = document.getElementById('rnConfirm'); if(ci) ci.value = keepConf;
-  if(focus && document.getElementById(focus) && !document.getElementById(focus).disabled) document.getElementById(focus).focus();
+  const fe = focus && document.getElementById(focus);
+  if(fe && !fe.disabled){ fe.focus(); if(fe.type === 'text' || fe.type === 'search') fe.setSelectionRange(fe.value.length, fe.value.length); }
   rnWire();
   rnSyncAdd();
 }
@@ -175,9 +185,9 @@ function rnShowIdeas(){
   if(!n){ box.innerHTML = p.length <= 2 ? '<span class="rn-ideas-none">No ideas start with “' + rnEsc(rnClean(inp.value)) + '”. Type your own name.</span>' : ''; return; }
   const start = (rnIdeaShift * 3) % n, pick = [];
   for(let i = 0; i < Math.min(3, n); i++) pick.push(all[(start + i) % n]);
-  box.innerHTML = '<span class="rn-ideas-l">Ideas</span>' +
-    pick.map(x => '<button type="button" class="rn-idea" data-idea="' + rnEsc(x) + '" title="Check ' + rnEsc(x) + '">' + rnEsc(x) + '</button>').join('') +
-    (n > 3 ? '<button type="button" class="rn-btn ghost sm rn-idea-more" title="Show three other ideas">More ideas</button>' : '');
+  box.innerHTML = '<div class="rn-ideas-h"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5l1.6 4.4 4.4 1.6-4.4 1.6L8 13.5 6.4 9.1 2 7.5l4.4-1.6z" fill="currentColor"/></svg>Available name suggestions</div>' +
+    '<div class="rn-ideas-row">' + pick.map(x => '<button type="button" class="rn-idea" data-idea="' + rnEsc(x) + '" title="Check ' + rnEsc(x) + '">' + rnEsc(x) + '</button>').join('') +
+    (n > 3 ? '<button type="button" class="rn-btn ghost sm rn-idea-more" title="Show three other suggestions"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2v3.2h-3.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>More ideas</button>' : '') + '</div>';
 }
 
 // ---- the register ----
@@ -195,39 +205,56 @@ function rnRows(){
   return rows;
 }
 const rnColl = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });   // one collator: ~9,000 rows sort in a blink
+// a date box: type DD-MMM-YYYY (05-Nov-2026, 5 nov 26 …) or pick it from the calendar; red when it is not a date
+// or the range runs backwards
+function rnDateBox(k, label){
+  const t = rnDates[k], bad = (!!t.trim() && !!parseDMY(t).error) || !!(rnFilter.from && rnFilter.to && rnFilter.from > rnFilter.to && rnFilter[k]);
+  const lim = k === 'from' ? (rnFilter.to ? ' max="' + rnFilter.to + '"' : '') : (rnFilter.from ? ' min="' + rnFilter.from + '"' : '');
+  return '<div class="rn-field rn-dfield"><label for="rnD' + k + '">' + label + '</label>' +
+    '<span class="rn-date' + (bad ? ' bad' : rnFilter[k] ? ' on' : '') + '"' + (bad ? ' title="' + (t.trim() && parseDMY(t).error ? 'Not a date. Use DD-MMM-YYYY, for example 05-Nov-2026.' : 'The From date is after the To date.') + '"' : '') + '>' +
+      '<input id="rnD' + k + '" class="rn-dt" type="text" maxlength="11" placeholder="DD-MMM-YYYY" autocomplete="off" spellcheck="false" value="' + rnEsc(t) + '"' + (bad ? ' aria-invalid="true"' : '') + '>' +
+      '<button type="button" class="rn-cal" id="rnC' + k + '" aria-label="Pick the ' + label.toLowerCase() + ' date from a calendar" title="Pick from a calendar">' +
+        '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></button>' +
+      '<input type="date" class="rn-cal-n" id="rnN' + k + '" tabindex="-1" aria-hidden="true" value="' + rnFilter[k] + '"' + lim + '></span></div>';
+}
 function rnListHtml(){
-  const f = rnFilter, filtered = !!(f.q || f.from || f.to || rnColf.size || f.dup), rm = rnCanRemove();
+  const f = rnFilter, filtered = !!(f.q || f.from || f.to || rnDates.from || rnDates.to || rnColf.size || f.dup), rm = rnCanRemove();
   const dups = rnLoaded ? rnList.length - rnIndex().map.size : 0;   // extra copies: removing one of a pair leaves the name once
-  const rows = rnLoaded ? rnRows() : [], total = rows.length, pages = Math.max(1, Math.ceil(total / RN_PAGE));
+  const rows = rnLoaded ? rnRows() : [], total = rows.length, pages = Math.max(1, Math.ceil(total / rnPer));
   if(rnPage >= pages) rnPage = pages - 1;
-  const start = rnPage * RN_PAGE, slice = rows.slice(start, start + RN_PAGE);
+  const start = rnPage * rnPer, slice = rows.slice(start, start + rnPer);
+  const live = rnError ? ['off', 'Offline', 'Could not reach the server. Retrying every 10 seconds.'] : rnLoaded ? ['on', 'Live', rnLiveTip()] : ['wait', 'Connecting', 'Loading the register…'];
   const th = (k, l, colf) => { const on = rnSort.k === k; return '<th' + (on ? ' aria-sort="' + (rnSort.dir > 0 ? 'ascending' : 'descending') + '"' : '') + '><div class="rn-th"><button type="button" class="rn-sort' + (on ? ' on' : '') + '" data-sort="' + k + '">' + l +
     '<span class="rn-sort-i" aria-hidden="true">' + (on ? (rnSort.dir > 0 ? '▲' : '▼') : '↕') + '</span></button>' +
     (colf ? '<span class="colf-btn' + (rnColf.has(k) ? ' on' : '') + '" data-colf="' + k + '" role="button" tabindex="0" aria-label="Filter ' + l + '" title="Filter this column"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 2h13l-5 6.2V14l-3-1.6V8.2z" fill="currentColor"/></svg></span>' : '') + '</div></th>'; };
   const body = slice.map(r => '<tr><td class="rn-n">' + rnEsc(r.name) +
         (r.copies > 1 ? ' <span class="rn-src dup" title="In the register ' + r.copies + ' times">Duplicate</span>' : '') + '</td>' +
-      '<td>' + rnEsc(r.by) + '</td><td class="rn-d">' + rnEsc(rnWhen(r.at)) + '</td>' +
+      '<td>' + rnEsc(r.by) + '</td><td class="rn-d">' + rnDate(r.at) + ' <span class="rn-tm">' + rnTime(r.at) + '</span></td>' +
       (rm ? '<td class="rn-x"><button type="button" class="rn-btn danger sm" data-rm="' + rnEsc(r.name) + '">Remove</button></td>' : '') + '</tr>').join('');
   let content;
   if(!rnLoaded) content = '<div class="rn-empty">' + (rnError ? 'The register could not be loaded. Retrying…' : 'Loading the register…') + '</div>';
   else if(!total) content = '<div class="rn-empty">' + (f.dup && !dups ? 'No name is in the register more than once.' : filtered ? 'No range names match these filters.' : 'No range names have been claimed yet.') + '</div>';
   else content = '<div class="rn-table-wrap"><table class="rn-table"><thead><tr>' + th('name', 'Range Name') + th('by', 'Added By', true) + th('at', 'Date Added') + (rm ? '<th class="rn-x">Action</th>' : '') +
       '</tr></thead><tbody>' + body + '</tbody></table></div>' +
-    '<div class="rn-foot"><span>' + (total > RN_PAGE ? 'Showing ' + (start + 1).toLocaleString() + '–' + Math.min(start + RN_PAGE, total).toLocaleString() + ' of ' + total.toLocaleString() : total.toLocaleString() + ' name' + (total === 1 ? '' : 's')) + '</span>' +
+    '<div class="rn-foot"><div class="rn-foot-l"><span>' + (total > rnPer ? 'Showing ' + (start + 1).toLocaleString() + '–' + Math.min(start + rnPer, total).toLocaleString() + ' of ' + total.toLocaleString() : total.toLocaleString() + ' name' + (total === 1 ? '' : 's')) + '</span>' +
+        (total > 25 ? '<label class="rn-per">Rows per page <select id="rnPer">' + [25, 50, 100].map(n => '<option' + (n === rnPer ? ' selected' : '') + '>' + n + '</option>').join('') + '</select></label>' : '') + '</div>' +
       (pages > 1 ? '<span class="rn-pager"><button type="button" class="rn-btn sm" id="rnPrev"' + (rnPage ? '' : ' disabled') + '>Previous</button><span>Page ' + (rnPage + 1) + ' of ' + pages + '</span>' +
         '<button type="button" class="rn-btn sm" id="rnNext"' + (rnPage < pages - 1 ? '' : ' disabled') + '>Next</button></span>' : '') + '</div>';
   return '<section class="rn-card" id="rnRegister" aria-labelledby="rnRegH">' +
-    '<div class="rn-reghead"><h2 id="rnRegH">Range Name Register</h2><div class="rn-stat"><b>' + (rnLoaded ? rnList.length.toLocaleString() : '–') + '</b><span>name' + (rnList.length === 1 ? '' : 's') + '</span>' +
-      // always shown, for everyone (user, 18-Dec-2026): grey at 0, red when there is something to remove
-      '<button type="button" id="rnDup" class="rn-dup' + (f.dup ? ' on' : '') + (dups ? '' : ' zero') + '" aria-pressed="' + f.dup + '" title="' + (f.dup ? 'Show every name again' : 'Show the names that are in the register more than once') + '"><b>' +
-        (rnLoaded ? dups.toLocaleString() : '–') + '</b> duplicate' + (dups === 1 ? '' : 's') + '</button></div></div>' +
-    (rnError ? '<div class="rn-result warn rn-banner"><p>' + rnEsc(rnError) + '</p></div>' : '') +
-    (f.dup && dups ? '<div class="rn-result warn rn-banner"><p>These names are in the register more than once. ' +
-      (rm ? 'Remove the extra copy to keep one of each.' : 'Javaid can remove the extra copies.') + '</p></div>' : '') +
+    '<div class="rn-reghead"><div class="rn-reg-t"><h2 id="rnRegH">Range Name Register</h2>' +
+        '<span id="rnLive" class="rn-live ' + live[0] + '" title="' + rnEsc(live[2]) + '"><i aria-hidden="true"></i>' + live[1] + '</span></div>' +
+      '<div class="rn-metrics"><div class="rn-metric"><span>Total names</span><b>' + (rnLoaded ? rnList.length.toLocaleString() : '–') + '</b></div>' +
+        // always shown, for everyone (user, 18-Dec-2026): amber when there is something to remove, grey at 0
+        '<div class="rn-metric dup' + (dups ? ' has' : '') + (f.dup ? ' on' : '') + '"><span>Duplicates</span><div class="rn-metric-v"><b>' + (rnLoaded ? dups.toLocaleString() : '–') + '</b>' +
+          '<button type="button" id="rnDup" class="rn-dup-btn" aria-pressed="' + f.dup + '"' + (dups || f.dup ? '' : ' disabled title="No name is in the register more than once"') + '>' +
+          (f.dup ? 'Show all names' : 'View duplicates') + '</button></div></div></div></div>' +
+    (rnError ? '<div class="rn-result warn rn-banner"><div class="rn-rbody"><p>' + rnEsc(rnError) + '</p></div></div>' : '') +
+    (f.dup && dups ? '<div class="rn-result warn rn-banner"><div class="rn-rbody"><p>These names are in the register more than once. ' +
+      (rm ? 'Remove the extra copy to keep one of each.' : 'Javaid can remove the extra copies.') + '</p></div></div>' : '') +
     '<div class="rn-tools">' +
-      '<label class="rn-field rn-search"><span>Search</span><input id="rnQ" type="search" placeholder="Search range names" value="' + rnEsc(f.q) + '"></label>' +
-      '<div class="rn-field rn-range" role="group" aria-labelledby="rnRangeL"><span id="rnRangeL">Date added</span><div class="rn-range-box">' +
-        '<input id="rnFrom" type="date" aria-label="Added from" value="' + f.from + '"><span aria-hidden="true">to</span><input id="rnTo" type="date" aria-label="Added to" value="' + f.to + '"></div></div>' +
+      '<div class="rn-field rn-search"><label for="rnQ">Search</label><span class="rn-q"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10.5 10.5l3.5 3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>' +
+        '<input id="rnQ" type="search" placeholder="Search range names" value="' + rnEsc(f.q) + '"></span></div>' +
+      rnDateBox('from', 'Added from') + rnDateBox('to', 'Added to') +
       (filtered ? '<button type="button" id="rnClear" class="rn-btn ghost">Clear filters</button>' : '') +
     '</div>' + content + '</section>';
 }
@@ -303,19 +330,33 @@ function rnWire(){
   }
   const relist = keepFocus => { const f = keepFocus && document.activeElement && document.activeElement.id;
     rnRelist();
-    if(f && $(f)){ $(f).focus(); if($(f).type === 'search'){ const v = $(f).value; $(f).setSelectionRange(v.length, v.length); } } };
+    if(f && $(f)){ $(f).focus(); if($(f).type === 'search' || $(f).type === 'text'){ const v = $(f).value; $(f).setSelectionRange(v.length, v.length); } } };
   $('rnQ').oninput = e => { rnFilter.q = e.target.value; rnPage = 0; relist(true); };
-  $('rnFrom').onchange = e => { rnFilter.from = e.target.value; rnPage = 0; relist(true); };
-  $('rnTo').onchange = e => { rnFilter.to = e.target.value; rnPage = 0; relist(true); };
+  ['from', 'to'].forEach(k => {
+    const t = $('rnD' + k), n = $('rnN' + k);
+    // a valid date filters and is rewritten as DD-MMM-YYYY; anything else stays as typed, in red, and filters nothing.
+    // Redrawn a tick later so Tab has already moved focus on (it is put back by id).
+    const commit = v => { const r = parseDMY(v), iso = r.date ? dateToISO(r.date) : '', txt = r.date ? rnDayText(iso) : r.error ? rnClean(v) : '';
+      if(iso === rnFilter[k] && txt === t.defaultValue) return;   // nothing new (Enter, then the change event)
+      rnFilter[k] = iso; rnDates[k] = txt; rnPage = 0; setTimeout(() => relist(true)); };
+    t.oninput = () => { rnDates[k] = t.value; };   // kept if the 10-second sync redraws the page mid-typing
+    t.onchange = () => commit(t.value);
+    t.onkeydown = e => { if(e.key === 'Enter'){ e.preventDefault(); commit(t.value); } };
+    $('rnC' + k).onclick = () => { try { n.showPicker(); } catch(e){ n.focus(); n.click(); } };
+    n.onchange = () => commit(n.value ? rnDayText(n.value) : '');
+  });
+  if($('rnPer')) $('rnPer').onchange = e => { rnPer = +e.target.value; rnPage = 0; relist(true); };
   document.querySelectorAll('#rangeRoot [data-colf]').forEach(b => {
     const open = e => { e.stopPropagation(); const had = document.querySelector('.colf-pop[data-f="by"]'); closeColFilter(); if(!had) openColFilter(b, RN_BY, true, RN_COLF); };
     b.onmousedown = e => e.stopPropagation(); b.onclick = open;
     b.onkeydown = e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); open(e); } };
   });
   if($('rnDup')) $('rnDup').onclick = () => { rnFilter.dup = !rnFilter.dup; rnPage = 0; relist(); if($('rnDup')) $('rnDup').focus(); };
-  if($('rnClear')) $('rnClear').onclick = () => { rnFilter = { q: '', from: '', to: '', dup: false }; rnColf.clear(); rnPage = 0; relist(); $('rnQ').focus(); };
-  if($('rnPrev')) $('rnPrev').onclick = () => { rnPage--; relist(); $('rnRegister').scrollIntoView({ block: 'nearest' }); };
-  if($('rnNext')) $('rnNext').onclick = () => { rnPage++; relist(); $('rnRegister').scrollIntoView({ block: 'nearest' }); };
+  if($('rnClear')) $('rnClear').onclick = () => { rnFilter = { q: '', from: '', to: '', dup: false }; rnDates = { from: '', to: '' }; rnColf.clear(); rnPage = 0; relist(); $('rnQ').focus(); };
+  // the table no longer scrolls inside itself, so a new page starts from the register's top if that is off screen
+  const toTop = () => { const r = $('rnRegister'); if(r.getBoundingClientRect().top < 0) r.scrollIntoView({ block: 'start' }); };
+  if($('rnPrev')) $('rnPrev').onclick = () => { rnPage--; relist(); toTop(); };
+  if($('rnNext')) $('rnNext').onclick = () => { rnPage++; relist(); toTop(); };
   document.querySelectorAll('#rangeRoot [data-sort]').forEach(b => b.onclick = () => {
     const k = b.dataset.sort; rnSort = rnSort.k === k ? { k, dir: -rnSort.dir } : { k, dir: k === 'at' ? -1 : 1 }; rnPage = 0; relist();
     const nb = document.querySelector('#rangeRoot [data-sort="' + k + '"]'); if(nb) nb.focus(); });
