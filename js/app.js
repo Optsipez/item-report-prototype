@@ -1803,7 +1803,11 @@ function itemThumb(code){
    grid's order, as picture cards: code - description, then SOH - PO Qty.
    CPC tag in the picture's corner; red when SOH is 0 and nothing is on order.
    Items without a picture are only counted unless "Show items with no
-   picture" is ticked, then they come as grey placeholders. */
+   picture" is ticked, then they come as grey placeholders.
+   18-Dec-2026 (user): Category and Department on top of each card; a Cost (L-Cost) line; Cost, FOB and
+   Margin (MRG) can each be switched off by anyone with the switches above the cards. */
+// what is switched off is remembered in this browser
+const galHide = new Set((() => { try { return JSON.parse(localStorage.getItem('galHide')) || []; } catch(e){ return []; } })());
 function renderGallery(){
   const items = sortGridItems(getFilteredItems());
   const showMissing = document.getElementById('galMissing').checked;
@@ -1820,6 +1824,12 @@ function renderGallery(){
   const nOf = {};
   shown.forEach(it => { nOf[vend(it)] = (nOf[vend(it)] || 0) + 1; });
   shown.sort((a, b) => ['Vendor Code', 'Range Name', 'PUDA Desc'].reduce((r, f) => r || key(a, f).localeCompare(key(b, f), 'en', { numeric: true }), 0));
+  // Cost (L-Cost), FOB and Margin (MRG): each needs its access and its switch above the cards on
+  const seeCost = canSeeLCost() && canSeeAcc('gallery.f.cost'), seeFob = canSeeFob() && canSeeAcc('gallery.f.fob'), seeMrg = canSeeAcc('gallery.f.disc');
+  const sw = { cost: seeCost, fob: seeFob, mrg: seeMrg };
+  document.querySelectorAll('#galShow [data-gal]').forEach(cb => { cb.parentElement.hidden = !sw[cb.dataset.gal]; });
+  document.getElementById('galShow').hidden = !seeCost && !seeFob && !seeMrg;
+  const on = k => sw[k] && !galHide.has(k);
   // Each vendor: its header, then its cards with the vendor written down the left side too
   // (like the Sales Dashboard's side titles).
   document.getElementById('galGrid').innerHTML = shown.map((it, i) => {
@@ -1834,16 +1844,24 @@ function renderGallery(){
     return head + '<figure class="gal-card' + (soh <= 0 && po <= 0 ? ' gal-out' : '') + '">' +
       '<div class="gal-pic">' + (src ? '<img src="' + src + '" loading="lazy" alt="">' : '<span class="gal-nopic">No picture</span>') +
       (cpc && canSeeAcc('gallery.f.cpc') ? '<span class="gal-cpc"' + (src ? ' data-big="' + src + '"' : ' title="Plan code (CPC)"') + '>' + escHtml(cpc) + '</span>' : '') + '</div>' +
-      '<figcaption><div class="gal-name"><b>' + escHtml(c) + '</b>' + (canSeeAcc('gallery.f.desc') ? ' - ' + escHtml(it['Description']) : '') + '</div>' +
+      // Category on top, Department under it, then code - description as before (user, 18-Dec-2026)
+      '<figcaption>' + (canSeeAcc('gallery.f.class') ? '<div class="gal-cat">' + escHtml(it['Category'] || '—') + '</div><div class="gal-dept">' + escHtml(it['Department Desc'] || '—') + '</div>' : '') +
+      '<div class="gal-name"><b>' + escHtml(c) + '</b>' + (canSeeAcc('gallery.f.desc') ? ' - ' + escHtml(it['Description']) : '') + '</div>' +
       '<div class="gal-qty" data-acc="gallery.f.stock"' + (soh <= 0 && po <= 0 ? ' title="No stock and nothing on order"' : '') + '>SOH <b>' + fmtInt(soh) + '</b> - PO <b>' + fmtInt(po) + '</b></div>' +
       '<div class="gal-qty" data-acc="gallery.f.prices" title="Prices in AED">Was <b>' + (Number(it['Was (Aed)']) ? fmtMoney(it['Was (Aed)'], 0) : '—') + '</b> - Now <b>' + (Number(it['Now (Aed)']) ? fmtMoney(it['Now (Aed)'], 0) : '—') + '</b></div>' +
-      '<div class="gal-qty" data-acc="gallery.f.disc">Disc <b>' + fmtPct(it['Disct%']) + '</b> - MRG <b>' + (Number(it['MRG Factor']) ? Number(it['MRG Factor']).toFixed(2) + 'x' : '—') + '</b></div>' +
+      (on('cost') ? '<div class="gal-qty" title="L-Cost, in AED">Cost <b>' + (Number(it['L-Cost (Aed)']) ? fmtMoney(it['L-Cost (Aed)']) : '—') + '</b></div>' : '') +
+      '<div class="gal-qty" data-acc="gallery.f.disc">Disc <b>' + fmtPct(it['Disct%']) + '</b>' + (on('mrg') ? ' - MRG <b>' + (Number(it['MRG Factor']) ? Number(it['MRG Factor']).toFixed(2) + 'x' : '—') + '</b>' : '') + '</div>' +
       // Latest FOB only, a dash when it's 0 (user, 30-Nov-2026: no fallback to Previous / First)
-      '<div class="gal-qty" data-acc="gallery.f.fob" title="Latest FOB Cost, in the item\'s currency">FOB <b>' + (Number(it['Latest FOB Cost']) ? escHtml(it['Currency Code'] || '') + ' ' + fmtMoney(it['Latest FOB Cost']) : '—') + '</b></div></figcaption>' +
+      (on('fob') ? '<div class="gal-qty" data-acc="gallery.f.fob" title="Latest FOB Cost, in the item\'s currency">FOB <b>' + (Number(it['Latest FOB Cost']) ? escHtml(it['Currency Code'] || '') + ' ' + fmtMoney(it['Latest FOB Cost']) : '—') + '</b></div>' : '') + '</figcaption>' +
     '</figure>' + (last ? '</div></div></section>' : '');
   }).join('') || '<p class="gal-empty">No ' + (showMissing ? 'items' : 'pictures') + ' for these filters.</p>';
 }
 document.getElementById('galMissing').addEventListener('change', renderGallery);
+// the Cost / FOB / Margin switches above the cards
+document.querySelectorAll('#galShow [data-gal]').forEach(cb => {
+  cb.checked = !galHide.has(cb.dataset.gal);
+  cb.addEventListener('change', () => { galHide[cb.checked ? 'delete' : 'add'](cb.dataset.gal); localStorage.setItem('galHide', JSON.stringify([...galHide])); renderGallery(); });
+});
 
 /* Admin > Missing Pictures: every item in ITEMS with no entry in IMG_VER,
    worked out live, so the list empties by itself as pictures are added
