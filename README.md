@@ -4,8 +4,10 @@ Stock, sales and purchasing reports for the buying and management teams of
 **2XL** and **OC Home**. It is one web app for both businesses: a sign-in loads
 that business's data.
 
-- **Live:** https://2xlme.com/2xlpurchase/ (office network only; IT's
-  `.htaccess` on the server blocks other addresses)
+- **Live:** 2XL at https://2xlme.com/2xlpurchase/, OC Home at
+  https://2xlme.com/ocpurchase/ (office network only; IT's `.htaccess` on the
+  server blocks other addresses). The address decides the business; a sign-in
+  or switch to the other business opens the other site.
 - **Data:** refreshed automatically from IT's OneDrive workbooks twice a day
 - **Stack:** plain HTML, CSS and JavaScript, plus a few small PHP files on the
   server. There is no build step, no npm and no framework.
@@ -51,7 +53,8 @@ IT's OneDrive workbooks
 js/*.js  (2XL)   oc/js/*.js  (OC Home)     ← generated data, committed to git
       │   git push
       ▼
-GitHub (main)  ──git push cpanel main:master──►  cPanel  →  public_html/2xlpurchase
+GitHub (main)  ──git push cpanel main:master──────►  cPanel  →  public_html/2xlpurchase (no oc/)
+               ──git push cpanel-oc main:master───►  cPanel  →  public_html/ocpurchase (oc/ data only)
 ```
 
 - **The data files are generated; don't edit them by hand.** `data.js` (items),
@@ -92,7 +95,7 @@ GitHub (main)  ──git push cpanel main:master──►  cPanel  →  public_h
 | `*.php` | Server endpoints, PHP 5.6: `access.php` (sign-in, user access, refresh requests), `activity.php` (activity log), `po-data.php` + `po-upload.php`, `option-upload.php`, `range-names.php` |
 | `tools/` | Python import and refresh scripts ([tools/README.md](tools/README.md)) |
 | `oc/js/` | OC Home's generated data |
-| `.cpanel.yml` | What cPanel runs after a push: copies the repo into `public_html/2xlpurchase` |
+| `.cpanel.yml` | What cPanel runs after a push: copies the repo into `public_html/2xlpurchase`, or `public_html/ocpurchase` for the `ocpurchase` repo |
 | [KNOWN-ERRORS.md](KNOWN-ERRORS.md) | Problems seen so far, how to recognise each one, and the fix |
 
 ---
@@ -127,10 +130,12 @@ Open `index.html` in a browser. It works straight from disk (`file://`).
 ## Deploying
 
 1. Commit, then `git push origin main`.
-2. To publish: `git push cpanel main:master`. It has to be `main:master`; a
+2. To publish: `git push cpanel main:master` (2XL) and
+   `git push cpanel-oc main:master` (OC Home,
+   `ssh://cpanel-2xl/home/a2xlmec/ocpurchase`). It has to be `main:master`; a
    plain push only creates a branch on cPanel.
-3. Check that `git ls-remote cpanel refs/heads/master` equals
-   `git rev-parse HEAD`.
+3. Check that `git ls-remote cpanel refs/heads/master` (and `cpanel-oc`)
+   equals `git rev-parse HEAD`.
 
 Data refreshes do steps 1 and 2 on their own. If something goes wrong, see
 [KNOWN-ERRORS.md](KNOWN-ERRORS.md).

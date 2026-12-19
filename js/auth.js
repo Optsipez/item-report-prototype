@@ -310,7 +310,19 @@ function switchBiz(to){
     s.biz = to; sessionStorage.setItem('empSession', JSON.stringify(s)); sessionStorage.setItem('bizSwitch', to);
   } catch(e){ return uiToast('This browser blocks session storage, so the business can’t be switched.', 'bad'); }
   document.documentElement.setAttribute('data-switch', BIZ_NAME[to]);
-  setTimeout(() => location.reload(), 280);   // the fade-in's length (styles.css)
+  setTimeout(() => openBiz(to), 280);   // the fade-in's length (styles.css)
+}
+// Each business has its own site (19-Dec-2026, index.html BIZ_HOME); both are on 2xlme.com, so the tab's session goes along.
+// On a PC copy (no site in the address) the session's biz picks the data, so a reload does it.
+function openBiz(to){ if(BIZ_SITE && to !== BIZ) location.href = BIZ_HOME[to] + location.hash; else location.reload(); }
+// A session brought from the other site in the same tab: someone with both businesses carries on here,
+// anyone else goes back to their own site.
+function sessionFitsSite(){
+  let s; try { s = JSON.parse(sessionStorage.getItem('empSession')); } catch(e){ return true; }
+  if(!BIZ_SITE || !s || (s.biz || '2xl') === BIZ) return true;
+  if(!canSwitchBiz()){ location.replace(BIZ_HOME[s.biz || '2xl'] + location.hash); return false; }
+  s.biz = BIZ; try { sessionStorage.setItem('empSession', JSON.stringify(s)); } catch(e){}
+  return true;
 }
 // May this person open both businesses?
 const canSwitchBiz = () => CURRENT_ROLE === 'admin' || (findEmployee(CURRENT_EMPLOYEE_ID) || {}).biz === 'both';
@@ -701,7 +713,7 @@ function initProfileBiz(){
 (function initAuth(){
   if(IS_OC){ document.body.classList.add('biz-oc'); const b = document.querySelector('.brand'); if(b) b.lastChild.textContent = 'Inventory Intelligence · OC Home'; document.title = 'OC Home · ' + document.title; }
   checkRefreshStatus();
-  if(restoreSession()){
+  if(restoreSession() && sessionFitsSite()){
     hideLoginOverlay();
     updateTopbarUser();
     applyRoleClass();
@@ -736,12 +748,13 @@ function initProfileBiz(){
         if(!(j.changed ? j.ok === true : emp.password === pwVal)){ if(!j.changed) reportSignInFailed(loginId, 'wrong password'); return wrong(); }
         if(j.allowed === false){ reportSignInFailed(loginId, 'switched off'); return showLoginOverlay(ACCESS_OFF_MSG); }
         CURRENT_PERMS = permsFrom(j);
-        saveSession(emp);
+        const own = emp.role === 'admin' || emp.biz === 'both' ? BIZ : emp.biz || '2xl';   // no biz = 2XL, wherever they signed in
+        saveSession(Object.assign({}, emp, { biz: own }));
         saveAdminPass(j.token || '');   // only the admin's sign-in gets a pass
         recordSignIn(emp.id);
         // the admin and anyone with both businesses pick one first; a switch reloads with that business's data
         if(emp.role === 'admin' || emp.biz === 'both'){ CURRENT_ROLE = emp.role; CURRENT_EMPLOYEE_ID = emp.id; return pickBiz(emp.name, to => { if(to !== BIZ) return switchBiz(to); enterApp(emp); checkSignInAlerts(); }); }
-        if((emp.biz || '2xl') !== BIZ){ location.reload(); return; }   // the other business's data loads with the page (index.html)
+        if(own !== BIZ) return openBiz(own);   // the other business's site (or, on a PC copy, its data)
         enterApp(emp);
         checkSignInAlerts();
       });

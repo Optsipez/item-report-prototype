@@ -32,7 +32,7 @@ OUT = os.path.join(WORK, 'img')
 MANIFEST = os.path.join(WORK, 'img-manifest.json')
 INDEX = os.path.join(O.REPO, 'oc', 'js', 'img-index.js') if OC else os.path.join(O.REPO, 'js', 'img-index.js')
 SIZES = {'t': 96, 'm': 480}
-SERVER, SERVER_DIR = 'cpanel-2xl', 'public_html/2xlpurchase/img' + ('/oc' if OC else '')
+SERVER, SERVER_DIR = 'cpanel-2xl', 'public_html/ocpurchase/img/oc' if OC else 'public_html/2xlpurchase/img'   # OC Home's own site since 19-Dec-2026
 
 def session():
     op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))

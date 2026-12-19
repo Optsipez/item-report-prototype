@@ -15,10 +15,11 @@ Each run:
    same with --biz oc for OC_Pics
 3. if anything in js/ changed: stamps a new ?v= on the data scripts in
    index.html (so Ctrl+R can't use a cached copy), commits js/ + index.html,
-   pushes to GitHub and cPanel, waits for cPanel to copy the files, then tells
-   the app the refresh is done.
+   pushes to GitHub and both cPanel sites (2XL: remote cpanel, OC Home: remote
+   cpanel-oc, its own site since 19-Dec-2026), waits for cPanel to copy the
+   files, then tells the app the refresh is done.
 
-The app learns about it from public_html/2xlpurchase/refresh-status.json
+The app learns about it from refresh-status.json in both web folders
 (written over ssh, not in git): {"state": "running"|"idle", "since": ..., "done":
 <id of the last refresh that went live>}; see checkRefreshStatus() in auth.js.
 
@@ -32,7 +33,7 @@ import refresh_log as L
 LOG = os.path.join(O.CACHE, 'auto-refresh.log')
 LOCK = os.path.join(O.CACHE, 'auto-refresh.lock')
 STATUS = os.path.join(O.CACHE, 'refresh-status.json')   # local copy of what the server has
-SERVER, WEBDIR = 'cpanel-2xl', 'public_html/2xlpurchase'
+SERVER, WEBDIR, OC_WEBDIR = 'cpanel-2xl', 'public_html/2xlpurchase', 'public_html/ocpurchase'
 WINDOWS = ((7 * 60 + 30, 9 * 60), (13 * 60, 14 * 60))   # minutes of the day, both ends included
 REQUEST = '2xlpurchase-data/refresh-request.json'        # on the server, written by access.php
 DATA_JS = ('data', 'stock-ledger', 'cpc-fix', 'cdgsp', 'branch-monthly', 'sales-weekly', 'po-data', 'lead-times', 'sales-values', 'sales-dept', 'sales-only', 'item-attrs', 'img-index')
@@ -67,7 +68,7 @@ def set_status(state, done=None, stage=None, result=None):
         took = round((time.time() - RUN['start']) / 60, 1) if RUN['start'] else None
         s['history'] = [dict(at=utcnow(), how=RUN['how'], took=took, **result)] + s.get('history', [])[:29]
         s['last'] = s['history'][0]
-    if run('ssh', SERVER, 'cat > %s/refresh-status.json' % WEBDIR, input=json.dumps(s)).returncode: return log('STATUS NOT SENT', state)
+    if run('ssh', SERVER, 'tee %s/refresh-status.json > %s/refresh-status.json' % (WEBDIR, OC_WEBDIR), input=json.dumps(s)).returncode: return log('STATUS NOT SENT', state)
     json.dump(s, open(STATUS, 'w'))
 
 def stamp_index(v):
@@ -76,11 +77,11 @@ def stamp_index(v):
     txt = re.sub(r'(js/(?:%s)\.js)(?:\?v=\w+)?' % '|'.join(map(re.escape, DATA_JS)), r'\1?v=' + v, txt)
     open(p, 'w', encoding='utf8', newline='').write(txt)
 
-def deployed(head, wait=600):
+def deployed(head, wait=600, webdir=WEBDIR):
     """True once cPanel has copied this commit's index.html into the web folder (the deploy is queued, not instant)."""
     want = hashlib.md5(subprocess.run(['git', 'show', 'HEAD:index.html'], cwd=O.REPO, capture_output=True, text=True, encoding='utf8').stdout.replace('\r', '').encode('utf8')).hexdigest()
     for _ in range(wait // 20):
-        if run('ssh', SERVER, "tr -d '\\r' < %s/index.html | md5sum" % WEBDIR).stdout.split(' ')[0] == want: return True
+        if run('ssh', SERVER, "tr -d '\\r' < %s/index.html | md5sum" % webdir).stdout.split(' ')[0] == want: return True
         time.sleep(20)
     return False
 
@@ -165,8 +166,11 @@ def main(force=False, only='all'):
     if git('push', '-q', 'cpanel', 'main:master').returncode: set_status('idle', result={'ok': False, 'msg': 'Could not send the new data to the website (cPanel push failed). The site keeps the previous data.'}); return log('CPANEL PUSH FAILED')
     live = git('ls-remote', 'cpanel', 'refs/heads/master').stdout.split('\t')[0]
     if live != head: set_status('idle', result={'ok': False, 'msg': 'The website did not take the new data (version mismatch). The site keeps the previous data.'}); return log('CPANEL REF MISMATCH %s vs %s' % (live[:7], head[:7]))
+    oc_pushed = not git('push', '-q', 'cpanel-oc', 'main:master').returncode   # OC Home's own site; a failure never stops 2XL's
+    if not oc_pushed: log('OC CPANEL PUSH FAILED (2XL not affected)')
     set_status('running', stage=4)
     if not deployed(head): set_status('idle', result={'ok': False, 'msg': 'cPanel did not copy the files within 10 minutes; the new data may appear late.'}); return log('CPANEL DEPLOY NOT SEEN within 10 min for %s' % head[:7])
+    if oc_pushed and not deployed(head, 300, OC_WEBDIR): log('OC CPANEL DEPLOY NOT SEEN within 5 min for %s' % head[:7])
     set_status('idle', done=head[:7], result={'ok': True, 'msg': 'Live: ' + ', '.join(what) + '.'})
     log('LIVE %s: %s' % (head[:7], ', '.join(what)))
 

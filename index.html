@@ -559,12 +559,15 @@
   </main>
 </div>
 
-<script>var BIZ = (function(){ try { return (JSON.parse(sessionStorage.getItem('empSession')) || {}).biz === 'oc' ? 'oc' : '2xl'; } catch(e){ return '2xl'; } })(), IS_OC = BIZ === 'oc';</script>
+<!-- Each business has its own site (19-Dec-2026): 2xlme.com/2xlpurchase/ is 2XL, /ocpurchase/ is OC Home, so the address
+     decides. Anywhere else (a copy on the PC) the session's biz does, as before. -->
+<script>var BIZ_HOME = { '2xl': '/2xlpurchase/', oc: '/ocpurchase/' }, BIZ_SITE = (location.pathname.match(/\/(2xl|oc)purchase\//) || [])[1],
+  BIZ = BIZ_SITE || (function(){ try { return (JSON.parse(sessionStorage.getItem('empSession')) || {}).biz === 'oc' ? 'oc' : '2xl'; } catch(e){ return '2xl'; } })(), IS_OC = BIZ === 'oc';</script>
 <script src="js/admin.js"></script>
 <script src="js/auth.js"></script>
 <script>
-/* Which business's data (user, 10-Dec-2026): an OC Home sign-in loads oc/js/ (tools/onedrive_import.py --biz oc),
-   everyone else js/. The session's biz is set at sign-in (saveSession in auth.js); a switch reloads the page.
+/* Which business's data (user, 10-Dec-2026): OC Home loads oc/js/ (tools/onedrive_import.py --biz oc), 2XL js/.
+   BIZ comes from the address (above); a switch opens the other site (openBiz in auth.js).
    The admin's console never opens a report page, so an admin session leaves out the sales history
    files only those use (~14 MB of ~45; sales-values stays for SALES_AS_OF, sales-only for the PO upload's CPCs) and stands in
    empty values for what app.js and dashboard.js read as they load. */

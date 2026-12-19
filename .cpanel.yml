@@ -1,6 +1,10 @@
+# Two sites from one repo (19-Dec-2026): the push to ~/ocpurchase deploys OC Home to public_html/ocpurchase
+# (without 2XL's data files), anything else deploys 2XL to public_html/2xlpurchase (without oc/).
 deployment:
   tasks:
-    - export DEPLOYPATH=/home/a2xlmec/public_html/2xlpurchase
+    - case "$PWD" in */ocpurchase) export SITE=ocpurchase ;; *) export SITE=2xlpurchase ;; esac
+    - export DEPLOYPATH=/home/a2xlmec/public_html/$SITE
     - /bin/mkdir -p $DEPLOYPATH
     - /bin/cp -R * $DEPLOYPATH
     - /bin/rm -f $DEPLOYPATH/KNOWN-ERRORS.md
+    - if [ $SITE = ocpurchase ]; then for f in oc/js/*.js; do /bin/rm -f $DEPLOYPATH/js/${f##*/}; done; else /bin/rm -rf $DEPLOYPATH/oc; fi
