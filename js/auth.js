@@ -133,7 +133,7 @@ function checkSignInAlerts(){
 // "running" while a new file is being imported, and `done` = the id of the
 // last refresh that went live. A `done` different from the one this page
 // loaded with means the page is showing old data.
-let refreshSeen, refreshTimer = null;
+let refreshSeen, refreshTimer = null, refreshClosed = '';   // refreshClosed: the note closed by hand, not shown again
 function checkRefreshStatus(){
   if(!refreshTimer) refreshTimer = setInterval(() => { checkRefreshStatus(); signOutIfSwitchedOff(); }, 60000);   // a person switched off or removed is signed out within a minute
   fetch('refresh-status.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.json() : {}).then(j => {   // no file yet = nothing refreshed yet
@@ -141,13 +141,16 @@ function checkRefreshStatus(){
     const running = j.state === 'running' && Date.now() - Date.parse(j.since) < 3600000;   // a run that died doesn't stay "running"
     const state = !CURRENT_EMPLOYEE_ID ? null : j.done && j.done !== refreshSeen ? 'done' : running ? 'running' : null;
     let el = document.getElementById('refreshNote');
-    if(!state){ if(el) el.remove(); return; }
+    const key = state + (j.done || '');
+    if(!state || refreshClosed === key){ if(el) el.remove(); return; }
     if(el && el.dataset.state === state) return;
     if(!el){ el = document.createElement('div'); el.id = 'refreshNote'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
     el.dataset.state = state; el.className = 'refresh-note refresh-' + state;
-    el.innerHTML = state === 'done' ? '<b>Data refreshed</b><span>Please press Ctrl + R</span><button type="button" aria-label="Close">&times;</button>'
-                                    : '<b>New data being refreshed</b><span>This can take up to 30 minutes</span><button type="button" aria-label="Close">&times;</button>';
-    el.querySelector('button').onclick = () => el.remove();
+    el.innerHTML = state === 'done' ? '<div><b>Data refreshed</b><span>You stay on this page' + (CURRENT_ROLE === 'admin' ? '' : ', with your filters') + '</span></div><button type="button" class="refresh-go">Show new data</button><button type="button" class="refresh-x" aria-label="Close">&times;</button>'
+                                    : '<div><b>New data being refreshed</b><span>This can take up to 30 minutes</span></div><button type="button" class="refresh-x" aria-label="Close">&times;</button>';
+    el.querySelector('.refresh-x').onclick = () => { refreshClosed = key; el.remove(); };
+    const go = el.querySelector('.refresh-go');
+    if(go) go.onclick = () => location.reload();
   }).catch(() => {});
 }
 function signOutIfSwitchedOff(){
@@ -203,7 +206,7 @@ const ACC_TREE = [
   { k: 'simpim', label: 'SIM PIM Summary', items: [['chart', 'Stock cover and balance graphs'], ['main', 'SIM PIM table'], ['vendorname', 'Vendor names (filters and headings)']],
     cols: () => [{ title: 'SIM PIM table columns', cols: [['simpim.main.c.stock.qty', 'Stock · Qty'], ['simpim.main.c.stock.cost', 'Stock · Cost'], ['simpim.main.c.onorder.qty', 'On order · Qty'], ['simpim.main.c.onorder.pocost', 'On order · PO Cost'], ['simpim.main.c.avgsalesmonth.qty', 'Avg sales / month · Qty'], ['simpim.main.c.avgsalesmonth.cogs', 'Avg sales / month · COGS'], ['simpim.main.c.consmattress.calculatedcogs', 'Cons + Mattress · Calculated COGS'], ['simpim.main.c.simmonths.qty', 'SIM · Qty'], ['simpim.main.c.simmonths.value', 'SIM · Value'], ['simpim.main.c.pimmonths.qty', 'PIM · Qty'], ['simpim.main.c.pimmonths.value', 'PIM · Value'], ['simpim.main.c.contribution.ofstock', 'Contribution · % of stock'], ['simpim.main.c.contribution.ofsales', 'Contribution · % of sales']] }] },
   { k: 'options', label: 'Option Count', items: [['vendorname', 'Vendor names (filters and headings)']],
-    cols: () => [{ title: 'Columns', cols: [['options.table.c.stocksales.items', 'Items'], ['options.table.c.stocksales.soh', 'SOH'], ['options.table.c.stocksales.onorder', 'On order'], ['options.table.c.stocksales.avgsold', 'Avg sold'], ['options.table.c.stocksales.3mavg', '3M Avg'], ['options.table.c.options.avbloptions', 'Avbl options'], ['options.table.c.options.benchmark', 'Benchmark'], ['options.table.c.options.need', 'Need'], ['options.table.c.covermonths.sim3m', 'SIM@3M'], ['options.table.c.covermonths.sim', 'SIM'], ['options.table.c.covermonths.pim', 'PIM'], ['options.table.c.covermonths.baltoarrange', 'Bal Options 2 arrange']] },
+    cols: () => [{ title: 'Columns', cols: [['options.table.c.stocksales.items', 'Items'], ['options.table.c.stocksales.soh', 'SOH'], ['options.table.c.stocksales.onorder', 'On order'], ['options.table.c.stocksales.avgsold', 'Avg sold'], ['options.table.c.stocksales.3mavg', '3M Avg'], ['options.table.c.options.avbloptions', 'Avbl options'], ['options.table.c.options.benchmark', 'Benchmark'], ['options.table.c.options.need', 'Over / short'], ['options.table.c.covermonths.sim3m', 'SIM@3M'], ['options.table.c.covermonths.sim', 'SIM'], ['options.table.c.covermonths.pim', 'PIM'], ['options.table.c.covermonths.baltoarrange', 'Bal Options 2 arrange']] },
       { title: 'Month-by-month blocks (one switch each)', cols: [['options.table.g.upcomingorderoptions', 'Upcoming order options'], ['options.table.g.futureorderoptionspendingbyeta', 'Future order options'], ['options.table.g.upcomingorderqty', 'Upcoming order qty'], ['options.table.g.futureorderqtypendingbyeta', 'Future order qty']] }] },
   { k: 'sales', label: 'Sales Dashboard', items: [['summary', 'Summary tab'], ['margin', 'Summary: Net Sales, COGS and margin by month'], ['dept', 'Summary: Sales by department'], ['month', 'Summary: Sales by month'],
       ['stock', 'Sales & Stock tab'], ['stores', 'Stores Month on Month tab'], ['cogs', 'COGS and Margin AED (No = the buyers’ “Sales Dashboard”; Margin % stays)'], ['vendorname', 'Vendor names (filters)']],
@@ -718,7 +721,10 @@ function initProfileBiz(){
     updateTopbarUser();
     applyRoleClass();
     initProfileBiz();
-    showPrimaryOverlay();
+    // A refresh stays on the page it was on (21-Dec-2026); the start page is for a fresh sign-in or a business switch.
+    // page-loading: a plain "Loading" screen until dashboard.js has drawn the page.
+    if(CURRENT_ROLE !== 'admin' && location.hash.length > 1 && !document.documentElement.hasAttribute('data-switch')) document.body.classList.add('page-loading');
+    else showPrimaryOverlay();
     signOutIfSwitchedOff();
     checkSignInAlerts();
   } else {

@@ -1814,6 +1814,13 @@ function renderGallery(){
   document.getElementById('galCount').textContent = fmtInt(nPics) + ' pictures' +
     (none ? ' · ' + fmtInt(none) + ' of the filtered items have no picture yet' : '') +
     (out ? ' · ' + fmtInt(out) + ' shown with no stock and nothing on order' : '');
+  // The filters are All Products' own: say so whenever one is on (21-Dec-2026)
+  const note = document.getElementById('galNote'), nTags = document.querySelectorAll('#filterChips .chip').length;
+  const tag = (id, k, v, tip) => '<button type="button" class="chip" id="' + id + '" title="' + tip + '"><span class="chip-k">' + k + '</span><span class="chip-v">' + v + '</span><span class="chip-x" aria-hidden="true">&times;</span></button>';
+  note.innerHTML = (nTags || gridCatGroup || gridCons !== 'out' ? '<span>These filters are shared with All Products: a change here changes both pages.</span>' : '') +
+    (gridCatGroup ? tag('galView', 'View', escHtml(document.querySelector('#gridCatSeg button.on').textContent), 'Show every category again') : '') + (gridCons !== 'out' ? tag('galCons', 'Consignment', 'All', 'Leave consignment items out again') : '');
+  if(gridCatGroup) document.getElementById('galView').onclick = () => { setGridCatGroup(''); renderGallery(); };
+  if(gridCons !== 'out') document.getElementById('galCons').onclick = () => { gridCons = document.getElementById('gridConsSel').value = 'out'; renderGallery(); };
   // Grouped under a header per vendor code (A-Z); inside each vendor by Range Name,
   // then PUDA Desc (blanks last), then the grid's order.
   const vend = it => String(it['Vendor Code'] || '').trim();
@@ -1997,11 +2004,11 @@ const COLUMN_LAYOUT = [
       { field:'PUDA Desc', label:'PUDA Desc' } ] },
   { type:'core', field:'Current Plan Code', label:'CPC', sortable:true },
   { type:'group', key:'price', title:'Pricing', short:'Pricing', cols:[
-      { field:'L-Cost (Aed)', label:'L-Cost', fmt:'money2',
+      { field:'L-Cost (Aed)', label:'L-Cost', fmt:'money2', sortable:true,
         tip:'Landed cost. Amber = no landed cost yet: latest, previous, then first FOB, converted to AED x 1.25.\nRates: USD 3.67, EUR 4.2, GBP 4.2.' },
-      { field:'Was (Aed)', label:'Was', fmt:'money0' },
-      { field:'Now (Aed)', label:'Now', fmt:'money0' },
-      { field:'Disct%', label:'Disct%', fmt:'pct' },
+      { field:'Was (Aed)', label:'Was', fmt:'money0', sortable:true },
+      { field:'Now (Aed)', label:'Now', fmt:'money0', sortable:true },
+      { field:'Disct%', label:'Disct%', fmt:'pct', sortable:true },
       { field:'Mrg 2Y', label:'Mrg',
         tip:'Sales margin factor (net sales ÷ COGS): this year, last year. — = no sales that year.' } ] },
   { type:'core', field:'Nav Stock', label:'Nav Stk', sortable:true, stack:true,
@@ -2266,8 +2273,9 @@ function gridQuerySignature(){
   const sort = gridSort.map(s => s.field + s.dir).join(',');
   const group = gridGroup ? gridGroup.field : '';
   const focus = gridFocus ? gridFocus.label + ':' + gridFocus.codes.size : '';
-  const colf = [...gridColFilters].map(([f, cf]) => f + ':' + [...cf.keep].join(',')).join('|');
-  return [filters, sort, group, srQtyInclOman, statsWindow, focus, colf].join('~~');
+  const colf = [...gridColFilters].map(([f, cf]) => f + ':' + (cf.range ? colfText(cf) : [...cf.keep].join(','))).join('|');
+  const dates = gridDatesOn() ? gridDatesText() : '';
+  return [filters, sort, group, srQtyInclOman, statsWindow, focus, colf, dates].join('~~');
 }
 function groupKeyFor(val){
   return String(val == null ? '' : val).trim().toUpperCase();
@@ -2377,7 +2385,7 @@ function sortValueFor(field, item){
     const m = String(item[field] || '').match(/^(\d{2})-(\d{2})-(\d{4})$/);
     return m ? Number(m[3] + m[2] + m[1]) : null;
   }
-  return Number(item[field]) || 0;
+  return Number(gridShown(item, field).v) || 0;   // what the cell shows (L-Cost and CPC N prices can be worked out)
 }
 function sortGridItems(items){
   const g = gridGroup;
@@ -2672,7 +2680,12 @@ function applySortableHeader(th, field){
 /* Excel-style column filters (user, 1-Dec-2026): a ▾ on each header opens a list of the
    values shown in that column (as displayed), with a search box, Select all and, on
    sortable columns, sort buttons. Values are listed from the rows the other filters
-   leave, like Excel. gridColFilters: field -> { col, keep: Set of shown texts }. */
+   leave, like Excel. gridColFilters: field -> { col, keep: Set of shown texts }, or on a number
+   column { col, range: { from, to } } (21-Dec-2026; null = open end), read off the shown figure. */
+const colfNum = t => Number(String(t).replace(/,/g, '').replace(/[%x]$/, ''));
+const colfInRange = (r, t) => { const n = colfNum(t); return Number.isFinite(n) && (r.from == null || n >= r.from) && (r.to == null || n <= r.to); };
+const colfHas = (cf, t) => cf.range ? colfInRange(cf.range, t) : cf.keep.has(t);
+const colfText = cf => { const r = cf.range, f = v => v.toLocaleString('en-US'); return r.from == null ? 'up to ' + f(r.to) : r.to == null ? f(r.from) + ' or more' : f(r.from) + ' to ' + f(r.to); };
 const gridColFilters = new Map();
 const COLF_SKIP = new Set(['__sno', '__img', '__spark']);
 function gridCellText(item, col){
@@ -2689,7 +2702,7 @@ function gridCellText(item, col){
   return String(fmtCell(gridShown(item, f).v, col.fmt));
 }
 function colFiltersPass(item, except){
-  for(const [f, cf] of gridColFilters) if(f !== except && !cf.keep.has(gridCellText(item, cf.col))) return false;
+  for(const [f, cf] of gridColFilters) if(f !== except && !colfHas(cf, gridCellText(item, cf.col))) return false;
   return true;
 }
 function closeColFilter(){ document.querySelectorAll('.colf-pop').forEach(p => p.remove()); }
@@ -2715,17 +2728,20 @@ function openColFilter(btn, col, sortable, X = GRID_COLF){
   const rows = X.rows();
   if(keepNow) X.filters.set(col.field, keepNow);
   const vals = [...new Set(rows.map(it => X.text(it, col)))];
-  const num = t => Number(t.replace(/,/g, '').replace(/[%x]$/, ''));
+  const num = colfNum;
   const numeric = vals.every(t => t === '—' || Number.isFinite(num(t)));
   vals.sort((a, b) => (a === '—') - (b === '—') || (numeric ? num(a) - num(b) : a.localeCompare(b, undefined, { numeric: true })));
+  const nums = numeric ? vals.filter(t => t !== '—').map(num) : [], ranged = nums.length > 1;   // number columns get From / To on top
   const pop = document.createElement('div');
   pop.className = 'colf-pop';
   pop.dataset.f = col.field;
   const [up, down] = col.field === 'Current Plan Code' ? ['R first', 'K first'] : numeric ? ['smallest to largest', 'largest to smallest'] : ['A to Z', 'Z to A'];
   pop.innerHTML = (sortable ? '<div class="colf-sort"><button type="button" data-dir="asc">Sort ' + up + '</button><button type="button" data-dir="desc">Sort ' + down + '</button></div>' : '') +
+    (ranged ? '<div class="colf-range"><label>From<input type="number" step="any" class="colf-from" placeholder="' + nums[0] + '" value="' + (keepNow && keepNow.range && keepNow.range.from != null ? keepNow.range.from : '') + '"></label>' +
+      '<label>To<input type="number" step="any" class="colf-to" placeholder="' + nums[nums.length - 1] + '" value="' + (keepNow && keepNow.range && keepNow.range.to != null ? keepNow.range.to : '') + '"></label></div>' : '') +
     '<input type="search" class="colf-search" placeholder="Search">' +
     '<div class="colf-list"><label class="colf-all"><input type="checkbox"> (Select all)</label>' +
-    vals.map(v => '<label><input type="checkbox" value="' + escHtml(v) + '"' + (!keepNow || keepNow.keep.has(v) ? ' checked' : '') + '> ' + escHtml(v === '—' ? '(Blanks)' : v) + '</label>').join('') + '</div>' +
+    vals.map(v => '<label><input type="checkbox" value="' + escHtml(v) + '"' + (!keepNow || colfHas(keepNow, v) ? ' checked' : '') + '> ' + escHtml(v === '—' ? '(Blanks)' : v) + '</label>').join('') + '</div>' +
     '<div class="colf-foot"><button type="button" class="colf-clear">Clear filter</button><button type="button" class="colf-ok">OK</button></div>';
   document.body.appendChild(pop);
   const r = btn.getBoundingClientRect();
@@ -2743,12 +2759,25 @@ function openColFilter(btn, col, sortable, X = GRID_COLF){
     pop.querySelectorAll('.colf-list label:not(.colf-all)').forEach(l => { l.hidden = !!q && !l.textContent.toLowerCase().includes(q); if(q) l.querySelector('input').checked = !l.hidden; });
     sync();
   });
-  search.focus();
-  const apply = keep => {
-    if(keep) X.filters.set(col.field, { col, keep }); else X.filters.delete(col.field);
+  // From / To: the list shows and ticks just the values inside
+  const fromEl = pop.querySelector('.colf-from'), toEl = pop.querySelector('.colf-to');
+  const range = () => { const v = el => el && el.value !== '' && Number.isFinite(Number(el.value)) ? Number(el.value) : null, r = { from: v(fromEl), to: v(toEl) }; return r.from == null && r.to == null ? null : r; };
+  const showRange = () => { const r = range(); search.value = '';
+    pop.querySelectorAll('.colf-list label:not(.colf-all)').forEach(l => { const cb = l.querySelector('input'), inside = !r || colfInRange(r, cb.value); l.hidden = !inside; cb.checked = inside; });
+    sync(); };
+  if(ranged){
+    [fromEl, toEl].forEach(el => { el.addEventListener('input', showRange); el.addEventListener('keydown', e => { if(e.key === 'Enter' && !ok.disabled) ok.click(); }); });
+    if(range()) showRange();
+  }
+  (fromEl || search).focus();
+  const apply = (keep, r) => {
+    if(r) X.filters.set(col.field, { col, range: r });
+    else if(keep) X.filters.set(col.field, { col, keep }); else X.filters.delete(col.field);
     closeColFilter(); X.done();
   };
   ok.addEventListener('click', () => {
+    const r = range();
+    if(r && !search.value.trim() && boxes().every(x => x.checked)) return apply(null, r);   // a range stays a range, also for figures a later filter brings in
     const keep = new Set(boxes().filter(x => x.checked).map(x => x.value));
     apply(keep.size === vals.length && !search.value.trim() ? null : keep);
   });
@@ -3034,9 +3063,12 @@ function buildGridBody(items, cols, pageStart){
    never be read two ways) or one picked from the calendar button. Typed text is checked when
    you leave the box or press Enter and rewritten in the standard form; a bad date turns the
    box red. The chosen dates are kept in gridDateRange (Date at local midnight, or null) and
-   announced with a 'gridDateRangeChange' event, which opens the date-range
-   popup below once both dates are set and not backwards. */
+   announced with a 'gridDateRangeChange' event, which filters the table (21-Dec-2026; it used
+   to open the date-range popup). One date alone is an open end; backwards dates don't filter. */
 const gridDateRange = { from: null, to: null };
+const gridDatesOn = () => { const { from, to } = gridDateRange; return !!(from || to) && !(from && to && from > to); };
+const gridDatesText = () => { const { from, to } = gridDateRange; return (gridDateRangeMode === 'sales' ? 'sold ' : 'received ') + (!to ? 'from ' + formatDMY(from) : !from ? 'up to ' + formatDMY(to) : formatDMY(from) + ' – ' + formatDMY(to)); };
+let gridDatesSet = () => {};   // (from, to): fills both boxes and filters; no dates clears them
 const MONTH_FULL = ['january','february','march','april','may','june','july','august','september','october','november','december'];
 function formatDMY(d){
   return String(d.getDate()).padStart(2, '0') + '-' + MONTHS[d.getMonth()] + '-' + String(d.getFullYear()).slice(-2);
@@ -3113,26 +3145,27 @@ function parseDMY(raw){
       commit(k, { date: new Date(y, mo - 1, d) });
     });
   });
+  gridDatesSet = (from, to) => {
+    Object.assign(gridDateRange, { from: from || null, to: to || null });
+    ['from', 'to'].forEach(k => { fields[k].box.dataset.bad = '0'; fields[k].text.value = gridDateRange[k] ? formatDMY(gridDateRange[k]) : ''; });
+    refresh();
+    announce();
+  };
   refresh();
 })();
 
-// Match on LRCV (default) or Sales -- picked before or after the dates are
-// typed, same as everything else here it just re-filters live if the
-// popup's already open.
+// Match on LRCV (default) or Sales -- picked before or after the dates are typed.
 (function(){
   const sel = document.getElementById('dateRangeModeSelect');
   if(!sel) return;
   sel.addEventListener('change', () => {
     gridDateRangeMode = sel.value;
-    const modal = document.getElementById('dateRangeModal');
-    if(modal && !modal.hidden) buildDateRangeTable();
+    if(gridDatesOn()){ renderFilterChips(); renderGrid(); }
   });
 })();
 
-/* Date-range popup -- opens automatically (see announce() above) once both
-   From and To are set and not backwards; closes itself if they stop being
-   so. Lists every item whose own Lrcv Date falls inside the range (day-
-   precise). Sold and Received are recalculated for the picked range rather
+/* Date-range report -- opened by its button beside the dates once both are
+   set. The table's own rows (every filter and the dates). Sold and Received are recalculated for the picked range rather
    than showing the stats-window figures used elsewhere. */
 function escHtml(s){
   return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -3194,11 +3227,12 @@ function parseLrcvDate(v){
 // else in this popup.
 let gridDateRangeMode = 'lrcv';
 function dateRangeMatch(item){
+  const { from, to } = gridDateRange;   // either may be open
   if(gridDateRangeMode === 'sales'){
-    return rangeSum(item, monthsBetween(gridDateRange.from, gridDateRange.to), 'sales') > 0;
+    return rangeSum(item, monthsBetween(from || new Date(2024, 0, 1), to || new Date()), 'sales') > 0;   // the sales history starts in Jan 2024
   }
   const d = parseLrcvDate(item['Lrcv Date']);
-  return !!d && d >= gridDateRange.from && d <= gridDateRange.to;
+  return !!d && (!from || d >= from) && (!to || d <= to);
 }
 
 /* The popup's filters (15-Dec-2026): the shared bar (dashScopeBar, dashboard.js) with the same 7 fields,
@@ -3287,7 +3321,7 @@ function dateRangeSortRows(rows){
 function buildDateRangeTable(){
   const from = gridDateRange.from, to = gridDateRange.to;
   const months = monthsBetween(from, to);
-  const items = ITEMS.filter(dateRangeMatch).filter(it => dashItemInScope(it, drScope));
+  const items = getFilteredItems().filter(it => dashItemInScope(it, drScope));   // the table's own rows
 
   const modeLabel = gridDateRangeMode === 'sales' ? 'matched on sales' : 'matched on LRCV date';
   document.getElementById('drSub').textContent =
@@ -3423,16 +3457,6 @@ function closeDateRangeModal(){
   modal.setAttribute('aria-hidden', 'true');
   document.body.style.overflow = '';
   if(dateRangeModalReturn && dateRangeModalReturn.focus) dateRangeModalReturn.focus();
-  // Clear From/To on close (X, backdrop, or Escape) so there's a clean slate
-  // for a fresh pair next time, instead of having to erase the old dates by
-  // hand first. Goes through the native date inputs' own 'change' handler
-  // (empty value -> commit(k,{empty:true}) in setupDateRange) so text,
-  // classes, gridDateRange and the announced event all stay in sync exactly
-  // like any other way of clearing a date field.
-  ['dateFromNative', 'dateToNative'].forEach(id => {
-    const el = document.getElementById(id);
-    if(el){ el.value = ''; el.dispatchEvent(new Event('change', { bubbles: true })); }
-  });
 }
 (function(){
   const modal = document.getElementById('dateRangeModal');
@@ -3440,10 +3464,12 @@ function closeDateRangeModal(){
   modal.querySelectorAll('[data-dr-close]').forEach(el => el.addEventListener('click', closeDateRangeModal));
   document.getElementById('drClearSort').addEventListener('click', () => { dateRangeSort = []; buildDateRangeTable(); });
   document.addEventListener('keydown', e => { if(e.key === 'Escape') closeDateRangeModal(); });
-  document.addEventListener('gridDateRangeChange', e => {
-    const { from, to } = e.detail;
-    if(from && to && from <= to) openDateRangeModal();
-    else closeDateRangeModal();
+  const report = document.getElementById('dateReportBtn');
+  report.addEventListener('click', openDateRangeModal);
+  document.addEventListener('gridDateRangeChange', () => {
+    report.hidden = !(gridDatesOn() && gridDateRange.from && gridDateRange.to);
+    renderFilterChips();
+    renderGrid();
   });
 })();
 
@@ -3457,6 +3483,11 @@ function closeDateRangeModal(){
                  the Sales Dashboard; blank without costed sales
      Recovery %  recoveryPct(): Sold since Lrcv / Lrcv Qty, 0% when SOH >= Lrcv Qty
    ============================================================ */
+// The Collapse / Expand button of a filter bar, and what is picked while it's folded (Product Review, Trip Requirement)
+const foldBtn = (id, folded) => '<button type="button" class="dash-btn ghost" id="' + id + '" aria-expanded="' + !folded + '">' + (folded ? 'Expand &#9662;' : 'Collapse &#9652;') + '</button>';
+const foldReset = scope => dashScopeIsSet(scope) ? '<button type="button" class="dash-btn ghost filters-active-btn" id="dashReset">Clear all</button>' : '';
+const foldedTags = scope => dashScopeIsSet(scope) ? '<div class="pr-sel">' + dashScopeChips(scope, DASH_CHIP_LABELS, true) + foldReset(scope) + '</div>' : '';
+let prCollapsed = null;   // null: folded on a phone, open elsewhere
 let prMode = 'lrcv';
 let prFrom = null, prTo = null;                         // 'YYYY-MM-DD' (the date inputs' own format)
 let prSort = { key: 'sold', dir: 'desc' };
@@ -3518,11 +3549,11 @@ function prSelectionParts(){
   const parts = [['Match on', prMode === 'sales' ? 'Sold' : 'LRCV'], ['Dates', formatDMY(prDate(prFrom)) + ' – ' + formatDMY(prDate(prTo))]];
   if(prScope.grp) parts.push(['Display Filter', CAT_GROUP_LABEL[prScope.grp] || prScope.grp]);
   DASH_CHIP_LABELS.forEach(([k, l]) => { const v = [].concat(prScope[k] || []).filter(Boolean); if(v.length) parts.push([l, v.join(', ')]); });
-  prColFilters.forEach(cf => { const h = (PR_COLS.find(c => c[0] === cf.col.key) || [])[1] || cf.col.key, v = [...cf.keep].map(x => x === '—' ? '(Blanks)' : x);
+  prColFilters.forEach(cf => { const h = (PR_COLS.find(c => c[0] === cf.col.key) || [])[1] || cf.col.key, v = cf.range ? [colfText(cf)] : [...cf.keep].map(x => x === '—' ? '(Blanks)' : x);
     parts.push([h + ' (column)', v.slice(0, 6).join(', ') + (v.length > 6 ? ' +' + (v.length - 6) + ' more' : '')]); });
   return parts;
 }
-const prColPass = r => [...prColFilters.values()].every(cf => cf.keep.has(prCellText(r, cf.col)));
+const prColPass = r => [...prColFilters.values()].every(cf => colfHas(cf, prCellText(r, cf.col)));
 const PR_COLF = { filters: prColFilters, rows: () => prBase.filter(prColPass), text: prCellText, done: () => buildProductReview(),
   sort: (col, dir) => { prSort = { key: col.key, dir }; buildProductReview(); } };
 function buildProductReview(){
@@ -3547,8 +3578,9 @@ function buildProductReview(){
   const sel = document.getElementById('prSel');
   if(sel){   // mode and dates, then a removable tag per filter
     const P = prSelectionParts(), cols = P.slice(P.length - prColFilters.size), keys = [...prColFilters.keys()];
-    sel.innerHTML = P.slice(0, 2).map(([k, v]) => '<span class="pr-fact"><i>' + escHtml(k) + '</i> ' + escHtml(v) + '</span>').join('') +
-      dashScopeChips(prScope, DASH_CHIP_LABELS, true) + cols.map(([k, v], i) => dashChip('data-col="' + escHtml(keys[i]) + '"', escHtml(k), v)).join('');
+    // folded: the mode and dates too, which otherwise show in the filters just above
+    sel.innerHTML = (prCollapsed ? P.slice(0, 2).map(([k, v]) => '<span class="pr-fact"><i>' + escHtml(k) + '</i> ' + escHtml(v) + '</span>').join('') : '') +
+      dashScopeChips(prScope, DASH_CHIP_LABELS, true) + cols.map(([k, v], i) => dashChip('data-col="' + escHtml(keys[i]) + '"', escHtml(k), v)).join('') + (prCollapsed ? foldReset(prScope) : '');
     dashWireChips(sel, renderProductReview, PR_SLOT);
     sel.querySelectorAll('.chip[data-col]').forEach(c => c.addEventListener('click', () => { prColFilters.delete(c.dataset.col); buildProductReview(); }));
   }
@@ -3632,20 +3664,19 @@ function renderProductReview(){
   const root = document.getElementById('reviewRoot');
   if(!root) return;
   if(!prScope) prScope = { ...DASH_SCOPE_DEFAULTS };
+  if(prCollapsed == null) prCollapsed = DASH_PHONE;
   if(!prFrom){   // first visit: the last three months, up to today
     const now = new Date();
     prFrom = prIso(new Date(now.getFullYear(), now.getMonth() - 2, 1)); prTo = prIso(now);
   }
   root.innerHTML =
     dashHead('Product Review', 'Items received or sold between two dates: what sold, at what margin, what’s left and how much of the last receipt has paid back',
-      '<button type="button" id="prColClear" class="dash-btn ghost filters-active-btn" style="display:none"></button><button type="button" id="prExport" data-acc="review.export" class="dash-btn ghost btn-export" title="Download the items below as an Excel file">Export to Excel</button>') +
-    '<div class="band-period pr-controls">' +
-      '<label>Match on<div class="dash-seg" id="prModeSeg" role="group" aria-label="Match on">' +
-        [['lrcv', 'LRCV'], ['sales', 'Sold']].map(([k, l]) => '<button type="button" data-v="' + k + '" class="' + (prMode === k ? 'on' : '') + '" title="' + (k === 'lrcv' ? 'Items whose Lrcv Date falls between From and To' : 'Items with any sales in the months From–To touches') + '">' + l + '</button>').join('') + '</div></label>' +
+      foldBtn('prHeaderToggle', prCollapsed) + '<button type="button" id="prColClear" class="dash-btn ghost filters-active-btn" style="display:none"></button><button type="button" id="prExport" data-acc="review.export" class="dash-btn ghost btn-export" title="Download the items below as an Excel file">Export to Excel</button>') +
+    (prCollapsed ? '' : dashScopeBar(prScope, prAmb, { headless: true, listPrefix: 'pr', vendorBox: true, multi: true, subGroup: true, noAttr: true, noChips: true, extra:
+      '<div class="pr-mode"><span class="dash-grp-k">Match on</span><div class="dash-seg" id="prModeSeg" role="group" aria-label="Match on">' +
+        [['lrcv', 'LRCV'], ['sales', 'Sold']].map(([k, l]) => '<button type="button" data-v="' + k + '" class="' + (prMode === k ? 'on' : '') + '" title="' + (k === 'lrcv' ? 'Items whose Lrcv Date falls between From and To' : 'Items with any sales in the months From–To touches') + '">' + l + '</button>').join('') + '</div></div>' +
       '<label>From<input type="date" id="prFrom" value="' + prFrom + '"></label>' +
-      '<label>To<input type="date" id="prTo" value="' + prTo + '"></label>' +
-    '</div>' +
-    dashScopeBar(prScope, prAmb, { headless: true, listPrefix: 'pr', vendorBox: true, multi: true, subGroup: true, noAttr: true, noChips: true }) +
+      '<label>To<input type="date" id="prTo" value="' + prTo + '"></label>' })) +
     '<div class="pr-sel" id="prSel" aria-label="What is selected"></div>' +
     '<div class="dash-kpis trip-kpis pr-kpis" id="prKpis"></div>' +
     '<div id="prBody" class="dr-wrap trip-wrap pr-wrap"></div>';
@@ -3654,11 +3685,12 @@ function renderProductReview(){
     root.querySelectorAll('#prModeSeg button').forEach(x => x.classList.toggle('on', x === b));
     buildProductReview();
   }));
-  ['prFrom', 'prTo'].forEach(id => root.querySelector('#' + id).addEventListener('change', e => {
+  if(!prCollapsed) ['prFrom', 'prTo'].forEach(id => root.querySelector('#' + id).addEventListener('change', e => {
     if(id === 'prFrom') prFrom = e.target.value; else prTo = e.target.value;
     buildProductReview();
   }));
-  dashWireScopeBar(root, renderProductReview, PR_SLOT);
+  if(!prCollapsed) dashWireScopeBar(root, renderProductReview, PR_SLOT);
+  root.querySelector('#prHeaderToggle').addEventListener('click', () => { prCollapsed = !prCollapsed; renderProductReview(); });
   root.querySelector('#prColClear').addEventListener('click', () => { prColFilters.clear(); buildProductReview(); });
   root.querySelector('#prExport').addEventListener('click', () => withExportPassword(prExport, 'review.export'));
   buildProductReview();
@@ -3686,6 +3718,7 @@ let tripVendorAmbiguous = null;  // { raw, codes } or null -- see vendorNameLook
 // rows the table itself renders. Reset whenever the filters change (see
 // TRIP_SLOT.set), not persisted across reloads.
 let tripHidden = new Set();      // Item Codes hidden from the printed list
+let tripCollapsed = null;        // the filter bar folded away; starts folded on a phone, like the other pages
 let tripShowHidden = false;      // true while reviewing/restoring hidden lines
 const TRIP_SLOT = {
   get: () => tripScope,
@@ -3794,7 +3827,7 @@ const TRIP_COLS = [['sno', 'No'], ['vendorcode', 'Vendor Code (Excel and PDF)'],
   ['desc', 'Description'], ['lrcvdate', 'Last Posting Date'], ['poqty', 'Purchase Qty'], ['soh', 'SOH'], ['sold', 'Sold (since Lrcv)'], ['recovery', 'Recovery %'], ['disc', 'Disct%'], ['mrg', 'Sale Mrg'], ['mrgrem', 'Mrg Rem']];
 const tripC = (k, html) => canSeeAcc('trip.c.' + k) ? html : '';
 function renderTripTable(rows){
-  const cols = '<th class="trip-hide-col"></th>' + tripC('sno', '<th class="branch-sno">No</th>') + tripC('range', '<th class="l">Range Name</th>') + tripC('cpc', '<th class="c">CPC</th>') + tripC('pudacode', '<th class="l">PUDA Code</th>') + tripC('pudadesc', '<th class="l">PUDA Desc</th>') +
+  const cols = '<th class="trip-hide-col c">List</th>' + tripC('sno', '<th class="branch-sno">No</th>') + tripC('range', '<th class="l">Range Name</th>') + tripC('cpc', '<th class="c">CPC</th>') + tripC('pudacode', '<th class="l">PUDA Code</th>') + tripC('pudadesc', '<th class="l">PUDA Desc</th>') +
     '<th>2XL Barcode No</th>' + tripC('photo', '<th class="c">Photo</th>') +
     tripC('desc', '<th class="l">Description</th>') + tripC('lrcvdate', '<th class="trip-po">Last Posting Date</th>') + tripC('poqty', '<th class="trip-po">Purchase Qty</th>') +
     tripC('soh', '<th class="dr-soh">SOH</th>') + tripC('sold', '<th>Sold (since Lrcv)</th>') +
@@ -3810,7 +3843,7 @@ function renderTripTable(rows){
     const recovery = pctBar(pct, recTitle, recTitle);
     const rem = mrgRem(mrgCur);
     return '<tr class="' + (hidden ? 'trip-row-hidden' : '') + '">' +
-      '<td class="trip-hide-col"><input type="checkbox" class="trip-hide-cb" data-code="' + escHtml(code) + '"' + (hidden ? ' checked' : '') + ' title="Hide this line from the printed list"></td>' +
+      '<td class="trip-hide-col"><button type="button" class="trip-hide-btn" data-code="' + escHtml(code) + '" title="' + (hidden ? 'Put this line back in the list' : 'Take this line out of the list, the Excel and the PDF') + '">' + (hidden ? 'Show' : 'Hide') + '</button></td>' +
       tripC('sno', '<td class="branch-sno">' + (i + 1) + '</td>') +
       tripC('range', '<td class="l">' + escHtml(it['Range Name']) + '</td>') +
       tripC('cpc', '<td class="c">' + escHtml(it['Current Plan Code']) + '</td>') +
@@ -4096,6 +4129,7 @@ function renderTrip(){
   const root = document.getElementById('tripRoot');
   if(!root) return;
   if(!tripScope) tripScope = { ...DASH_SCOPE_DEFAULTS };
+  if(tripCollapsed == null) tripCollapsed = DASH_PHONE;
   const picked = dashScopeIsSet(tripScope);
   const rows = picked ? tripRows(tripScope).sort((a, b) => a.it['Description'].localeCompare(b.it['Description'])) : null;
   // Hiding a line is a printing convenience, not a filter -- KPIs above
@@ -4108,21 +4142,23 @@ function renderTrip(){
     : accTag('trip.summary', renderTripSummary(rows)) + accTag('trip.table', renderTripTable(displayRows));
   root.innerHTML =
     dashHead('Trip Requirement', 'Plan your next order: stock on hand, units sold since each item was last received, and the sell-through',
-      !rows || !rows.length ? '' : (hiddenCount ? '<button type="button" id="tripHiddenToggle" class="dash-btn ghost filters-active-btn trip-hidden-toggle">' +
+      foldBtn('tripHeaderToggle', tripCollapsed) + (!rows || !rows.length ? '' : (hiddenCount ? '<button type="button" id="tripHiddenToggle" class="dash-btn ghost filters-active-btn trip-hidden-toggle">' +
         (tripShowHidden ? 'Hide them again' : 'Show hidden lines (' + hiddenCount + ')') + '</button>' : '') +
       (hiddenCount && tripShowHidden ? '<button type="button" id="tripRestoreAll" class="dash-btn ghost">Restore all ' + hiddenCount + '</button>' : '') +
       '<button type="button" id="tripExport" data-acc="trip.export" class="dash-btn ghost btn-export" title="Download the items below as an Excel file (hidden lines left out)">Export to Excel</button>' +
-      '<button type="button" id="tripPdf" data-acc="trip.export" class="dash-btn ghost btn-export" title="Download the items below as a styled PDF table (hidden lines left out)">Export to PDF</button>') +
-    dashScopeBar(tripScope, tripVendorAmbiguous, { headless: true, listPrefix: 'trip', multi: true }) +
+      '<button type="button" id="tripPdf" data-acc="trip.export" class="dash-btn ghost btn-export" title="Download the items below as a styled PDF table (hidden lines left out)">Export to PDF</button>')) +
+    (tripCollapsed ? foldedTags(tripScope) : dashScopeBar(tripScope, tripVendorAmbiguous, { headless: true, listPrefix: 'trip', multi: true })) +
     body;
 
-  dashWireScopeBar(root, renderTrip, TRIP_SLOT);
+  if(tripCollapsed) dashWireChips(root, renderTrip, TRIP_SLOT); else dashWireScopeBar(root, renderTrip, TRIP_SLOT);
   const $ = id => document.getElementById(id);
-  root.querySelectorAll('.trip-hide-cb').forEach(cb => cb.addEventListener('change', () => {
-    if(cb.checked) tripHidden.add(cb.dataset.code);
-    else tripHidden.delete(cb.dataset.code);
+  root.querySelectorAll('.trip-hide-btn').forEach(b => b.addEventListener('click', () => {
+    if(!tripHidden.delete(b.dataset.code)) tripHidden.add(b.dataset.code);
+    const box = root.querySelector('.trip-wrap'), y = box ? box.scrollTop : 0, x = box ? box.scrollLeft : 0;
     renderTrip();
+    const now = root.querySelector('.trip-wrap'); if(now) now.scrollTo({ top: y, left: x, behavior: 'instant' });   // stay at the same line
   }));
+  $('tripHeaderToggle').addEventListener('click', () => { tripCollapsed = !tripCollapsed; renderTrip(); });
   const hiddenToggle = $('tripHiddenToggle');
   if(hiddenToggle) hiddenToggle.addEventListener('click', () => { tripShowHidden = !tripShowHidden; renderTrip(); });
   const exportBtn = $('tripExport');
@@ -4207,7 +4243,7 @@ function gridExportRows(items){
 function gridExport(){
   const items = sortGridItems(getFilteredItems()), T = gridExportRows(items);
   return downloadXlsx('All Products.xlsx', 'All Products', { title: 'All Products',
-    subtitle: 'ALL PRODUCTS   ·   ' + fmtInt(items.length) + (items.length !== consItemsFor(gridCons).length ? ' of ' + fmtInt(consItemsFor(gridCons).length) : '') + ' items   ·   Consignment ' + (gridCons === 'all' ? 'All' : 'Out') + '   ·   SR Qty ' + (srQtyInclOman ? 'with' : 'without') + ' Oman   ·   ' + dashAsOfText(),
+    subtitle: 'ALL PRODUCTS   ·   ' + fmtInt(items.length) + (items.length !== consItemsFor(gridCons).length ? ' of ' + fmtInt(consItemsFor(gridCons).length) : '') + ' items   ·   Consignment ' + (gridCons === 'all' ? 'All' : 'Out') + (gridDatesOn() ? '   ·   Items ' + gridDatesText() : '') + '   ·   SR Qty ' + (srQtyInclOman ? 'with' : 'without') + ' Oman   ·   ' + dashAsOfText(),
     header: T.header, rows: T.rows, widths: T.widths, types: T.types });
 }
 document.getElementById('gridExportBtn').addEventListener('click', e => withExportPassword(() => {
@@ -4217,7 +4253,9 @@ document.getElementById('gridExportBtn').addEventListener('click', e => withExpo
   setTimeout(() => { try { gridExport(); } finally { btn.disabled = false; btn.textContent = 'Export to Excel'; } }, 30);
 }, 'all.export'));
 function getFilteredItems(ignoreCatGroup){
+  const dated = gridDatesOn();
   return consItemsFor(gridCons).filter(item => {
+    if(dated && !dateRangeMatch(item)) return false;
     if(gridFocus && !gridFocus.codes.has(item['Item Code'])) return false;
     if(!ignoreCatGroup && !inCatGroup(item['Catg Code'], gridCatGroup)) return false;
     for(const key of Object.keys(activeFilters)){
@@ -4285,6 +4323,10 @@ function renderGrid(){
   table.appendChild(buildColGroup(cols));
   table.appendChild(thead);
   table.appendChild(buildGridBody(pageItems, cols, pageStart));
+  if(!items.length){   // say why the table is empty
+    const why = gridFocus && gridFocus.typed && !gridFocus.codes.size ? 'No item code or description contains “' + gridFocus.typed + '”. Change or empty the search box to see items again.' : 'No items match these filters.';
+    table.tBodies[0].innerHTML = '<tr><td class="grid-none" colspan="' + cols.length + '"><span>' + escHtml(why) + '</span></td></tr>';
+  }
   // Re-apply the highlighted rows — table.innerHTML = ''
   // above wiped it, along with every other class, on this fresh render.
   if(selectedRowCodes.size) paintSelectedRows();
@@ -4292,7 +4334,7 @@ function renderGrid(){
   const rangeEnd = Math.min(items.length, pageStart + pageItems.length);
   gridTotalPages = totalPages;
   document.getElementById('gridRowCount').textContent = items.length === 0
-    ? '0 of ' + consItemsFor(gridCons).length + ' items' + (gridCatGroup && getFilteredItems(true).length ? ' · ' + fmtInt(getFilteredItems(true).length) + ' hidden by ' + gridCatGroup + ', press All' : '')
+    ? '0 of ' + consItemsFor(gridCons).length + ' items' + (gridCatGroup && getFilteredItems(true).length ? ' · ' + fmtInt(getFilteredItems(true).length) + ' hidden by ' + document.querySelector('#gridCatSeg button.on').textContent + ', press All' : '')
     : (pageStart + 1) + '–' + rangeEnd + ' of ' + items.length + (items.length !== consItemsFor(gridCons).length ? ' (of ' + consItemsFor(gridCons).length + ')' : '');
   const jumpEl = document.getElementById('gridPageJump');
   jumpEl.max = String(totalPages);
@@ -4458,7 +4500,7 @@ function apDrawer(open){
 // (column filters and focus too: their chips are in the drawer now)
 function apFilterCount(){
   const n = Object.values(activeFilters).filter(v => v.size).length + gridColFilters.size + (gridFocus ? 1 : 0)
-    + (statsWindow !== 'all' ? 1 : 0) + (gridDateRange && (gridDateRange.from || gridDateRange.to) ? 1 : 0);
+    + (statsWindow !== 'all' ? 1 : 0) + (gridDatesOn() ? 1 : 0);
   const el = document.getElementById('apFiltersN');
   if(!el) return;
   el.textContent = n; el.hidden = !n;
@@ -4747,14 +4789,24 @@ function renderFilterChips(){
     chip.type = 'button';
     chip.className = 'chip';
     chip.innerHTML = '<span class="chip-k">Column</span><span class="chip-v"></span><span class="chip-x" aria-hidden="true">&times;</span>';
-    chip.querySelector('.chip-v').textContent = cf.col.label + (cf.keep.size === 1 ? ': ' + [...cf.keep][0] : ' (' + cf.keep.size + ' values)');
+    chip.querySelector('.chip-v').textContent = cf.col.label + (cf.range ? ': ' + colfText(cf) : cf.keep.size === 1 ? ': ' + [...cf.keep][0] : ' (' + cf.keep.size + ' values)');
     chip.title = 'Remove this column filter';
     chip.addEventListener('click', () => { gridColFilters.delete(f); renderFilterChips(); renderGrid(); });
     wrap.appendChild(chip);
   });
-  const nColf = gridColFilters.size;
+  if(gridDatesOn()){
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'chip';
+    chip.innerHTML = '<span class="chip-k">Dates</span><span class="chip-v"></span><span class="chip-x" aria-hidden="true">&times;</span>';
+    chip.querySelector('.chip-v').textContent = gridDatesText();
+    chip.title = 'Remove the dates';
+    chip.addEventListener('click', () => gridDatesSet());
+    wrap.appendChild(chip);
+  }
+  const nColf = gridColFilters.size, dated = gridDatesOn();
   // the chips live in the Advanced filters drawer and Clear all beside its button (user, 18-Dec-2026)
-  wrap.hidden = checked.length === 0 && !nColf && !gridFocus;
+  wrap.hidden = checked.length === 0 && !nColf && !gridFocus && !dated;
   document.querySelector('.ap-sec-chips').hidden = wrap.hidden;
   const box = document.getElementById('gridItemSearch'); if(box && !(gridFocus && gridFocus.typed)) box.value = '';
   const apClear = document.getElementById('apClearBtn'); if(apClear) apClear.hidden = wrap.hidden;
@@ -4764,7 +4816,7 @@ function renderFilterChips(){
   // Recolor the sidebar's own Clear all too, so a filter being on is visible
   // no matter where you're looking. Collapse/Expand all sections are left
   // alone -- they're layout toggles, not filter state.
-  const active = checked.length > 0 || nColf > 0 || !!gridFocus;
+  const active = !wrap.hidden;
   const clearFiltersBtn = document.getElementById('clearFiltersBtn');
   if(clearFiltersBtn){ clearFiltersBtn.classList.toggle('filters-active-btn', active); clearFiltersBtn.hidden = !active; }
   apFilterCount();
@@ -4817,8 +4869,7 @@ document.getElementById('clearFiltersBtn').addEventListener('click', () => {
   });
   updateFilterCounts();
   updateFilterAvailability();
-  renderFilterChips();
-  renderGrid();
+  gridDatesSet();   // empties the date boxes, redraws the tags and the table
 });
 
 /* ============================================================

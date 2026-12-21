@@ -276,7 +276,7 @@
         <div class="gal-show" id="galShow" role="group" aria-label="Show on each picture"><span>Show</span>
           <label><input type="checkbox" data-gal="cost" checked> Cost</label><label><input type="checkbox" data-gal="fob" checked> FOB</label><label><input type="checkbox" data-gal="mrg" checked> Margin</label></div>
         <label class="gal-switch"><input type="checkbox" id="galMissing"> Show items with no picture</label></div>
-      <div id="galChips"></div>
+      <div id="galChips"><div id="galNote" class="gal-note" aria-live="polite"></div></div>
       <div id="galGrid" class="gal-grid"></div>
     </div>
 
@@ -364,6 +364,7 @@
               </button>
               <input type="date" class="cal-native" id="dateToNative" tabindex="-1" aria-hidden="true">
               </div>
+              <button type="button" id="dateReportBtn" class="dash-btn ghost" title="The items in the table with what they sold and received between these two dates" hidden>Sold &amp; received in these dates</button>
             </section>
           </div>
         </div>
@@ -445,7 +446,7 @@
   </div>
 </div>
 
-<!-- Date-range items popup (opens automatically once the From/To toolbar dates are both set) -->
+<!-- Date-range report (opened by the button beside the From/To dates) -->
 <div id="dateRangeModal" class="wk-modal" role="dialog" aria-modal="true" aria-labelledby="drTitle" aria-hidden="true" hidden>
   <div class="wk-backdrop" data-dr-close></div>
   <div class="wk-dialog wide" role="document">

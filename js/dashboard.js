@@ -1582,7 +1582,7 @@ function simChartHtml(D, filters){
   const sMax = [5, 10, 20, 25, 50, 75, 100].find(v => v >= Math.max(1, ...rows.map(x => Math.max(x.s, x.c))));
   const pc = (v, max) => (Math.min(100, Math.max(0, v / max * 100))).toFixed(2) + '%';
   const marks = (max, step) => { let h = ''; for(let v = 0; v <= max + 1e-9; v += step) h += '<i class="simv-gl" style="left:' + pc(v, max) + '"></i>'; return h; };
-  const axis = (max, step, unit) => { let h = ''; for(let v = 0; v <= max + 1e-9; v += step) h += '<span style="left:' + pc(v, max) + '">' + v + unit + '</span>'; return '<div class="simv-axis">' + h + '</div>'; };
+  const axis = (max, step, unit, cls = '') => { let h = ''; for(let v = 0; v <= max + 1e-9; v += step) h += '<span style="left:' + pc(v, max) + '">' + v + unit + '</span>'; return '<div class="simv-axis' + cls + '">' + h + '</div>'; };
   const m1 = v => v.toFixed(1);
   const pill = (cls, icon, t) => '<span class="simv-pill ' + cls + '"><i aria-hidden="true">' + icon + '</i>' + t + '</span>';
   const name = x => '<div class="simv-name" title="' + dashEsc(x.name) + '"><b>' + dashEsc(x.name) + '</b><small>' + (Q ? dashInt(x.r.units) + ' units · ' + dashInt(x.r.sUnits / n) + ' sold/mo' : dashCompact(x.r.cost) + ' stock · ' + dashCompact(x.r.cogs / n) + ' sales/mo') + '</small></div>';
@@ -1641,7 +1641,7 @@ function simChartHtml(D, filters){
         key('stock', 'Stock in hand') + key('order', 'On order (open POs)'), axis(cMax, cStep, ' mo'), ['Stock · On order'],
         bodyOf(cover), 'simv-nost') +
       panel('Are We Holding the Right Amount of Stock?', Q ? 'Each row’s share of total stock units against its share of total units sold. Difference = stock share − sales share.' : 'Each row’s share of total stock against its share of total sales. Difference = stock share − sales share.',
-        key('stock', 'Share of stock') + key('sold', 'Share of sales'), axis(sMax, sMax / 5, '%'), ['Difference', 'Status'],
+        key('stock', 'Share of stock') + key('sold', 'Share of sales'), axis(sMax, sMax / 5, '%', ' share'), ['Difference', 'Status'],
         bodyOf(share)) +
     '</div></section>';
 }
@@ -1841,9 +1841,11 @@ function optTableHtml(C){
   // W column: upcoming options cover the shortfall -> Up-Come, else Ok if they leave it positive,
   // else what is still short
   const has = r => r.bench != null;
+  // headed Over / short (21-Dec-2026; was Need, which read as "1,171 needed" when it was 1,171 too many)
+  const overText = n => (n > 0 ? '+' : n < 0 ? '−' : '') + dashInt(Math.abs(n)), overTip = n => n > 0 ? dashInt(n) + ' more options than the benchmark' : n < 0 ? dashInt(-n) + ' options short of the benchmark' : 'Exactly the benchmark';
   // whole columns tinted, not just the headers (user, 1-Dec-2026)
   const bmCells = r => r.na ? '<td class="opt-bh' + (has(r) ? '' : ' opt-bm') + '">' + (has(r) ? dashInt(r.bench) : '—') + '</td><td class="opt-nd opt-na">Not AVBL</td>' : !has(r) ? '<td class="opt-bm opt-bh">—</td><td class="opt-bm opt-nd">—</td>' :
-    '<td class="opt-bh">' + dashInt(r.bench) + '</td><td class="opt-nd ' + (r.optB < r.bench ? 'bad' : 'good') + '">' + dashInt(r.optB - r.bench) + '</td>';
+    '<td class="opt-bh">' + dashInt(r.bench) + '</td><td class="opt-nd ' + (r.optB < r.bench ? 'bad' : 'good') + '" title="' + overTip(r.optB - r.bench) + '">' + overText(r.optB - r.bench) + '</td>';
   const balCell = r => {
     if(r.na || !has(r)) return '<td class="opt-bm opt-bal">—</td>';
     const need = r.optB - r.bench, up = r.upO.reduce((a, b) => a + b, 0);
@@ -1857,7 +1859,7 @@ function optTableHtml(C){
   const th = (t, tip, cls) => '<th' + (cls ? ' class="' + cls + '"' : '') + (tip ? ' title="' + dashEsc(tip) + '"' : '') + '>' + t + '</th>';
   // upcoming blocks light green, future blocks light gold (user, 30-Nov-2026)
   const heads = (list, tone) => list.map((t, i) => th(t, '', (i ? '' : 'band-split ') + tone)).join('');
-  const needTh = '<th class="po-sortable opt-nd' + (optSort ? ' sorted' : '') + '" title="Options − benchmark, only PUDAs with a benchmark. Click to sort (again to reverse, a third time to clear)">Need' +
+  const needTh = '<th class="po-sortable opt-nd' + (optSort ? ' sorted' : '') + '" data-k="need" title="Available options − benchmark, only PUDAs with a benchmark.\n+ = more than the benchmark, − = still short of it.\nClick to sort (again to reverse, a third time to clear)">Over / short' +
     (optSort ? ' <span class="po-sort-ind">' + (optSort === 1 ? '&#9650;' : '&#9660;') + '</span>' : '') + '</th>';
   // Hierarchy brackets (user, 8-Dec-2026, as on the SIM PIM graphs): below By Category every row sits under a
   // bracket per level above it, Category outermost. Categories F, A, K, M, W, O, S, departments by code, the
@@ -1924,7 +1926,7 @@ function renderOptions(){
       ' <span>An item is an option when its SOH is at least 60% of its monthly Avg · CPC N never counts · 3M Avg over ' + dashEsc(per) + ' · each open PO line = 1 option</span></h3>' +
       '<div class="band-period"><div class="dash-seg" id="optSetSeg">' + SIM_CHART_LEVELS.map(([k, l]) => '<button type="button" data-set="' + k + '"' + (optTableSet === k ? ' class="on"' : '') + '>By ' + dashEsc(l) + '</button>').join('') + '</div>' +
         '<label class="sales-freeze opt-freeze"><input type="checkbox" id="optFreeze"' + (optFrozen ? ' checked' : '') + '> Freeze on this table: scrolling moves only the table, not the page</label></div>' +
-      (optBench.code.size ? '' : '<p class="band-period-note opt-note">Benchmark, Need and Bal Options 2 arrange fill in once the 2XL-CDGSP sheet is in the OneDrive folder (read at the next data refresh).</p>') +
+      (optBench.code.size ? '' : '<p class="band-period-note opt-note">Benchmark, Over / short and Bal Options 2 arrange fill in once the 2XL-CDGSP sheet is in the OneDrive folder (read at the next data refresh).</p>') +
       (C.list.length ? optTableHtml(C) : '<p class="dash-empty">Nothing matches these filters.</p>') + '</section>';
   if(!optHeaderCollapsed) dashWireScopeBar(root, renderOptions, OPT_SLOT);   // collapsed: no filter bar to wire (wiring it threw and left every button dead)
   accDropCols(root);   // Page Access columns
@@ -2287,8 +2289,8 @@ function salesStoresHtml(){
   const section = (s, base, no) => { const rk = salesRankBy(s.months);
     return salesSection((no ? no + ' · ' : '') + s.name, 3 * salesBlockCols() + 3) + s.months.map(M => '<tr><td class="l">' + dashEsc(M.name) + '</td>' + salesWideCells(M, s.T, rk) + '</tr>').join('') +
       '<tr class="band-total' + (no ? '' : ' sales-grand') + '"><td class="l"><b>' + dashEsc(s.name) + ' Total</b></td>' + salesWideCells(s.T, base) + '</tr>'; };
-  const T = all.T, an = T.cur.net - T.cur.cNet;
-  const top = [...stores].sort((a, b) => b.T.cur.net - a.T.cur.net)[0];
+  const pick = byCode[salesStoreShow], T = (pick || all).T, an = T.cur.net - T.cur.cNet;   // the cards follow the store picked in Show (21-Dec-2026)
+  const ranked = [...stores].sort((a, b) => b.T.cur.net - a.T.cur.net), top = ranked[0];
   const traded = stores.filter(s => s.T.prev.net > 0), up = traded.filter(s => s.T.cur.net > s.T.prev.net);
   // the store picked in Show is bolded wherever it appears on the page (user, 8-Dec-2026)
   const shown = stores.map((s, i) => s.code === salesStoreShow ? section(s, all.T, i + 1).replace('<tr class="sales-section">', '<tr class="sales-section sales-pick">') : '').join('');
@@ -2300,8 +2302,9 @@ function salesStoresHtml(){
   '</div>';
   const H = salesWideHead('RSP Sales', 'Net Sales');
   return salesReportHead('Month on Month Sales Report', (IS_OC ? 'F+H+K+W+S' : 'K+A+F+W+O+S') + ', all stores and each store · ' + salesPerLabel(P) + ' against last year') +
-    '<div class="dash-kpis">' + salesKpi('All Stores Net Sales', dashCompact(T.cur.net), salesPerLabel(P), '', 'AED ' + dashInt(T.cur.net)) + salesGrowthKpi('L-4-L Growth', T.cur.net, T.prev.net, 'on the same months last year') +
-      salesKpi('Margin', salesPct(an - (T.cur.cost - T.cur.cCost), an, 1), 'without consignment sales') + salesKpi('Top store', top.name, dashCompact(top.T.cur.net) + ' Net · ' + up.length + ' of ' + traded.length + ' stores growing', top.code === salesStoreShow ? 'sales-pick' : '') + '</div>' + charts +
+    '<div class="dash-kpis">' + salesKpi((pick ? pick.name : 'All Stores') + ' Net Sales', dashCompact(T.cur.net), salesPerLabel(P), '', 'AED ' + dashInt(T.cur.net)) + salesGrowthKpi('L-4-L Growth', T.cur.net, T.prev.net, 'on the same months last year') +
+      salesKpi('Margin', salesPct(an - (T.cur.cost - T.cur.cCost), an, 1), 'without consignment sales') + (pick ? salesKpi('Share of all stores', salesPct(T.cur.net, all.T.cur.net, 1), 'No. ' + (ranked.indexOf(pick) + 1) + ' of ' + ranked.length + ' stores by Net Sales')
+        : salesKpi('Top store', top.name, dashCompact(top.T.cur.net) + ' Net · ' + up.length + ' of ' + traded.length + ' stores growing')) + '</div>' + charts +
     '<section class="dash-card wide tone-pos dash-bands"><h3>' + (salesStoreShow ? '<b class="sales-pick">' + dashEsc((byCode[salesStoreShow] || {}).name || '') + '</b> by month' : 'All stores, then each store') + ' <span>Jan to Dec, every category</span></h3><div class="band-wrap"><table class="dash-table band-table sales-table"><thead><tr class="band-grp"><th></th>' + H.grp + '</tr><tr><th class="l">Month</th>' + H.cols + '</tr></thead><tbody>' +
     (salesStoreShow ? shown : section(all, all.T) + stores.map((s, i) => section(s, all.T, i + 1)).join('')) + '</tbody></table></div>' +
     '<p class="band-period-note sales-foot">' + 'Margin leaves consignment sales out, all values keep them in · ' + 'Months: Cont % and Rank within the store · Store totals: Cont % of all stores · YTD Growth: this year so far against all of last year, so months not reached show -100%.</p></section>';
@@ -3558,10 +3561,52 @@ function renderCpcFix(){
   }));
 }
 
+/* A refresh keeps the place (21-Dec-2026): the address keeps the page, this keeps the scroll and the filters that
+   live in memory only (the other pages' filters are remembered per person already). Written as the tab goes away,
+   read back once, only after a refresh, by the same person in the same business. */
+function placeSave(){
+  if(!CURRENT_EMPLOYEE_ID || CURRENT_ROLE === 'admin') return;
+  const day = d => d ? dateToISO(d) : '';
+  try { sessionStorage.setItem('place', JSON.stringify({ id: CURRENT_EMPLOYEE_ID, biz: BIZ, at: [scrollY, scrollX],
+    trip: tripScope, tripHidden: [...tripHidden], review: { scope: prScope, mode: prMode, from: prFrom, to: prTo }, compare: { ...cmp, amb: null },
+    sales: [salesTab, salesScope, salesToMonth, salesAvgMonths, salesStoreShow, salesSummaryView, salesStockScope],
+    all: { ticks: Object.entries(activeFilters).map(([k, s]) => [k, [...s]]), cat: gridCatGroup, cons: gridCons, sort: gridSort, page: gridPage, win: statsWindow,
+      focus: gridFocus && { ...gridFocus, codes: [...gridFocus.codes] }, cols: [...gridColFilters].map(([f, c]) => [f, { ...c, keep: c.keep && [...c.keep] }]),
+      mode: gridDateRangeMode, from: day(gridDateRange.from), to: day(gridDateRange.to) } })); } catch(e){}
+}
+function placeRestore(){
+  let P = null;
+  try { P = JSON.parse(sessionStorage.getItem('place')); sessionStorage.removeItem('place'); } catch(e){}
+  const nav = performance.getEntriesByType('navigation')[0];
+  if(!P || !nav || nav.type !== 'reload' || P.id !== CURRENT_EMPLOYEE_ID || P.biz !== BIZ || CURRENT_ROLE === 'admin') return null;
+  try {
+    if(P.trip){ tripScope = P.trip; tripHidden = new Set(P.tripHidden); }
+    if(P.review.from){ prScope = P.review.scope; prMode = P.review.mode; prFrom = P.review.from; prTo = P.review.to; }
+    Object.assign(cmp, P.compare);
+    [salesTab, salesScope, salesToMonth, salesAvgMonths, salesStoreShow, salesSummaryView, salesStockScope] = P.sales;
+    const A = P.all, $ = id => document.getElementById(id), day = s => s ? prDate(s) : null;
+    A.ticks.forEach(([k, vals]) => vals.forEach(v => activeFilters[k] && activeFilters[k].add(v)));
+    document.querySelectorAll('.filter-opt input[data-filter]').forEach(cb => { cb.checked = activeFilters[cb.dataset.filter].has(filterKey(cb.dataset.filter, cb.value)); cb.closest('.filter-opt').classList.toggle('checked', cb.checked); });
+    setGridCatGroup(A.cat); gridCons = $('gridConsSel').value = A.cons; gridSort = A.sort;
+    if(A.focus){ gridFocus = { ...A.focus, codes: new Set(A.focus.codes) }; if(A.focus.typed) $('gridItemSearch').value = A.focus.typed; }
+    A.cols.forEach(([f, c]) => gridColFilters.set(f, { ...c, keep: c.keep && new Set(c.keep) }));
+    gridDateRangeMode = $('dateRangeModeSelect').value = A.mode;
+    if(A.win !== 'all'){ $('statsWindowSelect').value = A.win; $('statsWindowSelect').dispatchEvent(new Event('change')); }
+    updateFilterCounts(); updateFilterAvailability();
+    if(A.from || A.to) gridDatesSet(day(A.from), day(A.to)); else renderFilterChips();
+    gridPage = A.page; lastGridQuerySig = gridQuerySignature();   // same query, so the same page of it
+  } catch(e){ console.error(e); }
+  return P.at;
+}
+window.addEventListener('pagehide', placeSave);
+
 document.querySelectorAll('[data-asof]').forEach(e => { e.textContent = dashAsOfText(); });   // the pages whose header sits in index.html
 // Restore whatever the URL points at -- here rather than in app.js because
 // this is the last script to load, so every view's renderer now exists.
 // Not for the admin, whose console covers the app: drawing a page behind it only slows a business switch.
+const placeAt = placeRestore();
 if(CURRENT_ROLE !== 'admin') applyRoute(routeFromHash());
+document.body.classList.remove('page-loading');
+if(placeAt) requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo({ top: placeAt[0], left: placeAt[1], behavior: 'instant' })));
 // The launcher may already be up showing "Loading data…" -- fill its counts.
 fillPrimaryStats();

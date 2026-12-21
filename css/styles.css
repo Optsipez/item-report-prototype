@@ -59,7 +59,7 @@
   /* ---- semantic roles ---- */
   --ink:#0f172a;
   --ink-soft:#475569;
-  --ink-faint:#94a3b8;
+  --ink-faint:#5b6b80;   /* was #94a3b8, too pale to read (21-Dec-2026) */
   --ink-invert:#e2e8f0;
 
   --canvas:#f6f6f4;
@@ -679,7 +679,6 @@ table.grid td.img-cell .item-thumb, table.grid td.img-cell .trip-photo-ph{width:
 #tripRoot .dash-scope{margin-bottom:var(--sp-2);padding-top:var(--sp-2);padding-bottom:var(--sp-3);}
 #tripRoot .dash-h{margin:var(--sp-3) 0 var(--sp-2);}
 #tripRoot .dash-kpis{gap:var(--sp-3);margin-bottom:var(--sp-3);}
-#tripRoot .dash-kpi{padding:var(--sp-3) var(--sp-4);}
 .dr-wrap.trip-wrap table.matrix th{white-space:normal;word-break:keep-all;line-height:1.25;vertical-align:bottom;}
 @media (max-width:1320px){.dr-wrap.trip-wrap table.matrix td.l{white-space:normal;}}
 /* Same card + header language as All Products / PO Data. */
@@ -700,17 +699,20 @@ table.grid td.img-cell .item-thumb, table.grid td.img-cell .trip-photo-ph{width:
 #reviewRoot .dash-hero{margin:var(--sp-1) 0 var(--sp-3);}
 #reviewRoot .dash-scope{margin-bottom:var(--sp-2);padding-top:var(--sp-2);padding-bottom:var(--sp-3);}
 .pr-kpis{grid-template-columns:repeat(6,minmax(0,1fr));gap:var(--sp-3);margin-bottom:var(--sp-3);}
-.pr-kpis .dash-kpi{padding:var(--sp-3) var(--sp-4);}
 .pr-kpis .dash-kpi:nth-child(5){--kpi-accent:#7c3aed;}
 .pr-kpis .dash-kpi:nth-child(6){--kpi-accent:var(--pos);}
 @media (max-width:1100px){.pr-kpis{grid-template-columns:repeat(3,minmax(0,1fr));}}
-.pr-controls{margin-bottom:var(--sp-2);}
 .pr-sel{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 var(--sp-3);}
 .pr-sel .pr-fact{display:inline-flex;align-items:baseline;gap:6px;padding:4px 10px;border:1px solid var(--line);border-radius:999px;background:var(--panel);font-size:var(--fs-sm);font-weight:600;color:var(--ink);}
 .pr-sel .pr-fact i{font-style:normal;font-size:var(--fs-2xs);font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--ink-faint);}
 .pr-sel .pr-fact:first-child{border-color:var(--primary);}
-.pr-controls input[type=date]{padding:5px 8px;font:inherit;font-size:var(--fs-sm);font-weight:600;color:var(--ink);text-transform:none;letter-spacing:0;border:1px solid var(--line-strong);border-radius:var(--r-sm);background:var(--panel);}
-.pr-controls input[type=date]:focus{outline:none;border-color:var(--primary);box-shadow:var(--ring);}
+.pr-mode{display:flex;flex-direction:column;gap:4px;min-width:0;}
+.pr-mode .dash-seg{align-self:flex-start;height:36px;box-sizing:border-box;}
+#reviewRoot .pr-sel:empty{display:none;}
+/* the cards in one low row, so the table gets the height (21-Dec-2026) */
+:is(.pr-kpis,#tripRoot .dash-kpis) .dash-kpi{padding:9px 14px 8px;gap:0;}
+:is(.pr-kpis,#tripRoot .dash-kpis) .dash-kpi-v{font-size:21px;line-height:1.25;}
+:is(.pr-kpis,#tripRoot .dash-kpis) .dash-kpi-n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .pr-wrap th.dr-sort{cursor:pointer;user-select:none;}
 .dr-wrap.pr-wrap table.matrix thead th.pr-sold{background:#dcfce7;color:#166534;}
 .dr-wrap table.matrix td.pr-sold{font-weight:700;color:#166534;}
@@ -718,7 +720,7 @@ table.grid td.img-cell .item-thumb, table.grid td.img-cell .trip-photo-ph{width:
 /* Sold by Month strip, tinted like All Products' Sold by Month columns */
 .dr-wrap.pr-wrap table.matrix thead th.pr-mon{background:var(--soldby-tint-head);color:var(--ink-soft);}
 .dr-wrap.pr-wrap table.matrix td.pr-mon{background:var(--soldby-2026);text-align:right;}
-.dr-wrap.pr-wrap table.matrix td.pr-mon.zero{color:var(--ink-faint,#94a3b8);}
+.dr-wrap.pr-wrap table.matrix td.pr-mon.zero{color:var(--ink-faint);}
 .pr-mon-tog{display:block;margin:4px auto 0;padding:1px 6px;border:1px solid var(--line,#cbd5e1);border-radius:999px;background:#fff;color:var(--ink-soft);font-family:inherit;font-size:10px;font-weight:600;line-height:1.4;letter-spacing:0;text-transform:none;white-space:nowrap;cursor:pointer;}
 .pr-mon-tog:hover{border-color:var(--accent,#a16207);color:var(--accent,#a16207);}
 .pr-code{color:var(--primary);font-weight:600;text-decoration:none;}
@@ -728,8 +730,9 @@ table.grid td.img-cell .item-thumb, table.grid td.img-cell .trip-photo-ph{width:
    the row from the printed list; "Show hidden lines" brings it back into
    view here, dimmed + struck through, so it's still checked and one click
    restores it. */
-.trip-hide-col{width:1%;padding:0 4px;text-align:center;}
-.trip-hide-cb{margin:0;accent-color:var(--primary);cursor:pointer;}
+.trip-hide-col{width:1%;padding:0 4px;text-align:center;font-family:'Inter',sans-serif;}
+.trip-hide-btn{padding:3px 9px;border:1px solid var(--line-strong);border-radius:var(--r-sm);background:var(--panel);color:var(--ink-soft);font:inherit;font-size:11px;font-weight:600;cursor:pointer;}
+.trip-hide-btn:hover{border-color:var(--ink-faint);color:var(--ink);}
 .trip-row-hidden td{opacity:.45;text-decoration:line-through;}
 .trip-row-hidden td.trip-hide-col{opacity:1;text-decoration:none;}
 .trip-hidden-toggle{white-space:nowrap;}
@@ -980,12 +983,17 @@ table.matrix.pics-table th:last-child,table.matrix.pics-table td:last-child{text
 .signin-alert span{color:var(--ink-soft);}
 .signin-alert button{position:absolute;top:6px;right:8px;border:0;background:none;font-size:18px;line-height:1;color:var(--ink-faint);cursor:pointer;padding:4px;}
 .signin-alert button:hover{color:var(--ink);}
-.refresh-note{position:fixed;top:66px;right:16px;z-index:700;max-width:min(320px,calc(100vw - 32px));padding:11px 36px 11px 14px;background:var(--panel);border:1px solid var(--line-strong);border-left:4px solid var(--primary);border-radius:var(--r-md);box-shadow:var(--sh-lg);font-size:var(--fs-sm);color:var(--ink);}
+/* bottom middle, clear of every page's own buttons (21-Dec-2026; it used to sit over Export and Clear all) */
+.refresh-note{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:700;display:flex;align-items:center;gap:14px;width:max-content;max-width:calc(100vw - 32px);padding:10px 10px 10px 14px;background:var(--panel);border:1px solid var(--line-strong);border-left:4px solid var(--primary);border-radius:var(--r-md);box-shadow:var(--sh-lg);font-size:var(--fs-sm);color:var(--ink);}
 .refresh-note.refresh-done{border-left-color:var(--pos);}
 .refresh-note b{display:block;margin-bottom:2px;}
 .refresh-note span{color:var(--ink-soft);}
-.refresh-note button{position:absolute;top:6px;right:8px;border:0;background:none;font-size:18px;line-height:1;color:var(--ink-faint);cursor:pointer;padding:4px;}
-.refresh-note button:hover{color:var(--ink);}
+.refresh-note .refresh-go{flex:none;padding:8px 14px;border:0;border-radius:var(--r-sm);background:var(--ink);color:#fff;font:inherit;font-weight:600;cursor:pointer;}
+.refresh-note .refresh-go:hover{background:#1e293b;}
+.refresh-note .refresh-x{flex:none;border:0;background:none;font-size:18px;line-height:1;color:var(--ink-faint);cursor:pointer;padding:6px;}
+.refresh-note .refresh-x:hover{color:var(--ink);}
+/* a refreshed page while its data loads */
+body.page-loading::after{content:'Loading…';position:fixed;inset:56px 0 0 0;z-index:650;display:flex;align-items:center;justify-content:center;background:#f6f6f4;color:var(--ink-soft);font-size:16px;font-weight:600;}
 
 /* Primary launcher — full-screen (z-index just below .login-overlay: the
    two are mutually exclusive, but if that ever changed, the login gate
@@ -2381,7 +2389,7 @@ table.year-matrix tr.year-row td{animation:popIn .22s cubic-bezier(.16,1,.3,1) b
 .simv-hint{justify-self:end;text-align:right;font-size:var(--fs-xs);font-weight:500;color:var(--ink-faint);max-width:340px;}
 @media (max-width:1100px){.simv-top{grid-template-columns:1fr;justify-items:start;}.simv-top h3{justify-content:flex-start;text-align:left;}.simv-hint{justify-self:start;text-align:left;max-width:none;}}
 .simv-panels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px;}
-@media (max-width:1250px){.simv-panels{grid-template-columns:minmax(0,1fr);}}
+@media (max-width:1400px){.simv-panels{grid-template-columns:minmax(0,1fr);}}
 .simv-panel h4{margin:0;font-size:15px;font-weight:700;color:var(--ink);}
 .simv-sub{margin:2px 0 8px;font-size:var(--fs-xs);color:var(--ink-soft);}
 .simv-legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin-bottom:6px;font-size:var(--fs-xs);color:var(--ink-soft);}
@@ -2401,6 +2409,11 @@ table.year-matrix tr.year-row td{animation:popIn .22s cubic-bezier(.16,1,.3,1) b
 .simv-axis span{position:absolute;bottom:3px;transform:translateX(-50%);font-size:var(--fs-2xs);color:var(--ink-faint);font-variant-numeric:tabular-nums;white-space:nowrap;}
 .simv-axis span:first-child{transform:none;}
 .simv-axis span:last-child{transform:translateX(-100%);}
+/* narrow scale: 0, 40 and 100 of the share scale, then just its two ends (the labels ran into each other) */
+.simv-axis{container-type:inline-size;}
+@container (max-width:270px){.simv-axis.share span:is(:nth-child(2),:nth-child(4),:nth-child(5)){display:none;}}
+@container (max-width:170px){.simv-axis.share span:nth-child(3){display:none;}}
+@container (max-width:230px){.simv-axis:not(.share) span:not(:first-child):not(:last-child){display:none;}}
 .simv-name{min-width:0;padding:7px 0 7px 6px;}
 .simv-name b,.simv-name small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .simv-name b{font-size:var(--fs-sm);font-weight:600;color:var(--ink);}
@@ -3002,7 +3015,7 @@ details[open] > .adm-acc-head .adm-acc-caret{transform:rotate(90deg);}
 
 /* ===== Admin console polish (26-Nov-2026) ===== */
 /* darker secondary text everywhere in the console */
-.adm{--ink-faint:#64748b;--ink-soft:#3f4a5c;}
+.adm{--ink-faint:#5b6b80;--ink-soft:#3f4a5c;}
 .adm small, .adm .adm-note, .adm .adm-empty{color:var(--ink-soft);}
 /* one button look for the panels shown inside the console (Users, uploads, Missing Pictures) */
 #admHost :where(button:not(.adm-btn, .access-switch, .adm-acc-sw, .chip, .pics-chip, .pics-sort, .adm-link, .adm-type, .adm-seg button, .dash-seg button)),
@@ -3435,6 +3448,9 @@ table.grid thead th .colf-btn.on,.pr-wrap thead th .colf-btn.on,.rn-table thead 
 .colf-sort button{text-align:left;background:none;border:0;padding:5px 6px;border-radius:4px;cursor:pointer;font:inherit;color:inherit;}
 .colf-sort button:hover{background:var(--s-100);}
 .colf-search{width:100%;box-sizing:border-box;padding:5px 8px;border:1px solid var(--s-300);border-radius:5px;font:inherit;margin-bottom:6px;}
+.colf-range{display:flex;gap:8px;margin-bottom:6px;}
+.colf-range label{flex:1;min-width:0;font-size:11px;font-weight:600;color:var(--ink-soft);}
+.colf-range input{width:100%;box-sizing:border-box;margin-top:2px;padding:5px 8px;border:1px solid var(--s-300);border-radius:5px;font:inherit;font-weight:400;color:var(--ink);}
 .colf-list{max-height:240px;overflow:auto;border:1px solid var(--s-200);border-radius:5px;padding:4px 0;}
 .colf-list label{display:flex;gap:6px;align-items:center;padding:2px 8px;cursor:pointer;white-space:nowrap;}
 .colf-list label:hover{background:var(--s-50);}
@@ -3461,7 +3477,7 @@ table.grid tbody tr.row-item td.grp-pofut{background:#fffaf0;}
 /* divider between the two SIM PIM graphs */
 .simv-panels{gap:0;}
 .simv-panels > .simv-panel + .simv-panel{border-left:2px solid #94a3b8;padding-left:28px;margin-left:28px;}
-@media (max-width:1250px){.simv-panels > .simv-panel + .simv-panel{border-left:0;padding-left:0;margin-left:0;border-top:2px solid #94a3b8;padding-top:24px;margin-top:24px;}}
+@media (max-width:1400px){.simv-panels > .simv-panel + .simv-panel{border-left:0;padding-left:0;margin-left:0;border-top:2px solid #94a3b8;padding-top:24px;margin-top:24px;}}
 
 /* bigger tick boxes: Sales Dashboard Freeze, Pictures "Show items with no picture" (user, 1-Dec-2026) */
 .sales-freeze input, .gal-switch input{width:20px;height:20px;margin:0;accent-color:var(--primary);cursor:pointer;}
@@ -3823,7 +3839,7 @@ body.ap-view .rail{display:none;}                         /* the filters are in 
 .ap-vendor label{font-size:var(--ap-fs-sm);font-weight:600;color:var(--ap-soft);}
 .ap-vendor input{height:var(--ap-h);box-sizing:border-box;padding:0 12px;border:1px solid var(--ap-line-2);border-radius:var(--ap-r);background:#fff;
   font:inherit;font-size:var(--ap-fs);font-weight:500;color:var(--ap-navy);text-transform:uppercase;letter-spacing:.03em;}
-.ap-vendor input::placeholder{text-transform:none;letter-spacing:0;font-weight:400;color:#94a3b8;}
+.ap-vendor input::placeholder{text-transform:none;letter-spacing:0;font-weight:400;color:#64748b;}
 .ap-vendor input:focus{outline:0;border-color:var(--ap-gold);box-shadow:var(--ap-ring);}
 .ap-vendor span{font-size:var(--ap-fs);line-height:1.4;color:var(--ap-muted);overflow-wrap:anywhere;}
 .ap-vendor span:empty{display:none;}
@@ -3835,7 +3851,7 @@ body.ap-view .rail{display:none;}                         /* the filters are in 
 .ap-search .grid-item-search input{width:100%;height:var(--ap-h-lg);box-sizing:border-box;padding:0 14px 0 38px;border:1px solid var(--ap-line-2);border-radius:var(--ap-r);
   font:inherit;font-size:var(--ap-fs);color:var(--ap-navy);
   background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='7' cy='7' r='4.5' fill='none' stroke='%2394a3b8' stroke-width='1.6'/%3E%3Cpath d='M10.5 10.5 14 14' stroke='%2394a3b8' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat 12px 50% / 16px 16px;}
-.ap-search .grid-item-search input::placeholder{color:#94a3b8;}
+.ap-search .grid-item-search input::placeholder{color:#64748b;}
 .ap-search .grid-item-search input:focus{outline:none;border-color:var(--ap-gold);box-shadow:var(--ap-ring);}
 /* Advanced filters: brass, set apart from the navy view buttons (user, 18-Dec-2026); the darker brass keeps white text at 5.8:1 */
 .ap-adv-btn{display:inline-flex;align-items:center;gap:8px;flex:none;height:var(--ap-h-lg);padding:0 16px;box-sizing:border-box;white-space:nowrap;cursor:pointer;
@@ -3982,7 +3998,7 @@ body.ap-view #filterBlocks .filter-block:nth-child(3n) .filter-pop{left:auto;rig
 .rn-form .rn-field{flex:0 1 460px}
 .rn-confirm-row .rn-field{flex:0 1 360px}
 .rn-field input{height:var(--rn-h);padding:0 11px;border:1px solid var(--rn-line-2);border-radius:8px;font:inherit;font-size:14px;font-weight:400;color:var(--rn-navy);background:#fff;box-sizing:border-box;width:100%}
-.rn-field input::placeholder{color:#94a3b8}
+.rn-field input::placeholder{color:#64748b}
 .rn-field input:focus-visible{outline:2px solid var(--rn-ring);outline-offset:1px;border-color:var(--rn-gold)}
 .rn-field input.mismatch{border-color:#e11d48;background:#fff1f2}
 .rn-field input:disabled{background:#f8fafc;color:var(--rn-muted)}
@@ -4102,7 +4118,7 @@ button.rn-metric{font:inherit;text-align:left;cursor:pointer;transition:backgrou
 .rn-table thead th .colf-btn:focus-visible{outline:2px solid var(--rn-ring);outline-offset:1px}
 .rn-sort{display:flex;align-items:center;gap:6px;flex:1;min-width:0;width:100%;height:38px;padding:0 12px;border:0;background:none;font:inherit;color:inherit;cursor:pointer;text-align:left}
 .rn-sort:hover{color:var(--rn-navy);background:#e2e8f0}
-.rn-sort-i{font-size:10px;color:#94a3b8}
+.rn-sort-i{font-size:10px;color:#64748b}
 .rn-sort.on .rn-sort-i{color:var(--rn-gold)}
 .rn-table th.rn-x{padding:0 12px}
 .rn-table td{height:42px;padding:0 12px;border-bottom:1px solid #eef2f6;color:#334155;vertical-align:middle;box-sizing:border-box}
@@ -4110,7 +4126,7 @@ button.rn-metric{font:inherit;text-align:left;cursor:pointer;transition:backgrou
 .rn-table tbody tr:hover td{background:#f5f7fa}
 .rn-n{font-weight:600;color:var(--rn-navy)}
 .rn-d{white-space:nowrap}
-.rn-tm{margin-left:6px;font-size:12px;color:#94a3b8}
+.rn-tm{margin-left:6px;font-size:12px;color:#64748b}
 .rn-x{text-align:right;width:1%;white-space:nowrap}
 .rn-src{display:inline-block;margin-left:6px;padding:1px 8px;border-radius:5px;font-size:12px;font-weight:600}
 .rn-src.dup{background:#fef3c7;color:#92400e;cursor:help}
@@ -4153,3 +4169,12 @@ button.rn-metric{font:inherit;text-align:left;cursor:pointer;transition:backgrou
 @container rn (max-width:400px){
   .rn-dfield{flex:1 1 100%}   /* DD-MMM-YYYY needs the full width on a narrow phone */
 }
+/* the tags of a filter bar share the row with Clear all (21-Dec-2026; they took a row each) */
+.dash-scope.dash-scope-grid{grid-auto-flow:row dense;}
+.dash-scope-grid:has(> .dash-scope-reset) > .dash-chips{grid-column:1/-2;align-self:center;}
+/* All Products with nothing to show; Pictures' shared-filter line (21-Dec-2026) */
+table.grid td.grid-none{padding:28px 0;text-align:left;white-space:normal;font-size:14px;color:var(--ink-soft);background:var(--panel);}
+table.grid td.grid-none span{position:sticky;left:calc(var(--nav-w) + 40px);padding-left:20px;}
+.gal-note{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:8px;font-size:var(--fs-sm);color:var(--ink-soft);}
+.gal-note:empty{display:none;}
+#dateReportBtn[hidden]{display:none;}

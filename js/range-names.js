@@ -206,7 +206,7 @@ const RN_COLF = { filters: rnColf, rows: () => rnRows(), text: r => r.by,
   done: () => { rnPage = 0; rnRelist(); }, sort: (col, dir) => { rnSort = { k: 'by', dir: dir === 'asc' ? 1 : -1 }; rnPage = 0; rnRelist(); } };
 function rnRows(){
   const f = rnFilter, q = rnKey(f.q), by = rnColf.get('by');
-  const rows = rnList.filter(e => (!q || rnKey(e.name).includes(q)) && (!f.from || rnDay(e.at) >= f.from) && (!f.to || rnDay(e.at) <= f.to) && (!by || by.keep.has(e.by)) && (!f.dup || rnCopies(e) > 1))
+  const rows = rnList.filter(e => (!q || rnKey(e.name).includes(q)) && (!f.from || rnDay(e.at) >= f.from) && (!f.to || rnDay(e.at) <= f.to) && (!by || colfHas(by, e.by)) && (!f.dup || rnCopies(e) > 1))
     .map(e => ({ name: e.name, src: rnSrc(e), by: e.by, at: e.at, copies: rnCopies(e) }));
   const { k, dir } = rnSort;
   rows.sort((a, b) => (k === 'at' ? (a.at < b.at ? -1 : a.at > b.at ? 1 : 0) : rnColl.compare(String(a[k]), String(b[k]))) * dir || rnColl.compare(a.name, b.name));
