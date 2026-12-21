@@ -14,7 +14,7 @@
        Overstock / slow     6+ months old and 12+ months of cover (or no sales),
                             with price and margin so a markdown can be judged
    - How the scope is trading, monthly sales, rising/falling items, what is
-     landing soon, POs expired, units due by month, branch sales.
+     landing soon, POs expired, units due by month.
 
    "Selling" is real sales in the last 3 complete months of data — not the
    grid's AVG column, which for brand-new items is only an estimate from the
@@ -499,11 +499,11 @@ function dashCompute(){
   const R = {
     W, vendorName, items: 0, sold3: 0, prior3: 0, soh: 0, value: 0,
     reorder: [], oos: [], over: [], overValue: 0, movers: [],
-    monthTotals: MONTH_WINDOW.map(() => 0), branch: {}, codes: new Set(),
+    monthTotals: MONTH_WINDOW.map(() => 0),
   };
   ITEMS.forEach(it => {
     if(!dashItemInScope(it)) return;
-    R.items++; R.codes.add(it['Item Code']);
+    R.items++;
     const sohRaw = Number(it['SOH']) || 0, soh = Math.max(0, sohRaw), po = Number(it['PO-Qty']) || 0;
     const cost = Number(it['L-Cost (Aed)']) || 0;
     const price = Number(it['Now (Aed)']) || Number(it['Was (Aed)']) || 0;
@@ -583,20 +583,6 @@ function dashCompute(){
   // Falling: the reverse -- recovery under the cutoff and the latest GRN selling slower.
   R.risersAll = R.movers.filter(x => x.recovery > dashMoverCut.up && x.d > 0 && (x.mrg == null || x.mrg >= DASH_MOVER_MRG)).sort((a, b) => b.d - a.d);
   R.fallersAll = R.movers.filter(x => x.recovery < dashMoverCut.down && x.d < 0).sort((a, b) => a.d - b.d);
-
-  // branch sales over the last 12 complete months. Includes discontinued
-  // items (they're not in ITEMS so can't be scope-checked) when no
-  // dept/cat/vendor/etc filter is active; a filter falls back to live
-  // items only, since a discontinued item has no attributes to match it against.
-  Object.keys(BRANCH_MONTHLY_SOLD_BY_ITEM).forEach(code => {
-    if(dashScopeIsSet() && !R.codes.has(code)) return;
-    const byBranch = BRANCH_MONTHLY_SOLD_BY_ITEM[code];
-    Object.keys(byBranch).forEach(b => {
-      let t = 0;
-      W.year.forEach(mo => { const a = byBranch[b][String(mo.year)]; if(a) t += a[mo.m] || 0; });
-      if(t) R.branch[b] = (R.branch[b] || 0) + t;
-    });
-  });
 
   // open purchase orders in scope, grouped by PO
   const asOf = DATA_AS_OF, groups = {};

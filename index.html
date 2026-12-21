@@ -20,6 +20,8 @@
 })();</script>
 </head>
 <body>
+<!-- the sidebar's width before anything is drawn, or the whole page is laid out twice (nav.js keeps the choice) -->
+<script>try { if(localStorage.getItem('ii.navCollapsed') !== 'false') document.body.classList.add('nav-collapsed'); } catch(e){}</script>
 
 <div class="topbar">
   <div class="topbar-nav">
@@ -578,7 +580,10 @@ function loadData(files){ files.forEach(function(f){ if(ADMIN_LITE && /js\/(bran
   document.write('<script src="' + (IS_OC ? 'oc/' : '') + f + '"><\/script>'); }); }
 if(ADMIN_LITE) document.write('<script>var BRANCH_MONTHLY_SOLD_BY_ITEM = {}, WEEKLY_SOLD_BY_ITEM = {}, BRANCH_WEEKLY_SOLD_BY_ITEM = {}, LEAD_TIMES = { overall: 0, vendors: {} },' +
   ' SALES_DEPTS = [], SALES_STORES = [], SALES_DEPT_ROWS = [], SALES_DEPT_LYTD = [], SALES_DAY_GP = {}, ITEM_ATTRS = {}, CPC_FIX = [];<\/script>');
-loadData(['js/data.js?v=202612210922', 'js/branch-monthly.js?v=202612210922', 'js/sales-weekly.js?v=202612210922']);
+loadData(['js/data.js?v=202612210922']);
+/* Fetched only when needed (21-Dec-2026, needData in app.js): store sales by month (Item Lookup) and weekly sales
+   (the weekly pop-up). auto_refresh.py stamps their ?v= here like the others. */
+var LATER = { branch: 'js/branch-monthly.js?v=202612210922', weekly: 'js/sales-weekly.js?v=202612210922' };
 document.write('<script src="po-data.php' + (IS_OC ? '?biz=oc' : '') + '"><\/script>');   // the admin's last PO upload if newer (po-upload.php)
 </script>
 <script>if(typeof PO_LINES === 'undefined') loadData(['js/po-data.js?v=202612210922']);</script>

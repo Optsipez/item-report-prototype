@@ -934,6 +934,7 @@ function applyRoute(route){
       }
     }
     setView('lookup');
+    if(selectedItem && !LATER_IN.branch()) buildBranchTable(document.getElementById('branchMatrixWrap'), selectedItem);
   } else if(route.view === 'trip'){
     setView('trip');                      // renders the vendor search + table
   } else if(route.view === 'po'){
@@ -1274,10 +1275,10 @@ function fmtDayYear(d){ return fmtDay(d) + " '" + String(d.getFullYear()).slice(
 
 /* Week number as the import counts it: Mon 1 Jan 2024 = week 0. */
 function weekNo(d){ return Math.floor((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(2024, 0, 1)) / DAY_MS / 7); }
-/* item._weekly is the flat [week, qty, ...] list; All Products items read it
-   from WEEKLY_SOLD_BY_ITEM, a branch's wrapper (branchWeeklyItem) carries its own. */
+/* Each item has a flat [week, qty, ...] list in WEEKLY_SOLD_BY_ITEM; a branch's
+   wrapper (branchWeeklyItem) names its branch, for BRANCH_WEEKLY_SOLD_BY_ITEM. */
 function weekUnits(item, weekStart){
-  const flat = item._weekly || WEEKLY_SOLD_BY_ITEM[item['Item Code']] || [];
+  const flat = (item._branch ? (BRANCH_WEEKLY_SOLD_BY_ITEM[item['Item Code']] || {})[item._branch] : WEEKLY_SOLD_BY_ITEM[item['Item Code']]) || [];
   const w = weekNo(weekStart);
   for(let i = 0; i < flat.length; i += 2) if(flat[i] === w) return flat[i + 1];
   return 0;
@@ -1351,13 +1352,50 @@ function branchWeeklyItem(item, branchCode){
   return {
     'Item Code': item['Item Code'],
     'Description': item['Description'] + ' — ' + branchDisplayLabel(branchCode),
-    _weekly: (BRANCH_WEEKLY_SOLD_BY_ITEM[item['Item Code']] || {})[branchCode] || [],
+    _branch: branchCode,
   };
 }
 
+/* Data files only some pages use (LATER in index.html), fetched the first time they are needed.
+   true: it is here. Else it is fetched and done(ok) runs when it lands (only the last done asked for). */
+const LATER_IN = { branch: () => typeof BRANCH_MONTHLY_SOLD_BY_ITEM !== 'undefined', weekly: () => typeof WEEKLY_SOLD_BY_ITEM !== 'undefined' };
+const laterWait = {};
+function needData(k, done){
+  if(LATER_IN[k]()) return true;
+  const going = laterWait[k];
+  laterWait[k] = done;
+  if(!going){
+    const s = document.createElement('script');
+    s.src = (IS_OC ? 'oc/' : '') + LATER[k];
+    s.onload = s.onerror = () => { const d = laterWait[k]; laterWait[k] = null; d(LATER_IN[k]()); };
+    document.head.appendChild(s);
+  }
+  return false;
+}
+// once the page is up and quiet, bring them into the browser's cache, unread, so the first use is quick
+if(!ADMIN_LITE) window.addEventListener('load', () => setTimeout(() => Object.values(LATER).forEach(f => {
+  const l = document.createElement('link'); l.rel = 'prefetch'; l.as = 'script'; l.href = (IS_OC ? 'oc/' : '') + f; document.head.appendChild(l); }), 4000));
+
 let weekModalReturn = null;
+function showWeekModal(){
+  const modal = document.getElementById('weekModal');
+  if(modal.hidden) weekModalReturn = document.activeElement;
+  modal.hidden = false;
+  modal.setAttribute('aria-hidden', 'false');
+  document.body.style.overflow = 'hidden';
+  document.getElementById('wkClose').focus();
+}
 function openWeekModal(item, monthCtx){
   if(!item) return;
+  const wait = t => { document.getElementById('wkBody').innerHTML = '<div class="wk-total" role="status">' + t + '</div>'; };
+  if(!needData('weekly', ok => { if(document.getElementById('weekModal').hidden) return;   // closed while waiting
+      if(ok) openWeekModal(item, monthCtx); else wait('The weekly sales could not be loaded. Please close this and try again.'); })){
+    document.getElementById('wkTitle').textContent = 'Weekly sales — ' + item['Description'];
+    document.getElementById('wkSub').textContent = item['Item Code'];
+    wait('Loading weekly sales…');
+    showWeekModal();
+    return;
+  }
   const weeks = weeklyBreakdown(item, monthCtx);
   if(!weeks.length) return;
   const total = weeks.reduce((a, w) => a + w.units, 0);
@@ -1408,12 +1446,7 @@ function openWeekModal(item, monthCtx){
     '<div class="wk-strip">' + cols + '</div>' +
     '<div class="wk-total">' + weeks.length + '-week total <strong>' + total.toLocaleString('en-US', NUM0) + '</strong> units</div>';
 
-  const modal = document.getElementById('weekModal');
-  modal.hidden = false;
-  modal.setAttribute('aria-hidden', 'false');
-  document.body.style.overflow = 'hidden';
-  weekModalReturn = document.activeElement;
-  document.getElementById('wkClose').focus();
+  showWeekModal();
 }
 function closeWeekModal(){
   const modal = document.getElementById('weekModal');
@@ -1532,6 +1565,12 @@ function buildItemPoPanel(el, item){
 function buildBranchTable(wrapEl, item){
   const branch = BRANCH_BY_ITEM[item['Item Code']];
   if(!branch){ wrapEl.innerHTML = '<p class="foot-note">No branch-level data found for this item.</p>'; return; }
+  if(!LATER_IN.branch()){   // store sales by month: fetched when Item Lookup is on screen
+    wrapEl.innerHTML = '<p class="foot-note" role="status">Loading branch sales…</p>';
+    if(viewLookup.classList.contains('active')) needData('branch', ok => { if(ok) buildBranchTable(wrapEl, selectedItem);
+      else wrapEl.innerHTML = '<p class="foot-note">The branch sales could not be loaded. Please open the item again.</p>'; });
+    return;
+  }
   const codes = Object.keys(branch).sort((a, b) => branchRank(a) - branchRank(b));
 
   // 13 rolling month headers, newest first — same order as the grid's Sold/
