@@ -96,7 +96,7 @@ function dashSubtitle(){
   if(CURRENT_ROLE === 'manager') return 'How the range is performing, and what needs chasing.';
   return 'What needs your attention, in your area.';
 }
-const dashInt = n => Math.round(n).toLocaleString('en-US');
+const dashInt = n => numFmtOf(0).format(Math.round(n));
 function dashCompact(n){
   const a = Math.abs(n);
   if(a >= 1e6) return (n / 1e6).toFixed(a >= 1e7 ? 0 : 1) + 'M';
@@ -144,6 +144,83 @@ const accLeafKeys = t => {
   if(grp){ let i = 0; accCells(grp).forEach(th => { const k = th.dataset.k || accSlug(th.textContent); for(let j = 0; j < th.colSpan; j++) gOf[i++] = k; }); }
   return { leaf, grp, keys: accCells(leaf).map((th, i) => [gOf[i] || '', th.dataset.k || accSlug(th.firstChild && th.firstChild.textContent)]) };
 };
+/* Long tables (21-Dec-2026): only the rows near the screen are on the page; the others stand in as one empty row
+   per chunk, as tall as they are, and are filled in and taken out again while scrolling. A laptop froze on PO Data
+   with all 5,000 rows on the page. Use: '<tbody>' + lazyRows(list) + '</tbody>', then lazyWire(root) once the html
+   is on the page and BEFORE accDropCols.
+     list  html of one row, or [html, rows] for rows that must stay together (rowspans)
+     sizer a hidden row with each column's longest cell, so the columns keep the full table's widths */
+// What a page's html still needs once it is on the page, by id. A redraw can start inside another one (leaving a box
+// that was being typed in), so ids are never reused; the oldest are dropped, in case some html was never shown.
+function pendingStore(){
+  const m = new Map(); let id = 0;
+  return { put(v){ m.set(++id, v); if(m.size > 60) m.delete(m.keys().next().value); return id; }, take(i){ const v = m.get(+i); m.delete(+i); return v; } };
+}
+const LAZY_CHUNK = 60, lazyStore = pendingStore();
+let lazyTables = [];
+// the widest cell of every column, by its text as drawn; add(row html), then cells()
+let lazyPen = null;
+function lazySizer(){
+  if(!lazyPen){ lazyPen = document.createElement('canvas').getContext('2d'); lazyPen.font = '600 13px Inter, sans-serif'; }
+  const best = [], len = [];
+  return { add(html){ html.split('</td>').forEach((c, i, a) => { if(i === a.length - 1) return; const n = lazyPen.measureText(c.replace(/<[^>]*>/g, '').replace(/&\w+;/g, '&')).width; if(!(n <= len[i])){ len[i] = n; best[i] = c; } }); },
+    cells: () => best.map(c => c.replace(/ rowspan="\d+"/, '') + '</td>').join('') };
+}
+const lazySizeRow = cells => '<tr class="lazy-size" aria-hidden="true">' + cells + '</tr>';
+function lazyRows(list, sizeRow){
+  const blocks = list.map(b => Array.isArray(b) ? b : [b, 1]), total = blocks.reduce((n, b) => n + b[1], 0);
+  if(total <= LAZY_CHUNK * 3) return blocks.map(b => b[0]).join('');
+  if(!sizeRow){ const z = lazySizer(); blocks.forEach(b => z.add(b[0].replace(/^<tr[^>]*>/, ''))); sizeRow = lazySizeRow(z.cells()); }
+  const chunks = [];
+  let cur = null;
+  blocks.forEach(([html, n]) => { if(!cur || cur.n >= LAZY_CHUNK) chunks.push(cur = { html: '', n: 0, els: null }); cur.html += html; cur.n += n; });
+  const id = lazyStore.put(chunks);
+  return sizeRow + chunks[0].html + chunks.slice(1).map((c, i) => '<tr class="lazy-rows" data-lazy="' + id + '" data-i="' + (i + 1) + '" style="height:' + c.n * 36 + 'px"><td></td></tr>').join('');
+}
+function lazyWire(root){
+  root.querySelectorAll('table').forEach(t => {
+    const gaps = t.querySelectorAll('tr.lazy-rows');
+    if(!gaps.length) return;
+    const chunks = lazyStore.take(gaps[0].dataset.lazy);
+    if(!chunks) return;   // wired already
+    gaps.forEach(tr => { chunks[tr.dataset.i].gap = tr; });
+    lazyTables.push({ t, chunks, cols: t.dataset.cols, head: t.dataset.cols ? t.tHead.cloneNode(true) : null, sized: false });
+  });
+  requestAnimationFrame(lazyCheck);
+}
+function lazyFill(L, c){
+  const box = document.createElement('div');
+  box.innerHTML = '<table' + (L.cols ? ' data-cols="' + L.cols + '"' : '') + '><tbody>' + c.html + '</tbody></table>';
+  const t = box.firstChild;
+  if(L.head){ t.prepend(L.head.cloneNode(true)); accDropCols(box); }   // the same columns left out as in the table itself
+  c.els = [...t.tBodies[0].rows];
+  c.gap.replaceWith(...c.els);
+}
+// fills chunks within a screen or two of the window, empties the ones far away; the first chunk always stays
+function lazyCheck(){
+  lazyTables = lazyTables.filter(L => L.t.isConnected);
+  const near = innerHeight + 600, far = near * 3;
+  lazyTables.forEach(L => {
+    if(!L.t.offsetParent) return;
+    if(!L.sized){   // real row height, from the rows on the page
+      L.sized = true;
+      const rows = [...L.t.tBodies[0].rows].filter(r => !r.className.startsWith('lazy-')), h = rows.length && (rows[rows.length - 1].getBoundingClientRect().bottom - rows[0].getBoundingClientRect().top) / rows.length;
+      if(h) L.chunks.forEach(c => { if(c.gap) c.gap.style.height = Math.round(c.n * h) + 'px'; });
+    }
+    const at = L.chunks.slice(1).map(c => ({ c, top: (c.els ? c.els[0] : c.gap).getBoundingClientRect().top, bottom: (c.els ? c.els[c.els.length - 1] : c.gap).getBoundingClientRect().bottom }));
+    at.forEach(({ c, top, bottom }) => {
+      if(!c.els && bottom > -near && top < innerHeight + near) lazyFill(L, c);
+      else if(c.els && (bottom < -far || top > innerHeight + far)){
+        c.gap.style.height = (bottom - top) + 'px';
+        c.els[0].before(c.gap); c.els.forEach(r => r.remove()); c.els = null;
+      }
+    });
+  });
+}
+let lazyRaf = 0;
+const lazySoon = () => { if(!lazyRaf && lazyTables.length) lazyRaf = requestAnimationFrame(() => { lazyRaf = 0; lazyCheck(); }); };
+document.addEventListener('scroll', lazySoon, { passive: true, capture: true });   // capture: tables with their own scroll too
+window.addEventListener('resize', lazySoon);
 function accDropCols(root){
   root.querySelectorAll('table[data-cols]').forEach(t => {
     if(!t.tHead) return;
@@ -582,12 +659,12 @@ function dashActions(R){
         ? 'Selling items (Plan Codes A, K, C and P only) with Recovery % (0% if SOH ≥ Lrcv Qty, else sold since the last receipt ÷ Lrcv Qty) over ' + dashReorderRecoveryPct + '% (adjustable below; 30 is the default). Ranked by Recovery%, highest first. Buyers order per vendor; click a vendor to open its items in All Products.'
         : 'Selling items (Plan Codes A, K, C and P only) with ' + (DASH_REORDER_LIM_NAMES.filter(([k]) => dashReorderLim[k] != null).map(([k, n]) => n + ' under ' + dashReorderLim[k]).join(' and ').replace(/$/, ' months') .replace(/^ months$/, 'any cover')) + '. SIM = stock cover, PIM = on-order cover, TIM = SIM + PIM, all in months at the item’s own best-average sales pace. Leave a box empty for no limit (default: SIM under 5). Ranked by TIM, least first. Buyers order per vendor; click a vendor to open its items in All Products.',
       table: '<table class="dash-table" data-cols="dashboard.reorder"><thead><tr><th class="l item">Item</th><th>CPC</th><th class="l vend">Vendor</th><th data-k="cover">' + (dashReorderMode === 'recovery' ? 'Recovery%' : 'Cover') + '</th><th>Sales at risk / mo</th></tr></thead><tbody>' +
-          R.reorder.map(x => '<tr>' + dashItemCell(x.it) + dashPlanCell(x.it) + '<td class="l muted">' + dashEsc(vname(x.it['Vendor Code'])) + '</td><td>' + (dashReorderMode === 'recovery' ? (x.recovery == null ? '—' : Math.round(x.recovery) + '%') : (x.sm + x.pm).toFixed(1) + ' mo') + '</td><td><b>AED ' + dashCompact(x.atRisk) + '</b></td></tr>').join('') + '</tbody></table>',
+          lazyRows(R.reorder.map(x => '<tr>' + dashItemCell(x.it) + dashPlanCell(x.it) + '<td class="l muted">' + dashEsc(vname(x.it['Vendor Code'])) + '</td><td>' + (dashReorderMode === 'recovery' ? (x.recovery == null ? '—' : Math.round(x.recovery) + '%') : (x.sm + x.pm).toFixed(1) + ' mo') + '</td><td><b>AED ' + dashCompact(x.atRisk) + '</b></td></tr>')) + '</tbody></table>',
       codes: R.reorder.map(x => x.it['Item Code']), vendors: dashVendorsOf(R.reorder), sort: null },
     { id: 'oos', title: 'Out of stock, no PO', n: R.oos.length, sub: 'selling, none on hand, nothing on order', tone: 'bad',
       note: 'Sold in the last 3 months, no stock, and no open PO: the items losing sales right now. Plan Codes A, K, C and P only.',
       table: '<table class="dash-table" data-cols="dashboard.oos"><thead><tr><th class="l item">Item</th><th>CPC</th><th class="l vend">Vendor</th><th>Sold / mo</th><th>Sold (3 mo)</th><th>Lead time</th></tr></thead><tbody>' +
-        R.oos.map(x => '<tr>' + dashItemCell(x.it) + dashPlanCell(x.it) + '<td class="l muted">' + dashEsc(vname(x.it['Vendor Code'])) + '</td><td>' + x.rate.toFixed(1) + '</td><td>' + dashInt(x.s3) + '</td><td>' + dashInt(dashLeadDays(x.it['Vendor Code'])) + ' d</td></tr>').join('') + '</tbody></table>',
+        lazyRows(R.oos.map(x => '<tr>' + dashItemCell(x.it) + dashPlanCell(x.it) + '<td class="l muted">' + dashEsc(vname(x.it['Vendor Code'])) + '</td><td>' + x.rate.toFixed(1) + '</td><td>' + dashInt(x.s3) + '</td><td>' + dashInt(dashLeadDays(x.it['Vendor Code'])) + ' d</td></tr>')) + '</tbody></table>',
       codes: R.oos.map(x => x.it['Item Code']), sort: null },
     { id: 'late', title: 'Late POs', n: R.latePOs.length, sub: dashInt(R.lateUnits) + ' units past ETA', tone: 'bad',
       note: 'Open POs whose ETA was before ' + dashDate(DATA_AS_OF) + ' (the data date) and are still not received.',
@@ -638,12 +715,12 @@ function dashMoverTable(rows, up, total){
     th('Last GRN<br><small>date · qty</small>', 'The latest GRN: date and qty received') + th('Crnt S/T 3M', 'Sold in the 3 months from the latest GRN ÷ its qty') +
     th('Prv GRN<br><small>date · qty</small>', 'The GRN before it: its date and the qty received that month') + th('Prv S/T 3M', 'Sold in the 3 months from the previous GRN ÷ its qty') +
     th('Mrg HIS<br><small>this yr, last yr</small>', 'Margin factor (net sales ÷ COGS): this year, last year. — = no sales that year. Rising checks this year only.') + '</tr></thead><tbody>' +
-    rows.map(x => { const it = x.it, code = dashEsc(it['Item Code']);
+    lazyRows(rows.map(x => { const it = x.it, code = dashEsc(it['Item Code']);
       return '<tr><td class="l">' + (it._salesOnly ? '<b>' + code + '</b>' : '<a ' + dashLink(it['Item Code']) + '><b>' + code + '</b></a>') + '</td>' +
       '<td class="l">' + dashEsc(it['Description'] || '') + '</td><td>' + dashInt(Math.max(0, Number(it['SOH']) || 0)) + '</td><td>' + dashInt(Number(it['PO-Qty']) || 0) + '</td>' +
       '<td>' + grn(fmtLrcvDate(x.cur.date), x.cur.qty) + '</td><td class="' + (up ? 'good' : 'bad') + '"><b>' + pct(x.cur.st) + '</b></td>' +
       '<td>' + grn(prevWhen(x.prev), x.prev.qty) + '</td><td>' + pct(x.prev.st) + '</td>' +
-      '<td style="white-space:nowrap">' + [x.mrg, x.mrgPrev].map(m => m == null ? '—' : m.toFixed(2)).join(', ') + '</td></tr>'; }).join('') + '</tbody></table></div>' +
+      '<td style="white-space:nowrap">' + [x.mrg, x.mrgPrev].map(m => m == null ? '—' : m.toFixed(2)).join(', ') + '</td></tr>'; })) + '</tbody></table></div>' +
     // every item is in the table (it scrolls); the button only opens them in All Products
     '<div class="dash-card-btns"><button type="button" class="dash-btn ghost dash-more" data-movers="' + (up ? 'up' : 'down') + '">Open these ' + dashInt(total) + ' in All Products &rarr;</button>' +
     '<button type="button" class="dash-btn ghost btn-export dash-xl" data-acc="dashboard.export" data-xl="' + (up ? 'up' : 'down') + '">Export to Excel</button></div>';
@@ -688,7 +765,7 @@ function dashExportList(kind, R, landing, scopeLine, vcodeName){
    currency (USD or EUR today). Summed per currency, never across them -- a
    total spanning two currencies shows each one side by side. Shared by the
    PO detail and PO Data pages. */
-const dashFmtMoney = n => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const dashFmtMoney = n => numFmtOf(2).format(n);
 const dashAddMoney = (acc, cur, v) => { if(cur) acc[cur] = (acc[cur] || 0) + v; };
 const dashFob = it => ({ fob: it ? Number(it['Latest FOB Cost']) || 0 : 0, cur: it ? String(it['Currency Code'] || '') : '' });
 function dashMoneyCells(acc){
@@ -989,7 +1066,9 @@ function renderPOData(){
 
   const PROD_KEYS = ['photo', 'item', 'cat', 'dept', 'puda', 'range', 'cpc'];
   const poTotSpan = poSpan(['created', 'po'].concat(PO_SHIP_KEYS, PROD_KEYS)), vendTotSpan = poSpan(['vendor']) + poTotSpan;
-  let grandQty = 0, bodyHtml = '';
+  let grandQty = 0;
+  const blocks = [], size = { terr: lazySizer(), vendor: lazySizer(), head: lazySizer(), prod: lazySizer(), qty: lazySizer(), cont: lazySizer(), money: lazySizer() };   // one block per vendor: its cells span its rows
+  const part = (k, html) => { size[k].add(html); return html; };
   const grandMoney = {};
   vendorCodes.forEach(vendor => {
     const pos = byVendor[vendor];
@@ -997,7 +1076,7 @@ function renderPOData(){
     // +1 per PO so the vendor's own merge covers that PO's own total row
     // too (still "inside" the vendor), not just its item lines.
     const vendorRowSpan = poNos.reduce((n, po) => n + pos[po].lines.length + 1, 0);
-    let vendorQty = 0, vendorCellDone = false;
+    let vendorQty = 0, vendorCellDone = false, bodyHtml = '';
     const vendorMoney = {};
     poNos.forEach(po => {
       const group = pos[po];
@@ -1018,38 +1097,40 @@ function renderPOData(){
         if(fob) [poMoney, vendorMoney, grandMoney].forEach(acc => dashAddMoney(acc, cur, value));
         let row = '<tr>';
         if(!territoryCellDone){
-          row += poCell('terr', '<td class="terr" rowspan="' + territoryRowSpan + '">' + dashEsc(territoryLabel) + '</td>');
+          row += part('terr', poCell('terr', '<td class="terr" rowspan="' + territoryRowSpan + '">' + dashEsc(territoryLabel) + '</td>'));
           territoryCellDone = true;
         }
         if(!vendorCellDone){
-          row += poCell('vendor', '<td class="l mono po-ship" rowspan="' + vendorRowSpan + '">' + dashEsc(vendor) + '</td>');
+          row += part('vendor', poCell('vendor', '<td class="l mono po-ship" rowspan="' + vendorRowSpan + '">' + dashEsc(vendor) + '</td>'));
           vendorCellDone = true;
         }
         if(i === 0){
-          row += poCell('created', '<td class="po-ship" rowspan="' + poRowSpan + '">' + (group.created ? dashDate(group.created) : '—') + '</td>') +
+          row += part('head', poCell('created', '<td class="po-ship" rowspan="' + poRowSpan + '">' + (group.created ? dashDate(group.created) : '—') + '</td>') +
             '<td class="l po po-ship" rowspan="' + poRowSpan + '"><a ' + dashPOLink(po) + ' title="Open this PO"><b class="mono">' + dashEsc(po) + '</b></a></td>' +
-            poShipCells(group, poRowSpan);
+            poShipCells(group, poRowSpan));
         }
-        row += poCell('photo', '<td class="c po-photo">' + itemThumb(code) + '</td>') + dashItemCell({ 'Item Code': code, Description: desc }) +
+        row += part('prod', poCell('photo', '<td class="c po-photo">' + itemThumb(code) + '</td>') + dashItemCell({ 'Item Code': code, Description: desc }) +
           poCell('cat', '<td class="l">' + dashEsc(cat) + '</td>') + poCell('dept', '<td class="l">' + dashEsc(dept) + '</td>') + poCell('puda', '<td class="l">' + dashEsc(puda || '—') + '</td>') + poCell('range', '<td class="l">' + dashEsc(range || '—') + '</td>') +
-          poCell('cpc', '<td class="plan-cell dash-cpc">' + dashEsc(plan || '—') + '</td>') + poCell('qty', '<td>' + dashInt(qty) + '</td>') + (i === 0 ? poContainerCell(group, poRowSpan) : '') +
-          poCell('currency', '<td class="c">' + dashEsc(cur || '—') + '</td>') + poUnitCell(l, cur) + poCell('total', '<td>' + (fob && cur ? dashFmtMoney(value) : '—') + '</td>') + '</tr>';
+          poCell('cpc', '<td class="plan-cell dash-cpc">' + dashEsc(plan || '—') + '</td>')) + part('qty', poCell('qty', '<td>' + dashInt(qty) + '</td>')) + (i === 0 ? part('cont', poContainerCell(group, poRowSpan)) : '') +
+          part('money', poCell('currency', '<td class="c">' + dashEsc(cur || '—') + '</td>') + poUnitCell(l, cur) + poCell('total', '<td>' + (fob && cur ? dashFmtMoney(value) : '—') + '</td>')) + '</tr>';
         bodyHtml += row;
       });
       vendorQty += poQty;
       // Territory and Vendor are both covered by active rowspans from
       // above -- this row's own cells start at PO Create Date.
-      bodyHtml += '<tr class="po-total-row"><td class="l" colspan="' + poTotSpan + '"><b>' + dashEsc(po) + ' Total</b></td>' + poCell('qty', '<td><b>' + dashInt(poQty) + '</b></td>') + poCell('container', '<td></td>') + poMoneyCells(poMoney) + '</tr>';
+      bodyHtml += '<tr class="po-total-row"><td class="l" colspan="' + poTotSpan + '"><b>' + dashEsc(po) + ' Total</b></td>' + poCell('qty', '<td><b>' + dashInt(poQty) + '</b></td>') + poCell('container', '<td></td>') + part('money', poMoneyCells(poMoney)) + '</tr>';
     });
     grandQty += vendorQty;
     const vendorLabel = dashEsc(vendor) + (canSeeAcc('podata.c.vendorname') && VENDOR_CODE_TO_NAME[vendor] ? ' — ' + dashEsc(VENDOR_CODE_TO_NAME[vendor]) : '');
     // Vendor's own rowspan has ended by here, but Territory's table-wide
     // one hasn't -- this row's own cells still start at Vendor.
-    bodyHtml += '<tr class="vendor-total-row"><td class="l" colspan="' + vendTotSpan + '"><b>' + vendorLabel + ' · Total</b></td>' + poCell('qty', '<td><b>' + dashInt(vendorQty) + '</b></td>') + poCell('container', '<td></td>') + poMoneyCells(vendorMoney) + '</tr>';
+    bodyHtml += '<tr class="vendor-total-row"><td class="l" colspan="' + vendTotSpan + '"><b>' + vendorLabel + ' · Total</b></td>' + part('qty', poCell('qty', '<td><b>' + dashInt(vendorQty) + '</b></td>')) + poCell('container', '<td></td>') + part('money', poMoneyCells(vendorMoney)) + '</tr>';
+    blocks.push([bodyHtml, vendorRowSpan + 1]);
   });
   // Territory's rowspan reaches all the way down to here too, so this
   // row's own span starts one column later than it would otherwise.
-  const grandTotalRow = '<tr class="grand-total-row"><td class="l" colspan="' + vendTotSpan + '"><b>Grand Total</b></td>' + poCell('qty', '<td><b>' + dashInt(grandQty) + '</b></td>') + poCell('container', '<td></td>') + poMoneyCells(grandMoney) + '</tr>';
+  const grandTotalRow = '<tr class="grand-total-row"><td class="l" colspan="' + vendTotSpan + '"><b>Grand Total</b></td>' + part('qty', poCell('qty', '<td><b>' + dashInt(grandQty) + '</b></td>')) + poCell('container', '<td></td>') + part('money', poMoneyCells(grandMoney)) + '</tr>';
+  blocks.push([grandTotalRow, 1]);
 
   const sortTh = (key, label, tip) => {
     const on = s && s.key === key;
@@ -1072,7 +1153,8 @@ function renderPOData(){
       poCell('status', sortTh('status', 'Status', 'In order: ' + PO_STATUS_ORDER.join(', '))) + poCell('origin', '<th class="c">Port Of Origin</th>') + poCell('discharge', '<th class="c po-ship-end">Discharge Port</th>') +
       poCell('photo', '<th class="c">Photo</th>') + '<th class="l item">Item</th>' + poCell('cat', '<th class="l">Category</th>') + poCell('dept', '<th class="l">Department</th>') + poCell('puda', '<th class="l">PUDA</th>') + poCell('range', '<th class="l">Range Name</th>') + poCell('cpc', '<th>CPC</th>') +
       poCell('qty', '<th>Order Qty</th>') + poCell('container', '<th>Container Size</th>') + poCell('currency', '<th class="c">Currency</th>') + poCell('unit', '<th title="FOB Cost on the PO line, PO Data sheet">Unit Cost</th>') + poCell('total', '<th title="Order Qty × Latest FOB Cost">Total</th>') +
-    '</tr></thead><tbody>' + bodyHtml + grandTotalRow + '</tbody></table></div>');
+    '</tr></thead><tbody>' + lazyRows(blocks, lazySizeRow(Object.values(size).map(s => s.cells()).join('')).replace('<td class="terr"', '<td class="terr" rowspan="2"') + grandTotalRow.replace('class="', 'aria-hidden="true" class="lazy-size ')) + '</tbody></table></div>');
+  lazyWire(root);
   if(poDataItem) root.querySelector('#poDataAll').addEventListener('click', () => navigate('podata'));
   else if(!poDataHeaderCollapsed){ poWireDateBar(root); dashWireScopeBar(root, renderPOData, PODATA_SLOT); }
   root.querySelector('#poDataHeaderToggle').addEventListener('click', () => { poDataHeaderCollapsed = !poDataHeaderCollapsed; renderPOData(); });
@@ -2068,12 +2150,12 @@ function salesLyLine(P, month){
 // Graphs drawn at the width they really have and redrawn when it changes (browser zoom, window, side menu), never
 // stretched from a fixed size, so zooming in enlarges them with the rest of the page (21-Dec-2026).
 // fitChart(kind, draw): draw(width) -> svg; put its html on the page, then fitWire(root).
-const fitDraws = [], fitLast = {};
-const fitChart = (kind, draw) => '<div class="fit-chart ' + kind + '" data-kind="' + kind + '" data-fit="' + (fitDraws.push(draw) - 1) + '">' + draw(fitLast[kind] || 700) + '</div>';
+const fitDraws = pendingStore(), fitLast = {};
+const fitChart = (kind, draw) => '<div class="fit-chart ' + kind + '" data-kind="' + kind + '" data-fit="' + fitDraws.put(draw) + '">' + draw(fitLast[kind] || 700) + '</div>';
 function fitWire(root){
-  const draws = fitDraws.splice(0);
   root.querySelectorAll('.fit-chart').forEach(box => {
-    const kind = box.dataset.kind, draw = draws[box.dataset.fit];
+    const kind = box.dataset.kind, draw = fitDraws.take(box.dataset.fit);
+    if(!draw) return;   // wired already
     fitWatch(box, fitLast[kind] || 700, w => { fitLast[kind] = w; box.innerHTML = draw(w); });
   });
 }
@@ -3285,6 +3367,7 @@ function renderDashboard(){
       bandT.html +
     '</div>';
 
+  lazyWire(root);
   accDropCols(root);   // Page Access columns
   // wiring
   const $ = id => document.getElementById(id);

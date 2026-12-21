@@ -6,6 +6,8 @@
    ============================================================ */
 
 const NUM0 = { maximumFractionDigits: 0 };   // quantities show as whole numbers; stock keeps IT's decimals underneath (user, 7-Dec-2026)
+// one formatter each, kept: toLocaleString builds a new one on every call, seconds over a big table (21-Dec-2026)
+const numFmt = {}, numFmtOf = d => numFmt[d] || (numFmt[d] = new Intl.NumberFormat('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }));
 const q0 = v => Number.isInteger(v) ? v : Math.round(v);   // a decimal stock qty shown whole, integers untouched
 const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 
@@ -768,6 +770,7 @@ function setView(view){
   const isGal = view === 'gallery';
   navGallery.classList.toggle('active', isGal);
   viewGallery.classList.toggle('active', isGal);
+  if(!isGal) document.getElementById('galGrid').textContent = '';   // thousands of cards; drawn again on every visit
   const isLookup = view === 'lookup', isDash = view === 'dashboard', isAll = view === 'all', isTrip = view === 'trip', isPO = view === 'po', isPOData = view === 'podata', isSim = view === 'simpim', isSales = view === 'sales', isCompare = view === 'compare', isOpt = view === 'options', isCpc = view === 'cpcfix', isSsum = view === 'salessum', isRev = view === 'review', isRanges = view === 'ranges';
   document.getElementById('navRanges').classList.toggle('active', isRanges);
   document.getElementById('viewRanges').classList.toggle('active', isRanges);
@@ -980,6 +983,7 @@ function flashResumeRow(code){
   if(!gs) return;
   const rows = gs.querySelectorAll('tr[data-code="' + CSS.escape(code) + '"]');
   if(!rows.length) return;
+  gridShowTo(rows[0]);
   gs.querySelectorAll('tr.row-resume').forEach(r => r.classList.remove('row-resume'));
   rows.forEach(r => r.classList.add('row-resume'));
   requestAnimationFrame(() => {
@@ -1024,11 +1028,11 @@ let selectedItem = null;
 
 function fmtMoney(n, decimals){
   if(n === undefined || n === null) return '—';
-  return Number(n).toLocaleString('en-US', {minimumFractionDigits: decimals ?? 2, maximumFractionDigits: decimals ?? 2});
+  return numFmtOf(decimals ?? 2).format(Number(n));
 }
 function fmtInt(n){
   if(n === undefined || n === null) return '—';
-  return Number(n).toLocaleString('en-US', NUM0);
+  return numFmtOf(0).format(Number(n));
 }
 function fmtPct(n){
   if(n === undefined || n === null) return '—';
@@ -1805,6 +1809,7 @@ function itemThumb(code){
    Margin (MRG) can each be switched off by anyone with the switches above the cards. */
 // what is switched off is remembered in this browser
 const galHide = new Set((() => { try { return JSON.parse(localStorage.getItem('galHide')) || []; } catch(e){ return []; } })());
+let galWatch = null; let galSize = null;
 function renderGallery(){
   const items = sortGridItems(getFilteredItems());
   const showMissing = document.getElementById('galMissing').checked;
@@ -1827,7 +1832,8 @@ function renderGallery(){
   const key = (it, f) => String(it[f] || '').trim() || '￿';
   const nOf = {};
   shown.forEach(it => { nOf[vend(it)] = (nOf[vend(it)] || 0) + 1; });
-  shown.sort((a, b) => ['Vendor Code', 'Range Name', 'PUDA Desc'].reduce((r, f) => r || key(a, f).localeCompare(key(b, f), 'en', { numeric: true }), 0));
+  const coll = new Intl.Collator('en', { numeric: true }), ks = new Map(shown.map(it => [it, ['Vendor Code', 'Range Name', 'PUDA Desc'].map(f => key(it, f))]));
+  shown.sort((a, b) => { const x = ks.get(a), y = ks.get(b); return coll.compare(x[0], y[0]) || coll.compare(x[1], y[1]) || coll.compare(x[2], y[2]); });
   // Cost (L-Cost), FOB and Margin (MRG): each needs its access and its switch above the cards on
   const seeCost = canSeeLCost() && canSeeAcc('gallery.f.cost'), seeFob = canSeeFob() && canSeeAcc('gallery.f.fob'), seeMrg = canSeeAcc('gallery.f.disc');
   const sw = { cost: seeCost, fob: seeFob, mrg: seeMrg };
@@ -1836,7 +1842,7 @@ function renderGallery(){
   const on = k => sw[k] && !galHide.has(k);
   // Each vendor: its header, then its cards with the vendor written down the left side too
   // (like the Sales Dashboard's side titles).
-  document.getElementById('galGrid').innerHTML = shown.map((it, i) => {
+  const cards = shown.map((it, i) => {
     const c = it['Item Code'], src = itemImg(c, 'm'), cpc = String(it['Current Plan Code'] || '').trim();
     const soh = Number(it['SOH']) || 0, po = Number(it['PO-Qty']) || 0, v = vend(it);
     const name = v && canSeeAcc('gallery.vendorname') && it['Vendor Name'] ? it['Vendor Name'] : '';
@@ -1858,7 +1864,28 @@ function renderGallery(){
       // Latest FOB only, a dash when it's 0 (user, 30-Nov-2026: no fallback to Previous / First)
       (on('fob') ? '<div class="gal-qty" data-acc="gallery.f.fob" title="Latest FOB Cost, in the item\'s currency">FOB <b>' + (Number(it['Latest FOB Cost']) ? escHtml(it['Currency Code'] || '') + ' ' + fmtMoney(it['Latest FOB Cost']) : '—') + '</b></div>' : '') + '</figcaption>' +
     '</figure>' + (last ? '</div></div></section>' : '');
-  }).join('') || '<p class="gal-empty">No ' + (showMissing ? 'items' : 'pictures') + ' for these filters.</p>';
+  });
+  // Vendors near the screen are drawn, the others wait as empty boxes of about their height until scrolled near
+  const groups = [];
+  shown.forEach((it, i) => { if(!i || vend(shown[i - 1]) !== vend(it)) groups.push({ html: '', n: 0 }); const g = groups[groups.length - 1]; g.html += cards[i]; g.n++; });
+  const grid = document.getElementById('galGrid');
+  let up = 0;
+  if(galWatch) galWatch.disconnect();
+  if(galSize) galSize.disconnect();
+  grid.innerHTML = groups.map((g, i) => { const now = up < 40; up += g.n; return now ? g.html : '<section class="gal-group" data-g="' + i + '"></section>'; }).join('') ||
+    '<p class="gal-empty">No ' + (showMissing ? 'items' : 'pictures') + ' for these filters.</p>';
+  galWatch = new IntersectionObserver(es => es.forEach(e => { if(e.isIntersecting && e.target.dataset.g){ galWatch.unobserve(e.target); e.target.outerHTML = groups[e.target.dataset.g].html; } }), { rootMargin: '1500px 0px' });
+  const waiting = grid.querySelectorAll('.gal-group[data-g]');
+  if(!waiting.length) return;
+  // sized again when the grid gets wider or narrower (just after arriving, window size, browser zoom)
+  let w = 0;
+  galSize = new ResizeObserver(() => {
+    if(grid.offsetWidth === w || !grid.offsetWidth || !grid.querySelector('.gal-card')) return;
+    w = grid.offsetWidth;
+    const perRow = getComputedStyle(grid.querySelector('.gal-sub')).gridTemplateColumns.split(' ').length, h = grid.querySelector('.gal-card').offsetHeight + 16;
+    waiting.forEach(s => { s.style.height = 26 + Math.ceil(groups[s.dataset.g].n / perRow) * h + 'px'; if(!s.dataset.on){ s.dataset.on = 1; galWatch.observe(s); } });
+  });
+  galSize.observe(grid);
 }
 document.getElementById('galMissing').addEventListener('change', renderGallery);
 // the Cost / FOB / Margin switches above the cards
@@ -2162,6 +2189,7 @@ function paintActiveCell(){
   return td || null;
 }
 function scrollCellIntoView(td){
+  gridShowTo(td.parentElement);
   const fieldRow = document.querySelector('#gridTable thead tr.field-row');
   const headBottom = fieldRow ? fieldRow.getBoundingClientRect().bottom : 56;
   const de = document.documentElement;
@@ -2964,11 +2992,6 @@ function buildGridBody(items, cols, pageStart){
     tr.className = 'row-item';
     tr.dataset.code = item['Item Code'];
     if(newGroup) tr.classList.add('group-break');
-    // The FLIP slide (below) drives `transform` on this same element for this
-    // render — the CSS entrance animation would fight it over that property
-    // and cause a visible jitter, so skip the entrance here and let FLIP own it.
-    if(flipGridRows) tr.classList.add('no-entrance');
-    else tr.style.animationDelay = Math.min(itemIdx * 12, 200) + 'ms';
 
     cols.forEach((col, ci) => {
       const td = document.createElement('td');
@@ -3602,7 +3625,7 @@ function buildProductReview(){
     (prSort.key === k ? ' <span class="dr-sort-ind">' + (prSort.dir === 'asc' ? '▲' : '▼') + '</span>' : '') +
     (sv ? '<span class="colf-btn' + (prColFilters.has(prColOf(k).field) ? ' on' : '') + '" data-k="' + k + '" title="Filter this column"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 2h13l-5 6.2V14l-3-1.6V8.2z" fill="currentColor"/></svg></span>' : '') +
     (k === lastMon ? '<button type="button" class="pr-mon-tog" title="' + (prOldOpen ? 'Hide the 6 older months' : 'Show the 6 older months') + '">' + (prOldOpen ? '‹ Hide 6' : '+6 older ›') + '</button>' : '') + '</th>').join('');
-  const html = rows.map(r => {
+  const html = lazyRows(rows.map(r => {
     const it = r.it, code = it['Item Code'];
     const recTitle = r.rec == null ? 'No Lrcv Date or Lrcv Qty on record'
       : r.soh >= r.lrcvQty ? 'SOH ' + fmtInt(r.soh) + ' ≥ Lrcv Qty ' + fmtInt(r.lrcvQty) + ', so 0%'
@@ -3623,8 +3646,9 @@ function buildProductReview(){
       '<td>' + pctBar(r.rec, recTitle, recTitle) + '</td>' +
       r.mon.map(v => '<td class="pr-mon' + (v ? '' : ' zero') + '">' + (v ? fmtInt(v) : '—') + '</td>').reverse().slice(0, prOldOpen ? 13 : 7).join('') +
       '</tr>';
-  }).join('');
+  }));
   body.innerHTML = '<table class="matrix dr-table"><thead><tr>' + head + '</tr></thead><tbody>' + html + '</tbody></table>';
+  lazyWire(body);
   body.querySelectorAll('th .colf-btn').forEach(b => {
     b.addEventListener('mousedown', e => e.stopPropagation());
     b.addEventListener('click', e => { e.stopPropagation(); const col = prColOf(b.dataset.k), had = document.querySelector('.colf-pop[data-f="' + CSS.escape(col.field) + '"]'); closeColFilter(); if(!had) openColFilter(b, col, true, PR_COLF); });
@@ -4284,11 +4308,51 @@ function computeGridPages(items, pageSize){
   return pages.length ? pages : [{ start: 0, end: 0 }];
 }
 
+/* All Products shows its first rows at once and the rest of the page of 200 as you scroll near them: 200 rows x 75
+   columns took a laptop seconds to draw (21-Dec-2026). The waiting rows are in the table already (.row-wait), so the
+   arrow keys and "back to this row" still find them; the ones holding a column's longest value count for the widths. */
+const GRID_FIRST = 45;
+let gridRest = null;   // the stand-in for the waiting rows' height
+function gridHold(table){
+  gridRest = null;
+  const rows = [...table.tBodies[0].rows], wait = rows.slice(GRID_FIRST);
+  if(wait.length < 20) return;
+  const len = [], best = [];
+  rows.forEach((tr, i) => { const cs = tr.children; for(let c = 0; c < cs.length; c++){ const n = cs[c].textContent.length; if(n > (len[c] || 0)){ len[c] = n; best[c] = i; } } });
+  wait.forEach(tr => tr.classList.add('row-wait'));
+  new Set(best).forEach(i => { if(i >= GRID_FIRST) rows[i].classList.add('row-size'); });
+  const body = document.createElement('tbody');
+  body.innerHTML = '<tr class="lazy-rows" aria-hidden="true"><td></td></tr>';
+  table.appendChild(body);
+  gridRest = { el: body.firstChild, wait, h: 0 };
+}
+function gridShow(n){   // the next n waiting rows
+  if(!gridRest) return;
+  gridRest.wait.splice(0, n).forEach(tr => tr.classList.remove('row-wait', 'row-size'));
+  if(gridRest.wait.length) gridRest.el.style.height = gridRest.wait.length * gridRest.h + 'px';
+  else { gridRest.el.parentElement.remove(); gridRest = null; }
+}
+const gridShowTo = tr => { if(gridRest && tr.classList.contains('row-wait')) gridShow(gridRest.wait.indexOf(tr) + 15); };
+function gridRestCheck(){
+  if(!gridRest || !gridRest.el.offsetParent) return;
+  if(!gridRest.h){
+    const rows = document.querySelectorAll('#gridTable tbody tr.row-item:not(.row-wait)');
+    gridRest.h = (rows[rows.length - 1].getBoundingClientRect().bottom - rows[0].getBoundingClientRect().top) / rows.length;
+    gridShow(0);
+  }
+  const gap = innerHeight * 1.8 - gridRest.el.getBoundingClientRect().top;
+  if(gap > 0) gridShow(Math.ceil(gap / gridRest.h) + 25);
+}
+let gridRestRaf = 0;
+const gridRestSoon = () => { if(gridRest && !gridRestRaf) gridRestRaf = requestAnimationFrame(() => { gridRestRaf = 0; gridRestCheck(); }); };
+document.addEventListener('scroll', gridRestSoon, { passive: true, capture: true });
+window.addEventListener('resize', gridRestSoon);
+
 function renderGrid(){
   // every filter change calls renderGrid(); on the Pictures page it redraws the pictures instead
   if(viewGallery.classList.contains('active')) return renderGallery();
   const oldTbody = document.querySelector('#gridTable tbody');
-  const oldRowTops = flipGridRows && oldTbody ? captureRowTops(oldTbody, 'tr[data-code]', 'code') : null;
+  const oldRowTops = flipGridRows && oldTbody ? captureRowTops(oldTbody, 'tr[data-code]:not(.row-wait)', 'code') : null;
 
   const items = sortGridItems(getFilteredItems());
 
@@ -4310,6 +4374,7 @@ function renderGrid(){
   table.appendChild(buildColGroup(cols));
   table.appendChild(thead);
   table.appendChild(buildGridBody(pageItems, cols, pageStart));
+  gridHold(table);
   if(!items.length){   // say why the table is empty
     const why = gridFocus && gridFocus.typed && !gridFocus.codes.size ? 'No item code or description contains “' + gridFocus.typed + '”. Change or empty the search box to see items again.' : 'No items match these filters.';
     table.tBodies[0].innerHTML = '<tr><td class="grid-none" colspan="' + cols.length + '"><span>' + escHtml(why) + '</span></td></tr>';
@@ -4329,7 +4394,7 @@ function renderGrid(){
   document.getElementById('gridPrevBtn').disabled = gridPage <= 0;
   document.getElementById('gridNextBtn').disabled = gridPage >= totalPages - 1;
   document.getElementById('clearSortBtn').classList.toggle('active', gridSort.length > 0 || !!gridGroup);
-  if(oldRowTops) flipRows(table.querySelector('tbody'), 'tr[data-code]', 'code', oldRowTops);
+  if(oldRowTops) flipRows(table.querySelector('tbody'), 'tr[data-code]:not(.row-wait)', 'code', oldRowTops);
   flipGridRows = false;
   if(colResizeActive){
     // capture the natural width of any column shown for the first time (grid is
@@ -4343,6 +4408,7 @@ function renderGrid(){
   syncOmanToggle();
   syncStickyHeader();
   syncTopbarWidth();
+  gridRestCheck();
   // On the very first render web fonts may still be loading; the rotated
   // collapsed-group labels change height once they swap in, which throws the
   // measurement below off until the next re-render. Re-measure after paint and
@@ -4526,6 +4592,9 @@ if(typeof ResizeObserver === 'function') new ResizeObserver(() => {
   syncStickyHeader();
 }).observe(document.querySelector('.rail'));
 
+// fetch the fonts now, while the page is small: one arriving with a big table open lays all of it out again
+if(document.fonts) document.fonts.forEach(f => { if(/^U\+0+-0*FF/i.test(f.unicodeRange)) f.load().catch(() => {}); });
+
 /* ---- Filters ---- */
 // Ordered to match the grid's own column order left-to-right (Vendor Code,
 // Range Name, then Classification's Catg Code / Department Desc / Group Desc,
@@ -4679,21 +4748,18 @@ function renderFilterBlocks(){
     const master = FULL_VALUE_LISTS[label];
     const values = master ? master : Array.from(present).sort();
 
-    values.forEach(val => {
-      const row = document.createElement('label');
-      row.className = 'filter-opt';
-      row.innerHTML = `<input type="checkbox" data-filter="${label}" value="${val}"><span class="lbl">${filterValueLabel(label, val)}</span>`;
-      const cb = row.querySelector('input');
-      cb.addEventListener('change', () => {
-        const k = filterKey(label, val);
-        if(cb.checked) activeFilters[label].add(k); else activeFilters[label].delete(k);
-        row.classList.toggle('checked', cb.checked);
-        updateFilterCounts();
-        updateFilterAvailability();
-        renderFilterChips();
-        renderGrid();
-      });
-      optsWrap.appendChild(row);
+    // one piece of html and one listener per list: thousands of rows built one by one slowed the site's opening
+    optsWrap.innerHTML = values.map(val => `<label class="filter-opt"><input type="checkbox" data-filter="${label}" value="${escHtml(val)}"><span class="lbl">${filterValueLabel(label, val)}</span></label>`).join('');
+    optsWrap.addEventListener('change', e => {
+      const cb = e.target.closest('input[data-filter]');
+      if(!cb) return;
+      const k = filterKey(label, cb.value);
+      if(cb.checked) activeFilters[label].add(k); else activeFilters[label].delete(k);
+      cb.closest('.filter-opt').classList.toggle('checked', cb.checked);
+      updateFilterCounts();
+      updateFilterAvailability();
+      renderFilterChips();
+      renderGrid();
     });
 
     if(FILTER_SEARCHABLE.has(label)){
@@ -4768,7 +4834,7 @@ function renderFilterChips(){
       + '<span class="chip-v"></span><span class="chip-x" aria-hidden="true">&times;</span>';
     chip.querySelector('.chip-v').textContent = opt.querySelector('.lbl').textContent;
     chip.title = 'Remove filter';
-    chip.addEventListener('click', () => { cb.checked = false; cb.dispatchEvent(new Event('change')); });
+    chip.addEventListener('click', () => { cb.checked = false; cb.dispatchEvent(new Event('change', { bubbles: true })); });
     wrap.appendChild(chip);
   });
   gridColFilters.forEach((cf, f) => {
@@ -4837,7 +4903,8 @@ function updateFilterAvailability(){
       row.classList.toggle('unavail', !ok && drivenByOthers);
       row.classList.toggle('disabled', !ok && !drivenByOthers);
       cb.disabled = !ok && !drivenByOthers;
-      row.title = (!ok && !drivenByOthers) ? 'No items with this code in the current data' : '';
+      const tip = !ok && !drivenByOthers ? 'No items with this code in the current data' : '';
+      if(row.title !== tip) row.title = tip;
     });
   });
 }

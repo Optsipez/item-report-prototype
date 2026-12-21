@@ -460,6 +460,11 @@ body.view-dashboard .main{margin-left:0;padding-left:var(--sp-7);}
 #poDataRoot .vendor-total-row td{background:var(--i-50);color:var(--i-800);border-top:1px solid var(--i-200);border-bottom:2px solid var(--i-200);}
 #poDataRoot .grand-total-row td{background:var(--s-800);color:#fff;border-color:var(--s-800);font-size:var(--fs-md);padding-top:12px;padding-bottom:12px;}
 .dash-table th.item{width:54%;}
+/* long tables (lazyRows): the hidden row that keeps the widths, and the stand-ins for rows off screen */
+tr.lazy-size{visibility:collapse;}
+table.grid tbody tr.row-wait{display:none;}
+table.grid tbody tr.row-wait.row-size{display:table-row;visibility:collapse;}
+tr.lazy-rows > td{border:0!important;background:none!important;padding:0!important;}
 .dash-table td.po,.dash-table th.po{max-width:none;overflow:visible;text-overflow:clip;white-space:nowrap;width:1%;padding-right:14px;}
 .dash-table td.vcode,.dash-table th.vcode{max-width:none;overflow:visible;text-overflow:clip;white-space:nowrap;width:1%;padding-right:14px;}
 .dash-table th.vend{width:24%;}
@@ -2228,12 +2233,7 @@ table.grid tbody td.fz-range{box-shadow:none;transition:box-shadow var(--t-med);
 .filter-block:nth-child(6){animation-delay:.15s}
 .filter-block:nth-child(7){animation-delay:.18s}
 
-/* grid — soft pulse on (re)render: sort / filter / collapse */
-table.grid tbody tr{animation:rowFade .16s ease both;}
-/* ...except on a sort/group render, where the FLIP slide (app.js) drives
-   `transform` on these same rows itself — running both at once caused the
-   two to fight over that property and jitter. */
-table.grid tbody tr.no-entrance{animation:none;}
+/* no fade-in on the grid's rows: 200 animated rows made the browser redo the whole table (21-Dec-2026) */
 
 /* hover lifts */
 .metric-group{transition:box-shadow var(--t-med),transform var(--t-med),border-color var(--t-med);}
@@ -2903,7 +2903,7 @@ details[open] > .adm-acc-head .adm-acc-caret{transform:rotate(90deg);}
 .gal-head{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:var(--sp-3) 0 var(--sp-4);}
 #galChips .filter-chips{margin:0 0 var(--sp-4);}
 .gal-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:16px;padding-bottom:32px;}
-.gal-card{margin:0;background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden;display:flex;flex-direction:column;}
+.gal-card{margin:0;background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden;display:flex;flex-direction:column;content-visibility:auto;contain-intrinsic-size:auto 200px auto 390px;}   /* off-screen cards aren't drawn */
 .gal-pic{position:relative;aspect-ratio:1;background:#fff;border-bottom:1px solid var(--line);}
 .gal-pic img{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:contain;}
 .gal-nopic{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:var(--sunken);color:var(--ink-faint);font-size:12px;letter-spacing:.04em;text-transform:uppercase;}
