@@ -200,7 +200,7 @@ const ACC_TREE = [
       ['trading', 'How it’s trading'], ['rising', 'Rising'], ['falling', 'Falling'], ['landing', 'Landing soon'], ['expired', 'POs Expired'], ['bands', 'Discount banding tables'], ['export', 'Export to Excel buttons']],
     cols: () => typeof DASH_ACC_COLS === 'undefined' ? [] : DASH_ACC_COLS.map(([t, title, cols]) => ({ title, cols: cols.map(([k, l]) => ['dashboard.' + t + '.c.' + k, l]) }))
       .concat([{ title: 'Vendor names', cols: [['dashboard.vendorname', 'Vendor names (tables, filters, exports)']] }]) },
-  { k: 'simpim', label: 'SIM PIM', items: [['chart', 'Stock cover and balance graphs'], ['main', 'SIM PIM table'], ['vendorname', 'Vendor names (filters and headings)']],
+  { k: 'simpim', label: 'SIM PIM Summary', items: [['chart', 'Stock cover and balance graphs'], ['main', 'SIM PIM table'], ['vendorname', 'Vendor names (filters and headings)']],
     cols: () => [{ title: 'SIM PIM table columns', cols: [['simpim.main.c.stock.qty', 'Stock · Qty'], ['simpim.main.c.stock.cost', 'Stock · Cost'], ['simpim.main.c.onorder.qty', 'On order · Qty'], ['simpim.main.c.onorder.pocost', 'On order · PO Cost'], ['simpim.main.c.avgsalesmonth.qty', 'Avg sales / month · Qty'], ['simpim.main.c.avgsalesmonth.cogs', 'Avg sales / month · COGS'], ['simpim.main.c.consmattress.calculatedcogs', 'Cons + Mattress · Calculated COGS'], ['simpim.main.c.simmonths.qty', 'SIM · Qty'], ['simpim.main.c.simmonths.value', 'SIM · Value'], ['simpim.main.c.pimmonths.qty', 'PIM · Qty'], ['simpim.main.c.pimmonths.value', 'PIM · Value'], ['simpim.main.c.contribution.ofstock', 'Contribution · % of stock'], ['simpim.main.c.contribution.ofsales', 'Contribution · % of sales']] }] },
   { k: 'options', label: 'Option Count', items: [['vendorname', 'Vendor names (filters and headings)']],
     cols: () => [{ title: 'Columns', cols: [['options.table.c.stocksales.items', 'Items'], ['options.table.c.stocksales.soh', 'SOH'], ['options.table.c.stocksales.onorder', 'On order'], ['options.table.c.stocksales.avgsold', 'Avg sold'], ['options.table.c.stocksales.3mavg', '3M Avg'], ['options.table.c.options.avbloptions', 'Avbl options'], ['options.table.c.options.benchmark', 'Benchmark'], ['options.table.c.options.need', 'Need'], ['options.table.c.covermonths.sim3m', 'SIM@3M'], ['options.table.c.covermonths.sim', 'SIM'], ['options.table.c.covermonths.pim', 'PIM'], ['options.table.c.covermonths.baltoarrange', 'Bal Options 2 arrange']] },
@@ -648,7 +648,7 @@ function hideLoginOverlay(){
 function applyRoleClass(){
   const ns = document.getElementById('navSales');
   // the top bar has no room for the full "(Management)" on a laptop screen; the page title and Menu tile carry it
-  if(ns){ const m = CURRENT_ROLE && canSeeCogs(); ns.textContent = m ? 'Sales (Mgmt)' : 'Sales Dashboard'; ns.title = m ? 'Sales Dashboard (Management)' : ''; }
+  if(ns){ const m = CURRENT_ROLE && canSeeCogs(); ns.title = m ? 'Sales Dashboard (Management)' : ''; }
   document.body.classList.toggle('role-admin', CURRENT_ROLE === 'admin'); accApplyStyle(); }
 function updateTopbarUser(){
   const label = document.getElementById('topbarUserLabel');

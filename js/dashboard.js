@@ -109,6 +109,11 @@ function dashDate(iso){
 }
 const dashAsOf = () => new Date(DATA_AS_OF + 'T00:00:00');
 // Stock and sales/PO can come from different exports -- say both.
+// The one page header (21-Dec-2026): the page's name (the same as in the sidebar), a line on what it shows,
+// the data date, then the page's buttons. Static pages (index.html) carry the same markup with [data-asof].
+const dashHead = (title, sub, links) => '<div class="dash-hero"><div class="dash-title-block"><h1 class="dash-title">' + dashEsc(title) + '</h1>' +
+  '<p class="dash-meta">' + sub + '<span class="dash-meta-dot">·</span><span class="dash-asof">' + dashEsc(dashAsOfText()) + '</span></p></div>' +
+  (links ? '<div class="dash-links">' + links + '</div>' : '') + '</div>';
 const dashAsOfText = () => STOCK_AS_OF === DATA_AS_OF && SALES_AS_OF === DATA_AS_OF ? 'Data as of ' + dashDate(DATA_AS_OF)
   : SALES_AS_OF === STOCK_AS_OF ? 'Stock & sales as of ' + dashDate(STOCK_AS_OF) + ' · POs to ' + dashDate(DATA_AS_OF)
   : 'Stock as of ' + dashDate(STOCK_AS_OF) + ' · sales to ' + dashDate(SALES_AS_OF) + ' · POs to ' + dashDate(DATA_AS_OF);
@@ -641,7 +646,7 @@ function dashMoverTable(rows, up, total){
       '<td style="white-space:nowrap">' + [x.mrg, x.mrgPrev].map(m => m == null ? '—' : m.toFixed(2)).join(', ') + '</td></tr>'; }).join('') + '</tbody></table></div>' +
     // every item is in the table (it scrolls); the button only opens them in All Products
     '<div class="dash-card-btns"><button type="button" class="dash-btn ghost dash-more" data-movers="' + (up ? 'up' : 'down') + '">Open these ' + dashInt(total) + ' in All Products &rarr;</button>' +
-    '<button type="button" class="dash-btn ghost dash-xl" data-acc="dashboard.export" data-xl="' + (up ? 'up' : 'down') + '">Export to Excel</button></div>';
+    '<button type="button" class="dash-btn ghost btn-export dash-xl" data-acc="dashboard.export" data-xl="' + (up ? 'up' : 'down') + '">Export to Excel</button></div>';
 }
 /* Export to Excel for the Rising, Falling, Landing soon and POs Expired cards:
    exactly the rows the card lists (its filters and, for Landing soon, its Status
@@ -732,11 +737,7 @@ function renderPOPage(poNo){
       poCell('currency', '<td class="c">' + dashEsc(cur || '—') + '</td>') + poUnitCell(l, cur) + poCell('total', '<td>' + (fob && cur ? dashFmtMoney(value) : '—') + '</td>') + '</tr>';
   }).join('');
   root.innerHTML =
-    '<div class="item-header">' +
-      '<span class="code mono">' + dashEsc(poNo) + '</span>' +
-      (vendorName ? '<span class="desc">' + dashEsc(vendorName) + '</span>' : '') +
-      '<span class="tag mono">' + dashEsc(vendorCode) + '</span>' +
-    '</div>' +
+    dashHead('PO ' + poNo, 'Vendor ' + dashEsc(vendorCode) + (vendorName ? ' — ' + dashEsc(vendorName) : '')) +
     '<div class="dash-detail-head"><h3>Items on this PO <span>' + dashInt(lines.length) + ' lines</span></h3>' +
       '<button type="button" class="dash-btn" id="poOpenAll">Open in All Products &rarr;</button></div>' +
     '<div class="po-table-wrap"><table class="dash-table po-sheet"><thead>' +
@@ -855,7 +856,7 @@ function poWireDateBar(root){
   root.querySelectorAll('.dash-chips .chip[data-psr]').forEach(chip => chip.addEventListener('click', () => { poSearch = ''; renderPOData(); }));
   root.querySelectorAll('.dash-chips .chip[data-pst]').forEach(chip => chip.addEventListener('click', () => { poStatusPick = []; renderPOData(); }));
   // Registered before the Show me bar's own reset handler (which re-renders),
-  // so "Show everything" clears the dates and status too.
+  // so "Clear all" clears the dates and status too.
   const reset = root.querySelector('#dashReset');
   if(reset) reset.addEventListener('click', () => { poSearch = ''; poStatusPick = []; poStatusOpen = false; PO_DATE_FIELDS.forEach(f => { poDataDates[f.key] = null; }); });
   root.querySelectorAll('.dash-chips .chip[data-dk]').forEach(chip => chip.addEventListener('click', () => { poDataDates[chip.dataset.dk] = null; renderPOData(); }));
@@ -875,6 +876,7 @@ function poWireDateBar(root){
     text.addEventListener('blur', fromText);
     text.addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); fromText(); } });
     text.addEventListener('input', () => box.classList.remove('invalid'));
+    liveTyping(text, fromText, dateTyped, '.po-dates .date-field[data-dk="' + key + '"] .date-text');
     btn.addEventListener('click', () => {
       try { native.showPicker(); } catch(e){ try { native.focus(); native.click(); } catch(e2){} }
     });
@@ -1056,14 +1058,8 @@ function renderPOData(){
   };
   root.innerHTML =
     '<div class="dash-sticky">' +
-    '<div class="dash-hero">' +
-      '<div class="dash-hero-line">' +
-        '<span class="dash-date">PO Data</span>' +
-        '<h1 class="dash-greet">' + (poDataItem ? 'Open POs for ' + dashEsc(poDataItem) : 'Every open PO') + '</h1>' +
-        '<p class="dash-sub">' + dashInt(lines.length) + ' lines across ' + dashInt(poCount) + ' POs, ' + dashInt(vendorCodes.length) + ' vendors — grouped by vendor, then PO.</p>' +
-      '</div>' +
-      '<div class="dash-links"><button type="button" class="dash-btn ghost" id="poDataHeaderToggle">' + (poDataHeaderCollapsed ? 'Expand &#9662;' : 'Collapse &#9652;') + '</button></div>' +
-    '</div>' +
+    dashHead('PO Data', dashInt(lines.length) + ' lines across ' + dashInt(poCount) + ' POs, ' + dashInt(vendorCodes.length) + ' vendors, grouped by vendor, then PO',
+      '<button type="button" class="dash-btn ghost" id="poDataHeaderToggle">' + (poDataHeaderCollapsed ? 'Expand &#9662;' : 'Collapse &#9652;') + '</button>') +
     (poDataItem ? '<div class="po-item-bar"><span>Only item <b>' + dashEsc(poDataItem) + '</b>' + (itemOf ? ' · ' + dashEsc(itemOf['Description'] || '') + ' · PO Qty ' + dashInt(Number(itemOf['PO-Qty']) || 0) : '') + '</span>' +
         '<button type="button" class="dash-btn ghost filters-active-btn" id="poDataAll">Show all POs</button></div>'
       : poDataHeaderCollapsed ? '' : dashScopeBar(poDataScope, poDataVendorAmbiguous, { headless: true, multi: true, extra: poDateBar(statusCounts), chips: poDateChips(), listPrefix: 'po', anySet: poDatesSet(), baseItems: poDataItems() })) +
@@ -1097,6 +1093,19 @@ function renderPOData(){
 // opts.chips: extra chip HTML (PO Data's dates).
 const DASH_CHIP_LABELS = [['cat', 'Category'], ['dept', 'Department'], ['vendor', 'Vendor code'], ['range', 'Range Name'], ['group', 'Group Desc'], ['sub', 'Sub Group'], ['puda', 'PUDA Desc'], ['plan', 'Plan Code (CPC)'], ['event', 'Event'], ['life', 'Lifestyle'], ['pp', 'Price Point']];
 const dashChip = (attr, k, v) => '<button type="button" class="chip" ' + attr + ' title="Remove this filter"><span class="chip-k">' + k + '</span><span class="chip-v">' + dashEsc(v) + '</span><span class="chip-x">&times;</span></button>';
+// a multi-pick gets one chip per value; grp: the Display Filter too, where its switch isn't on screen
+const dashScopeChips = (scope, keys = DASH_CHIP_LABELS, grp) => (grp && scope.grp ? dashChip('data-k="grp" data-v="' + scope.grp + '"', 'Display Filter', CAT_GROUP_LABEL[scope.grp] || scope.grp) : '') +
+  keys.flatMap(([k, l]) => [].concat(scope[k] || []).map(v => dashChip('data-k="' + k + '" data-v="' + dashEsc(v) + '"', l, k === 'life' ? lifestyleLabel(v) : v))).join('');
+// The tags and Clear all of a tick-box bar, also where they show without the bar (Compare folded, Product Review)
+function dashWireChips(root, rerender, slot){
+  const reset = root.querySelector('#dashReset');
+  if(reset) reset.addEventListener('click', () => { dashMsOpen = null; slot.set({ ...DASH_SCOPE_DEFAULTS }); rerender(); });
+  root.querySelectorAll('.chip[data-k]').forEach(chip => chip.addEventListener('click', () => {
+    const k = chip.dataset.k, s = slot.get();
+    slot.set({ ...s, [k]: k === 'grp' ? '' : [].concat(s[k] || []).filter(v => v !== chip.dataset.v) });
+    rerender();
+  }));
+}
 // opts.multiPlan: Plan as tick boxes (several codes at once; scope.plan is
 // then an array) -- Trip Requirement. Only one such bar exists, so one open
 // flag; a click anywhere outside closes it.
@@ -1144,10 +1153,10 @@ const DASH_ATTR_KEYS = ['event', 'life', 'pp'];
 function dashScopeBar(scope = dashScope, amb = dashVendorAmbiguous, opts = {}){
   const show = k => !opts.only || opts.only.includes(k);   // opts.only: just these fields (Sales & Stock, the date-range popup)
   const chipKeys = (opts.attrOnly ? DASH_CHIP_LABELS.filter(([k]) => DASH_ATTR_KEYS.includes(k)) : opts.noAttr ? DASH_CHIP_LABELS.filter(([k]) => !DASH_ATTR_KEYS.includes(k)) : DASH_CHIP_LABELS).filter(([k]) => show(k));
-  // a multi-pick Plan gets one chip per code
-  const chips = chipKeys.flatMap(([k, l]) => [].concat(scope[k] || []).map(v => dashChip('data-k="' + k + '" data-v="' + dashEsc(v) + '"', l, k === 'life' ? lifestyleLabel(v) : v))).join('') + (opts.chips || '');
+  // opts.noChips: the page shows them elsewhere (Product Review)
+  const chips = opts.noChips ? '' : dashScopeChips(scope, chipKeys) + (opts.chips || '');
 
-  const reset = dashScopeIsSet(scope) || opts.anySet ? '<button type="button" class="dash-btn ghost filters-active-btn' + (opts.headless ? ' dash-scope-reset' : '') + '" id="dashReset">Show everything</button>' : '';
+  const reset = dashScopeIsSet(scope) || opts.anySet ? '<button type="button" class="dash-btn ghost filters-active-btn' + (opts.headless ? ' dash-scope-reset' : '') + '" id="dashReset">Clear all</button>' : '';
   // Cascading options: each field lists only the values found among the items
   // that pass every OTHER field's filter (so Category = Furniture narrows
   // Department, Vendor, Range... and vice versa). opts.baseItems limits the
@@ -1666,14 +1675,8 @@ function renderSimPim(){
   const CG = simCompute({ ...simScope, event: '', life: '', pp: '' }, [['chart_' + lvl[0], lvl[1], lvl[2]]]);
   root.innerHTML =
     '<div class="dash-sticky">' +
-    '<div class="dash-hero">' +
-      '<div class="dash-hero-line">' +
-        '<span class="dash-date">SIM PIM Summary</span>' +
-        '<h1 class="dash-greet">Stock &amp; orders in months of sales</h1>' +
-        '<p class="dash-sub">Pick a vendor and filters to drill down: the table shows the next level inside what you picked. <span class="dash-asof">' + dashEsc(dashAsOfText()) + '.</span></p>' +
-      '</div>' +
-      '<div class="dash-links"><button type="button" class="dash-btn ghost" id="simHeaderToggle">' + (simHeaderCollapsed ? 'Expand &#9662;' : 'Collapse &#9652;') + '</button></div>' +
-    '</div>' +
+    dashHead('SIM PIM Summary', 'Stock and orders in months of sales. The table shows the next level inside what you pick',
+      '<button type="button" class="dash-btn ghost" id="simHeaderToggle">' + (simHeaderCollapsed ? 'Expand &#9662;' : 'Collapse &#9652;') + '</button>') +
     (simHeaderCollapsed ? '' : dashScopeBar({ ...simScope, event: '', life: '', pp: '' }, simVendorAmbiguous, { headless: true, listPrefix: 'sim', vendorBox: true, multi: true, noAttr: true, subGroup: true,
       grpExtra: '<div class="dash-seg sim-basis" id="simBasisSeg" role="group" aria-label="Quantity or value">' + [['qty', 'Quantity', 'Graphs in units'], ['value', 'Value', 'Graphs at cost and COGS']].map(([v, l, t]) => '<button type="button" data-b="' + v + '" title="' + t + '" class="' + (simBasis === v ? 'on' : '') + '">' + l + '</button>').join('') + '</div>' + consSelect('simConsSel', simCons, 'Consignment + Mattress', 'Out (default): consignment items and the Mattress department are left out of stock, orders and sales. All: both count.') })) +
     '</div>' +
@@ -1719,6 +1722,7 @@ function renderSimPim(){
   const pr = root.querySelector('#simProRata');
   const commitPr = () => { const v = Number(pr.value), next = v > 0 ? Math.round(v * 1000) / 1000 : 1; if(next !== simProRata){ simProRata = next; renderSimPim(); } else pr.value = simProRata; };
   pr.addEventListener('change', commitPr);
+  liveTyping(pr, commitPr, v => Number(v) > 0);
   pr.addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); commitPr(); } });
 }
 /* ---------- Option Count (its own page, #options) ----------
@@ -1912,14 +1916,8 @@ function renderOptions(){
   const per = dashMonthLabel(C.from3) + ' – ' + dashMonthLabel(C.done);
   root.innerHTML =
     '<div class="dash-sticky">' +
-    '<div class="dash-hero">' +
-      '<div class="dash-hero-line">' +
-        '<span class="dash-date">Option Count</span>' +
-        '<h1 class="dash-greet">Options in stock and on order</h1>' +
-        '<p class="dash-sub">Pick filters to drill down: the table shows the next level inside what you picked. <span class="dash-asof">' + dashEsc(dashAsOfText()) + '.</span></p>' +
-      '</div>' +
-      '<div class="dash-links"><button type="button" class="dash-btn ghost" id="optHeaderToggle">' + (optHeaderCollapsed ? 'Expand &#9662;' : 'Collapse &#9652;') + '</button></div>' +
-    '</div>' +
+    dashHead('Option Count', 'Options in stock and on order. The table shows the next level inside what you pick',
+      '<button type="button" class="dash-btn ghost" id="optHeaderToggle">' + (optHeaderCollapsed ? 'Expand &#9662;' : 'Collapse &#9652;') + '</button>') +
     (optHeaderCollapsed ? '' : dashScopeBar(optScope, optVendorAmbiguous, { headless: true, listPrefix: 'opt', vendorBox: true, multi: true, subGroup: true, grpExtra: consSelect('optConsSel', optCons) })) +
     '</div>' +
     '<section class="dash-card wide tone-pos dash-bands"><h3>' + dashEsc(vName) + 'By ' + dashEsc(L ? L[1] : 'Item') +
@@ -2428,8 +2426,7 @@ function renderSalesSum(){
   const root = document.getElementById('ssumRoot');
   if(!root) return;
   root.innerHTML =
-    '<div class="dash-hero"><div class="dash-title-block"><h1 class="dash-title">Sales Summary</h1>' +
-      '<p class="dash-meta">' + (IS_OC ? 'OC Home' : '2XL Home') + ' monthly store sales summary<span class="dash-meta-dot">·</span><span class="dash-asof">' + dashEsc(dashAsOfText()) + '</span></p></div></div>' +
+    dashHead('Sales Summary', (IS_OC ? 'OC Home' : '2XL Home') + ' monthly store sales summary') +
     '<div class="band-period sales-controls"><label>Store<select id="salesSumStore"><option value="">Total</option>' +
       SALES_STORE_NAMES.map(([c, n]) => '<option value="' + c + '"' + (c === salesSumStore ? ' selected' : '') + '>' + dashEsc(n) + '</option>').join('') + '</select></label></div>' +
     salesSummaryMonthsHtml();
@@ -2831,8 +2828,7 @@ function cmpHtml(){
   const change = r => r.P && r.P.net > 0 ? (r.T.net / r.P.net - 1) * 100 : null;
   const signedPct = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(1) + '%';
   // Heading
-  const hero = '<div class="dash-hero"><div class="dash-title-block"><h1 class="dash-title">' + dashEsc(dimName) + ' vs ' + dashEsc(dimName) + '</h1>' +
-    '<p class="dash-meta">' + dashEsc(perText) + (hasEarlier ? ' against ' + dashEsc(vsLow) : '') + '<span class="dash-meta-dot">·</span><span class="dash-asof">' + dashEsc(dashAsOfText()) + '</span></p></div></div>';
+  const hero = dashHead('Compare', dashEsc(dimName) + ' vs ' + dashEsc(dimName) + ', ' + dashEsc(perText) + (hasEarlier ? ' against ' + dashEsc(vsLow) : ''));
   // Control bar: what, how much, when, against what. Filters stay folded away until asked for.
   const opt = (arr, cur) => arr.map(([v, l]) => '<option value="' + dashEsc(v) + '"' + (String(v) === String(cur) ? ' selected' : '') + '>' + dashEsc(l) + '</option>').join('');
   const seg = (id, arr, cur, off) => '<div class="dash-seg" id="' + id + '">' + arr.map(([v, l]) => '<button type="button" data-v="' + v + '" class="' + (v === cur ? 'on' : '') + '"' + (off && off(v) ? ' disabled' : '') + '>' + dashEsc(l) + '</button>').join('') + '</div>';
@@ -2848,7 +2844,7 @@ function cmpHtml(){
       '<label>Period<select id="cmpQuick">' + opt(quick.map(q => [q.k, q.l]).concat(qOn === 'custom' ? [['custom', 'Custom']] : []), qOn) + '</select></label>' +
       '<label>From<select id="cmpFrom">' + opt(monthOpts, cmp.from) + '</select></label><label>To<select id="cmpTo">' + opt(monthOpts, cmp.to) + '</select></label>' +
       '<label>Against<select id="cmpVs" title="Like for like: the same months last year. All: the whole of last year.">' + opt(CMP_VS, cmp.vs) + '</select></label></div>' +
-    (!cmp.filtersOpen && scopeOn.length ? '<p class="cmp-scope-note">Only: ' + dashEsc(scopeOn.join(' · ')) + '</p>' : '') + '</section>';
+    (!cmp.filtersOpen && scopeOn.length ? '<div class="filter-chips dash-chips">' + dashScopeChips(cmp.scope, DASH_CHIP_LABELS, true) + '<button type="button" class="dash-btn ghost filters-active-btn" id="dashReset">Clear all</button></div>' : '') + '</section>';
   const filters = cmp.filtersOpen ? dashScopeBar(cmp.scope, cmp.amb, { headless: true, multi: true, listPrefix: 'cmp', baseItems: ITEMS.concat(SALES_ONLY_ITEMS) }) : '';
   if(!D.vals.size) return hero + controls + filters + '<p class="dash-empty">No sales match these filters.</p>';
   // The answer in words, always on Net Sales
@@ -2876,7 +2872,7 @@ function cmpHtml(){
   // One scorecard per pick, biggest first, each with this period against the earlier one
   const avail = ranked.filter(([v]) => !picks.some(p => p.v === v)).slice(0, 3000);
   const addRow = '<div class="cmp-list-add">' + (picks.length < CMP_MAX ? '<input id="cmpAdd" list="cmpAddList" placeholder="Add a ' + dashEsc(dimName) + '…" autocomplete="off"><datalist id="cmpAddList">' + avail.map(([v]) => '<option value="' + dashEsc(cmpLabel(v, D)) + '">').join('') + '</datalist>' : '<span class="cmp-add-k">' + CMP_MAX + ' at most</span>') +
-    '<button type="button" class="dash-btn ghost" id="cmpTop">Top ' + CMP_MAX + '</button>' + (picks.some(p => p.added) ? '<button type="button" class="dash-btn ghost filters-active-btn" id="cmpClear" title="Take off the ones you added; the top ' + CMP_MAX + ' stay">Clear</button>' : '') + '</div>';
+    '<button type="button" class="dash-btn ghost" id="cmpTop">Top ' + CMP_MAX + '</button>' + (picks.some(p => p.added) ? '<button type="button" class="dash-btn ghost filters-active-btn" id="cmpClear" title="Take off the ones you added; the top ' + CMP_MAX + ' stay">Remove added</button>' : '') + '</div>';
   // One slim row per pick, so all ten sit level with the chart; the rank turns into × on hover to remove it
   const card = (r, i) => {
     const delta = showVs && r.total != null && r.prevTotal != null ? (ratio ? r.total - r.prevTotal : r.prevTotal > 0 ? (r.total / r.prevTotal - 1) * 100 : null) : null;
@@ -2936,7 +2932,7 @@ function cmpHtml(){
   const gap = rows.length === 2 && !ratio && cmp.show !== 'growth' && cmp.show !== 'share' ? '<tr class="band-total"><td class="l">Gap: first less second</td>' + rows[0].vals.map((v, i) => num(v == null || rows[1].vals[i] == null ? null : v - rows[1].vals[i])).join('') + num(rows[0].total == null || rows[1].total == null ? null : rows[0].total - rows[1].total) + '<td colspan="' + colsAfter + '"></td></tr>' : '';
   const allRow = '<tr class="band-total sales-grand"><td class="l"><b>All ' + dashEsc(dimName) + 's in the filter</b></td>' + all.vals.map(num).join('') + tail(all, null, null, true) + '</tr>';
   const totalHead = cmp.show === 'perday' ? 'Per day' : cmp.show === 'share' ? 'Share' : cmp.show === 'growth' ? 'Growth' : 'Total';
-  const table = '<section class="dash-card wide tone-pos dash-bands"><h3>The numbers <span>' + dashEsc(mName) + (cmp.show === 'value' ? '' : ', ' + dashEsc(showName.toLowerCase())) + ' · darker cell: the row’s stronger period</span><button type="button" class="dash-btn ghost cmp-export" id="cmpExport" data-acc="compare.export">Export to Excel</button></h3>' +
+  const table = '<section class="dash-card wide tone-pos dash-bands"><h3>The numbers <span>' + dashEsc(mName) + (cmp.show === 'value' ? '' : ', ' + dashEsc(showName.toLowerCase())) + ' · darker cell: the row’s stronger period</span><button type="button" class="dash-btn ghost btn-export cmp-export" id="cmpExport" data-acc="compare.export">Export to Excel</button></h3>' +
     '<div class="band-wrap"><table class="dash-table band-table sales-table cmp-table"><thead><tr><th class="l">' + dashEsc(dimName) + '</th>' + labels.map(l => '<th>' + dashEsc(l) + '</th>').join('') + '<th class="band-split">' + totalHead + '</th>' + (showVs ? '<th>Earlier</th><th>Change</th>' : '') + (cmpCol('share') ? '<th>Share of Net</th>' : '') + (cmpCol('margin') ? '<th>Margin %</th>' : '') + (hasStock && cmpCol('stock') ? '<th>Stock cost</th><th>SIM</th>' : '') + (cmpCol('best') ? '<th>Best in</th>' : '') + '</tr></thead><tbody>' + body + gap + allRow + '</tbody></table></div>' +
     '<p class="band-period-note sales-foot">Sales are held by month, so there is no true day-by-day: Per day is the period’s figure ÷ its days.' + (partial ? ' * ' + MONTHS[cmpPartial() % 12] + ' runs to ' + dashEsc(dashDate(SALES_AS_OF)) + (cmpLy() >= 0 ? '; like for like puts it against ' + MONTHS[cmpPartial() % 12] + ' last year to ' + dashEsc(dashDate(SALES_LY_TO)) + '.' : ', so compare it on Per day.') : '') + ' Margin leaves consignment sales out, values keep them in.' + (hasStock ? ' SIM: months of stock at the last 3 complete months’ COGS, as on SIM PIM.' : '') + (isStore ? ' Store sales are held by department, so only KAF/WOS, Category and Department filters apply here.' : '') + '</p></section>';
   cmpExportData = { dimName, mName, perText, showName, labels, rows, all, showVs, wins, margin };
@@ -2969,14 +2965,14 @@ function cmpExport(){
 }
 function cmpAddPick(v){
   const used = cmp.picks.map(p => p.slot);
-  // added: picked by hand, the only ones Clear takes off (the top 10 stay)
+  // added: picked by hand, the only ones Remove added takes off (the top 10 stay)
   cmp.picks.push({ v, slot: CMP_COLORS.findIndex((_, i) => !used.includes(i)), added: true });
   cmp.auto = false;
 }
 function cmpWire(root){
   const $ = id => root.querySelector('#' + id);
   const set = (k, v) => { cmp[k] = v; renderCompare(); };
-  if(cmp.filtersOpen) dashWireScopeBar(root, renderCompare, CMP_SLOT);
+  if(cmp.filtersOpen) dashWireScopeBar(root, renderCompare, CMP_SLOT); else dashWireChips(root, renderCompare, CMP_SLOT);
   $('cmpFilters').addEventListener('click', () => set('filtersOpen', !cmp.filtersOpen));
   $('cmpDim').addEventListener('change', e => { cmp.dim = e.target.value; cmp.picks = []; cmp.auto = true; renderCompare(); });
   $('cmpMeasure').addEventListener('change', e => set('measure', e.target.value));
@@ -3005,7 +3001,11 @@ function cmpWire(root){
   const top = $('cmpTop');
   if(top) top.addEventListener('click', () => { cmp.auto = true; cmp.rankAt = 0; renderCompare(); });
   const rankIn = $('cmpRankAt');
-  if(rankIn) rankIn.addEventListener('change', () => { const n = Math.floor(Number(rankIn.value)); cmp.rankAt = n > 0 ? n : 0; cmp.auto = true; renderCompare(); });
+  if(rankIn){
+    const goRank = () => { const n = Math.max(0, Math.floor(Number(rankIn.value)) || 0); if(n === (cmp.rankAt || 0) && cmp.auto) return; cmp.rankAt = n; cmp.auto = true; renderCompare(); };
+    rankIn.addEventListener('change', goRank);
+    liveTyping(rankIn, goRank);
+  }
   const clear = $('cmpClear');
   if(clear) clear.addEventListener('click', () => { cmp.picks = cmp.picks.filter(p => !p.added); renderCompare(); });
   const earlier = $('cmpEarlier');
@@ -3096,10 +3096,9 @@ function renderSales(){
       ? '<label>Show<select id="salesStore"><option value="">All stores, then each store</option>' + SALES_STORE_NAMES.map(([c, n]) => '<option value="' + c + '"' + (c === salesStoreShow ? ' selected' : '') + '>' + dashEsc(n) + '</option>').join('') + '</select></label>'
       : '<div class="sales-ctl"><span>Show</span><div class="dash-seg" id="salesScopeSeg">' + Object.keys(SALES_SCOPES).map(k => '<button type="button" data-s="' + k + '" class="' + (k === salesScope ? 'on' : '') + '">' + dashEsc(SALES_SCOPES[k].label) + '</button>').join('') + '</div></div>';
   root.innerHTML =
-    '<div class="dash-hero"><div class="dash-title-block"><h1 class="dash-title">' + dashEsc(salesTitle()) + '</h1>' +
-      '<p class="dash-meta">' + (salesNoCogs() ? 'Sales and stock reports' : 'Sales, margin and stock reports') + '<span class="dash-meta-dot">·</span><span class="dash-asof">' + dashEsc(dashAsOfText()) + '</span></p></div>' +
-      '<button type="button" class="dash-btn ghost' + (salesIsClear() ? '" disabled' : ' filters-active-btn"') + ' id="salesClearAll"' + ' title="Reset every filter and choice on this dashboard">Clear</button></div>' +
-    '<div class="tabs sales-tabs" id="salesTabs">' + tabs.map(([k, l]) => '<button type="button" data-t="' + k + '" class="tab-btn' + (k === salesTab ? ' active' : '') + '">' + dashEsc(l) + '</button>').join('') + '</div>' +
+    dashHead(salesTitle(), salesNoCogs() ? 'Sales and stock reports' : 'Sales, margin and stock reports',
+      salesIsClear() ? '' : '<button type="button" class="dash-btn ghost filters-active-btn" id="salesClearAll" title="Reset every filter and choice on this dashboard">Clear all</button>') +
+    '<div class="tabs" id="salesTabs">' + tabs.map(([k, l]) => '<button type="button" data-t="' + k + '" class="tab-btn' + (k === salesTab ? ' active' : '') + '">' + dashEsc(l) + '</button>').join('') + '</div>' +
     '<div class="band-period sales-controls"><label>January to<select id="salesTo">' + MONTHS.slice(0, P.lastTo + 1).map((m, i) => '<option value="' + i + '"' + (i === P.to ? ' selected' : '') + '>' + m + '</option>').join('') +
       (P.runTo >= 0 ? '<option value="' + P.runTo + '"' + (P.to === P.runTo ? ' selected' : '') + '>' + MONTHS[P.runTo] + ' (till ' + dashEsc(dashDate(SALES_AS_OF)) + ')</option>' : '') + '</select></label>' +
     extra + '<span class="band-period-note">L-4-L: the same months in both years, every store' + (P.lyPart ? '; ' + MONTHS[P.to] + ' last year only to ' + dashEsc(dashDate(SALES_LY_TO)) : '') + '</span></div>' +
@@ -3130,7 +3129,8 @@ function renderSales(){
   root.querySelectorAll('#salesMgOn button').forEach(b => b.addEventListener('click', () => { salesMg.on = b.dataset.v; renderSales(); }));
   root.querySelectorAll('#salesMgYear button').forEach(b => b.addEventListener('click', () => { salesMg.last = b.dataset.v === '1'; renderSales(); }));
   root.querySelectorAll('#salesMgCons button').forEach(b => b.addEventListener('click', () => { salesMg.cons = b.dataset.v === '1'; renderSales(); }));
-  root.querySelector('#salesClearAll').addEventListener('click', salesClearAll);
+  const clearAll = root.querySelector('#salesClearAll');
+  if(clearAll) clearAll.addEventListener('click', salesClearAll);
   root.querySelectorAll('.sales-view').forEach(b => b.addEventListener('click', () => { salesSummaryView = b.dataset.view; renderSales(); }));
   const store = root.querySelector('#salesStore');
   if(store) store.addEventListener('change', () => { salesStoreShow = store.value; renderSales(); });
@@ -3207,15 +3207,10 @@ function renderDashboard(){
   const bandT = dashBandTables();
   root.innerHTML =
     '<div class="dash-sticky">' +
-    '<div class="dash-hero">' +
-      '<div class="dash-title-block">' +
-        '<h1 class="dash-title">Stock Dashboard</h1>' +
-        '<p class="dash-meta">' + dashEsc(dashSubtitle().replace(/\.$/, '')) + '<span class="dash-meta-dot">·</span><span class="dash-asof">' + dashEsc(dashAsOfText()) + '</span></p>' +
-      '</div>' +
-      // only Show everything turns orange; the two links stay calm (they still carry the filters)
-      '<div class="dash-links">' + (!dashHeaderCollapsed && (dashScopeIsSet() || dashBandPeriod.mode !== '3' || dashTicksSet()) ? '<button type="button" class="dash-btn ghost filters-active-btn" id="dashReset">Show everything</button>' : '') + '<a class="dash-btn ghost" href="#products">All Products &rarr;</a><a class="dash-btn ghost" href="#lookup">Item Lookup &rarr;</a>' +
-        '<button type="button" class="dash-btn ghost" id="dashHeaderToggle" title="' + (dashHeaderCollapsed ? 'Show the Show me bar and Needs attention tiles' : 'Hide the Show me bar and Needs attention tiles, keep just this line') + '">' + (dashHeaderCollapsed ? 'Expand &#9662;' : 'Collapse &#9652;') + '</button>' +
-      '</div></div>' +
+    // only Clear all turns orange; the two links stay calm (they still carry the filters)
+    dashHead('Stock Dashboard', dashEsc(dashSubtitle().replace(/\.$/, '')),
+      (!dashHeaderCollapsed && (dashScopeIsSet() || dashBandPeriod.mode !== '3' || dashTicksSet()) ? '<button type="button" class="dash-btn ghost filters-active-btn" id="dashReset">Clear all</button>' : '') + '<a class="dash-btn ghost" href="#products">All Products &rarr;</a><a class="dash-btn ghost" href="#lookup">Item Lookup &rarr;</a>' +
+        '<button type="button" class="dash-btn ghost" id="dashHeaderToggle" title="' + (dashHeaderCollapsed ? 'Show the Show me bar and Needs attention tiles' : 'Hide the Show me bar and Needs attention tiles, keep just this line') + '">' + (dashHeaderCollapsed ? 'Expand &#9662;' : 'Collapse &#9652;') + '</button>') +
     (dashHeaderCollapsed ? '' : '<p class="dash-scope-note dash-note">These filters apply to the whole dashboard.</p>' + dashScopeBar(dashScope, dashVendorAmbiguous, { headless: true, noReset: true, multi: true })) +
     '</div>' +
     // Only the title and filters stay pinned; Needs attention scrolls with the page
@@ -3243,7 +3238,7 @@ function renderDashboard(){
         (landing.length ? '<div class="dash-table-scroll"><table class="dash-table" data-cols="dashboard.landing"><thead><tr><th class="l po">PO</th><th class="l vend">Vendor</th><th>Units</th><th class="l dash-landing-st">Status</th><th>ETA</th></tr></thead><tbody>' +
           landing.map(p => '<tr class="dash-pick dash-po" data-po="' + dashEsc(p.po) + '" title="Show the items on this PO"><td class="l po"><b class="mono">' + dashEsc(p.po) + '</b></td><td class="l muted">' + dashEsc(vname(p.vendor)) + '</td><td>' + dashInt(p.units) + '</td><td class="l dash-landing-st">' + dashEsc(p.status) + '</td><td>' + dashEsc(dashDate(p.eta)) + ' <small>(' + (p.in < 0 ? -p.in + ' d ago' : p.in + ' d') + ')</small></td></tr>').join('') + '</tbody></table></div>' +
             '<div class="dash-card-btns"><button type="button" class="dash-btn ghost dash-more" data-list="soon">See all ' + dashInt(landing.length) + ' POs (' + dashInt(dashPOCodes(landing).size) + ' items) &rarr;</button>' +
-            '<button type="button" class="dash-btn ghost dash-xl" data-acc="dashboard.export" data-xl="soon">Export to Excel</button></div>'
+            '<button type="button" class="dash-btn ghost btn-export dash-xl" data-acc="dashboard.export" data-xl="soon">Export to Excel</button></div>'
           : '<p class="dash-empty">No POs for these filters.</p>') + '</section>' +
       '<section class="dash-card tone-warn" data-acc="dashboard.expired"><h3>POs Expired <span>still Pending, ETD before ' + dashEsc(dashDate(R.expiredCutoff)) + '</span></h3>' +
         (R.expired.length ? '<div class="dash-ticks">' + dashTickPick('est', 'Status', Object.keys(expSC).sort().map(k => [k, k, expSC[k]]), dashExpSt, 'All statuses') +
@@ -3251,7 +3246,7 @@ function renderDashboard(){
         (expired.length ? '<div class="dash-table-scroll"><table class="dash-table" data-cols="dashboard.expired"><thead><tr><th class="l po">PO</th><th class="l vend">Vendor</th><th class="l dash-landing-st">Status</th><th title="Logistics’ New ETD, else the Revised Ship Date, else the Ship Date">ETD</th><th title="Days since the ETD">Days</th><th>Units</th></tr></thead><tbody>' +
           expired.map(p => '<tr class="dash-pick dash-po" data-po="' + dashEsc(p.po) + '" title="Show the items on this PO"><td class="l po"><b class="mono">' + dashEsc(p.po) + '</b></td><td class="l">' + dashEsc(vcodeName(p.vendor)) + '</td><td class="l dash-landing-st">' + dashEsc(p.log) + '</td><td>' + dashEsc(dashDate(p.etd)) + '</td><td class="bad">' + (p.age > 0 ? p.age + ' d ago' : 'in ' + -p.age + ' d') + '</td><td>' + dashInt(p.units) + '</td></tr>').join('') + '</tbody></table></div>' +
             '<div class="dash-card-btns"><button type="button" class="dash-btn ghost dash-more" data-list="expired">See all ' + dashInt(expired.length) + ' POs (' + dashInt(dashPOCodes(expired).size) + ' items) &rarr;</button>' +
-            '<button type="button" class="dash-btn ghost dash-xl" data-acc="dashboard.export" data-xl="expired">Export to Excel</button></div>'
+            '<button type="button" class="dash-btn ghost btn-export dash-xl" data-acc="dashboard.export" data-xl="expired">Export to Excel</button></div>'
           : '<p class="dash-empty">' + (R.expired.length ? 'No POs for these filters.' : 'No Pending POs with an ETD more than 15 days ago.') + '</p>') + '</section>' +
       bandT.html +
     '</div>';
@@ -3315,6 +3310,7 @@ function renderDashboard(){
       renderDashboard();
     };
     inp.addEventListener('blur', commit);
+    liveTyping(inp, commit, v => v === '' || Number(v) > 0, '.dash-reorder-lim[data-lim="' + inp.dataset.lim + '"]');
     inp.addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); commit(); } });
   });
   const reorderLimClear = $('dashReorderLimClear');
@@ -3325,16 +3321,19 @@ function renderDashboard(){
     const commit = () => { const v = inp.value === '' ? NaN : Number(inp.value), next = v >= 0 ? v : DASH_MOVER_CUT_DEFAULT[k];
       if(next !== dashMoverCut[k]){ dashMoverCut[k] = next; renderDashboard(); } else inp.value = next; };
     inp.addEventListener('blur', commit);
+    liveTyping(inp, commit, v => v !== '' && Number(v) >= 0, '.dash-mover-cut[data-cut="' + k + '"]');
     inp.addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); commit(); } });
   });
   const reorderRecoveryInput = $('dashReorderRecoveryInput');
   if(reorderRecoveryInput){
     const commitReorderRecovery = () => {
-      const v = Number(reorderRecoveryInput.value);
-      dashReorderRecoveryPct = v >= 0 ? v : 30;
+      const v = Number(reorderRecoveryInput.value), next = v >= 0 ? v : 30;
+      if(next === dashReorderRecoveryPct) return;
+      dashReorderRecoveryPct = next;
       renderDashboard();
     };
     reorderRecoveryInput.addEventListener('blur', commitReorderRecovery);
+    liveTyping(reorderRecoveryInput, commitReorderRecovery, v => v !== '' && Number(v) >= 0);
     reorderRecoveryInput.addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); commitReorderRecovery(); } });
   }
   // Every item (any plan code still shown in the app, ignoring Show me)
@@ -3357,7 +3356,7 @@ function renderDashboard(){
   // re-render throws partway through (e.g. $('dashDept').addEventListener
   // on null) and never reaches the toggle's own re-wiring below it,
   // silently breaking the second click.
-  // Show everything also puts the banding period back to the last 3 months --
+  // Clear all also puts the banding period back to the last 3 months --
   // registered first, since the scope bar's own reset handler re-renders.
   const resetBtn = $('dashReset');
   if(resetBtn) resetBtn.addEventListener('click', () => { dashBandPeriod = { mode: '3', from: null, to: null }; Object.values(DASH_TICKS).forEach(([, set]) => set([])); dashLandOpen = null; });
@@ -3399,12 +3398,7 @@ function dashWireScopeBar(root, rerender, slot){
       panel.scrollTop = dashMsScroll;
     }
     root.querySelectorAll('#dashGrpSeg button').forEach(b => b.addEventListener('click', e => { e.preventDefault(); setKey('grp', b.dataset.g); }));
-    const reset = $('dashReset');
-    if(reset) reset.addEventListener('click', () => { dashMsOpen = null; slot.set({ ...DASH_SCOPE_DEFAULTS }); rerender(); });
-    root.querySelectorAll('.dash-chips .chip[data-k]').forEach(chip => chip.addEventListener('click', () => {
-      const cur = [].concat(slot.get()[chip.dataset.k] || []);
-      setKey(chip.dataset.k, cur.filter(v => v !== chip.dataset.v));
-    }));
+    dashWireChips(root, rerender, slot);
     return;
   }
   const change = () => {
@@ -3533,21 +3527,27 @@ function renderCpcFix(){
   all.forEach(r => { const k = cpcKind(r); cnt[k] = (cnt[k] || 0) + 1; });
   const rows = cpcRows();
   root.innerHTML =
-    '<div class="dash-hero"><div class="dash-hero-line">' +
-      '<span class="dash-date">CPC Corrections</span>' +
-      '<h1 class="dash-greet">Items whose CPC should change</h1>' +
-      '<p class="dash-sub">N with stock becomes A · B with stock becomes U · H or D with low stock (' + (IS_OC ? '1 to 6 Furniture / Kids Furniture, 1 to 14 Homeware / other Kids' : '1 to 6 Furniture / Kids Furniture, 1 to 14 Accessory / other Kids, 1 to 4 Mattress') + ') becomes U · D, H or U with no stock becomes B, or ? when a PO is still open (check it). ' + (IS_OC ? 'W and S are left out. ' : 'WOS and SAPSA are left out. ') +
-        'SOH is the app\'s SOH, a negative location counted as 0; PO Qty is IT\'s pending order qty. <span class="dash-asof">' + dashEsc(dashAsOfText()) + '.</span></p>' +
-    '</div></div>' +
+    dashHead('CPC Corrections', 'Items whose CPC should change') +
+    '<p class="dash-sub cpc-rules">N with stock becomes A · B with stock becomes U · H or D with low stock (' + (IS_OC ? '1 to 6 Furniture / Kids Furniture, 1 to 14 Homeware / other Kids' : '1 to 6 Furniture / Kids Furniture, 1 to 14 Accessory / other Kids, 1 to 4 Mattress') + ') becomes U · D, H or U with no stock becomes B, or ? when a PO is still open (check it). ' + (IS_OC ? 'W and S are left out. ' : 'WOS and SAPSA are left out. ') +
+      'SOH is the app\'s SOH, a negative location counted as 0; PO Qty is IT\'s pending order qty.</p>' +
     '<section class="dash-card wide cpc-card"><div class="band-period">' +
       '<div class="dash-seg" id="cpcSeg">' + CPC_FIX_KINDS.map(([k, l]) => '<button type="button" data-k="' + k + '"' + (cpcPick === k ? ' class="on"' : '') + '>' + dashEsc(l) + ' <span class="cpc-n">' + dashInt(k ? cnt[k] || 0 : all.length) + '</span></button>').join('') + '</div>' +
       '<input type="search" id="cpcSearch" class="cpc-search" placeholder="Item code or description…" autocomplete="off" value="' + dashEsc(cpcSearch) + '">' +
-      '<button type="button" class="dash-btn" id="cpcExport">Export to Excel</button></div>' +
-      '<div class="dash-table-scroll cpc-scroll"><table class="dash-table cpc-table"><thead><tr><th class="l">Category</th><th class="l">Department</th><th class="l">SKU</th><th class="l">Description</th>' +
+      '<button type="button" class="dash-btn ghost btn-export" id="cpcExport">Export to Excel</button></div>' +
+      '<div id="cpcChips"></div><div class="dash-table-scroll cpc-scroll"><table class="dash-table cpc-table"><thead><tr><th class="l">Category</th><th class="l">Department</th><th class="l">SKU</th><th class="l">Description</th>' +
         '<th>Navision Qty</th><th>SOH</th><th>PO Qty</th><th class="c">CPC</th><th class="c">Corrected CPC</th></tr></thead>' +
         '<tbody id="cpcBody">' + cpcBodyHtml(rows) + '</tbody></table></div></section>';
   root.querySelectorAll('#cpcSeg [data-k]').forEach(b => b.addEventListener('click', () => { cpcPick = b.dataset.k; renderCpcFix(); }));
-  root.querySelector('#cpcSearch').addEventListener('input', e => { cpcSearch = e.target.value; root.querySelector('#cpcBody').innerHTML = cpcBodyHtml(cpcRows()); });
+  const box = root.querySelector('#cpcSearch'), tags = root.querySelector('#cpcChips');
+  const search = () => {
+    cpcSearch = box.value; root.querySelector('#cpcBody').innerHTML = cpcBodyHtml(cpcRows());
+    tags.innerHTML = !cpcSearch.trim() && !cpcPick ? '' : '<div class="filter-chips dash-chips">' + (cpcPick ? dashChip('data-c="pick"', 'Show', (CPC_FIX_KINDS.find(k => k[0] === cpcPick) || [])[1]) : '') +
+      (cpcSearch.trim() ? dashChip('data-c="q"', 'Search', cpcSearch.trim()) : '') + '<button type="button" class="dash-btn ghost filters-active-btn" data-c="all">Clear all</button></div>';
+  };
+  box.addEventListener('input', search);
+  tags.addEventListener('click', e => { const c = e.target.closest('[data-c]'); if(!c) return;
+    if(c.dataset.c !== 'q') cpcPick = ''; if(c.dataset.c !== 'pick') cpcSearch = ''; renderCpcFix(); });
+  search();
   root.querySelector('#cpcExport').addEventListener('click', () => withExportPassword(() => {
     const list = cpcRows(), label = (CPC_FIX_KINDS.find(k => k[0] === cpcPick) || CPC_FIX_KINDS[0])[1];
     downloadXlsx('CPC Corrections ' + STOCK_AS_OF + '.xlsx', 'CPC Corrections', { title: 'CPC Corrections',
@@ -3558,6 +3558,7 @@ function renderCpcFix(){
   }));
 }
 
+document.querySelectorAll('[data-asof]').forEach(e => { e.textContent = dashAsOfText(); });   // the pages whose header sits in index.html
 // Restore whatever the URL points at -- here rather than in app.js because
 // this is the last script to load, so every view's renderer now exists.
 // Not for the admin, whose console covers the app: drawing a page behind it only slows a business switch.

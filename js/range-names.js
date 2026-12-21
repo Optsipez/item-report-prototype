@@ -143,7 +143,7 @@ function rnRender(){
   const keepConf = conf ? conf.value : '', focus = document.activeElement && document.activeElement.id;
   const checking = rnState.step === 'checking', biz = IS_OC ? 'OC Home' : '2XL';
   root.innerHTML =
-    '<header class="rn-head"><div><h1>Range Name Checker</h1><p>Check availability before assigning a new range name to a product.</p></div>' +
+    '<header class="rn-head"><div class="dash-title-block"><h1 class="dash-title">Range Name Checker</h1><p class="dash-meta">Check availability before assigning a new range name to a product.</p></div>' +
       '<span class="rn-biz" title="2XL and OC Home keep separate registers">' + biz + ' register</span></header>' +
     '<section class="rn-card rn-checkcard" aria-labelledby="rnCheckH">' +
       '<div class="rn-main"><h2 id="rnCheckH">Check name availability</h2>' +
@@ -274,8 +274,11 @@ function rnListHtml(){
       '<div class="rn-field rn-search"><label for="rnQ">Search</label><span class="rn-q"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10.5 10.5l3.5 3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>' +
         '<input id="rnQ" type="search" placeholder="Search range names" value="' + rnEsc(f.q) + '"></span></div>' +
       rnDateBox('from', 'Added from') + rnDateBox('to', 'Added to') +
-      (filtered ? '<button type="button" id="rnClear" class="rn-btn ghost">Clear filters</button>' : '') +
-    '</div>' + content + '</section>';
+      (filtered ? '<button type="button" id="rnClear" class="rn-btn filters-active-btn">Clear all</button>' : '') +
+    '</div>' + (filtered ? '<div class="filter-chips rn-chips">' +
+      [['q', 'Search', f.q.trim()], ['from', 'Added from', f.from && rnDates.from], ['to', 'Added to', f.to && rnDates.to],
+        ['by', 'Added by', rnColf.size && [...rnColf.get('by').keep].join(', ')], ['dup', 'Show', f.dup && 'Duplicates']]
+        .filter(c => c[2]).map(([k, l, v]) => dashChip('data-rnf="' + k + '"', l, v)).join('') + '</div>' : '') + content + '</section>';
 }
 
 // redraw just the register (filters, sort, page) and wire it again
@@ -359,6 +362,7 @@ function rnWire(){
       if(iso === rnFilter[k] && txt === t.defaultValue) return;   // nothing new (Enter, then the change event)
       rnFilter[k] = iso; rnDates[k] = txt; rnPage = 0; setTimeout(() => relist(true)); };
     t.oninput = () => { rnDates[k] = t.value; };   // kept if the 10-second sync redraws the page mid-typing
+    liveTyping(t, () => commit(t.value), dateTyped);
     t.onchange = () => commit(t.value);
     t.onkeydown = e => { if(e.key === 'Enter'){ e.preventDefault(); commit(t.value); } };
     $('rnC' + k).onclick = () => { try { n.showPicker(); } catch(e){ n.focus(); n.click(); } };
@@ -371,6 +375,9 @@ function rnWire(){
     b.onkeydown = e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); open(e); } };
   });
   if($('rnDup')) $('rnDup').onclick = () => { rnFilter.dup = !rnFilter.dup; rnPage = 0; relist(); if($('rnDup')) $('rnDup').focus(); };
+  document.querySelectorAll('#rangeRoot [data-rnf]').forEach(c => c.onclick = () => { const k = c.dataset.rnf;
+    if(k === 'by') rnColf.clear(); else if(k === 'dup') rnFilter.dup = false; else { rnFilter[k] = ''; if(k !== 'q') rnDates[k] = ''; }
+    rnPage = 0; relist(); });
   if($('rnClear')) $('rnClear').onclick = () => { rnFilter = { q: '', from: '', to: '', dup: false }; rnDates = { from: '', to: '' }; rnColf.clear(); rnPage = 0; relist(); $('rnQ').focus(); };
   // the table no longer scrolls inside itself, so a new page starts from the register's top if that is off screen
   const toTop = () => { const r = $('rnRegister'); if(r.getBoundingClientRect().top < 0) r.scrollIntoView({ block: 'start' }); };

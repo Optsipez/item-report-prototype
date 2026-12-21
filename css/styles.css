@@ -300,15 +300,8 @@ body.view-dashboard .rail, body.view-dashboard .rail-resizer{display:none;}
 body.view-dashboard .main{margin-left:0;padding-left:var(--sp-7);}
 .topbar .brand{cursor:pointer;}
 .dash{max-width:clamp(1240px,62vw,1900px);margin:0 auto;}
-/* Date, greeting and subtitle used to stack as three lines; now a single
-   row (.dash-hero-line) so the whole hero takes one line's height instead
-   of three -- saves real vertical space, especially now the header sits
-   flush with the topbar with no breathing room to spare (see .dash-sticky).
-   Wraps on narrow screens via flex-wrap rather than forcing an overflow. */
+/* Every page's header: title over one quiet line, its buttons on the right (dashHead in dashboard.js) */
 .dash-hero{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-5);margin:var(--sp-3) 0 var(--sp-5);}
-.dash-hero-line{display:flex;align-items:baseline;gap:var(--sp-3);flex-wrap:wrap;min-width:0;}
-.dash-date{font-size:var(--fs-2xs);text-transform:uppercase;letter-spacing:.12em;color:var(--primary);font-weight:600;white-space:nowrap;}
-.dash-greet{margin:0;font-size:18px;line-height:1.3;letter-spacing:-.01em;font-weight:650;color:var(--ink);white-space:nowrap;}
 .dash-sub{margin:0;font-size:var(--fs-sm);color:var(--ink-soft);}
 .dash-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--sp-4);margin-bottom:var(--sp-5);}
 .dash-kpi{--kpi-accent:var(--primary);position:relative;overflow:hidden;display:flex;flex-direction:column;gap:2px;padding:var(--sp-4) var(--sp-5);background:var(--panel);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:0 1px 2px rgba(15,23,42,.04),0 10px 26px -16px rgba(15,23,42,.2);}
@@ -492,7 +485,7 @@ body.view-dashboard .main{margin-left:0;padding-left:var(--sp-7);}
 .dash-card-btns{display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-top:var(--sp-3);align-self:flex-start;}
 .dash-card-btns .dash-more{margin-top:0;}
 /* One shared "a filter is on somewhere" flag, reused on the dashboard's own
-   quick links/Show everything and on All Products' toolbar/Clear all --
+   Clear all and on All Products' Clear all --
    deliberately the same loud amber on every button it's applied to,
    regardless of that button's own normal look, so it can't blend in and get
    missed (a filtered page reading as "no data" is the actual failure mode
@@ -520,7 +513,7 @@ body.view-dashboard .main{margin-left:0;padding-left:var(--sp-7);}
    that when the field count doesn't divide evenly. */
 .dash-scope-head{flex-basis:100%;display:flex;align-items:center;gap:var(--sp-3);margin-bottom:4px;}
 .dash-scope-t{font-size:var(--fs-2xs);text-transform:uppercase;letter-spacing:.08em;font-weight:700;color:var(--ink-faint);}
-/* "Show everything" is a plain .dash-btn everywhere else it's reused (full
+/* "Clear all" is a plain .dash-btn everywhere else it's reused (full
    size, matches the All Products/Item Lookup hero buttons) -- here it sits
    inline with the small uppercase "Show me" label, so the usual size reads
    oversized next to it. Scoped down just in this one spot. */
@@ -542,9 +535,6 @@ body.view-dashboard .main{margin-left:0;padding-left:var(--sp-7);}
 .dash-grp-k{font-size:var(--fs-2xs);text-transform:uppercase;letter-spacing:.05em;font-weight:600;color:var(--ink-faint);}
 .cat-seg button{padding:7px 12px;}
 .dash-scope .cat-seg button{padding:8px 12px;}
-#lookupCatSeg{margin:0 0 var(--sp-4);flex-shrink:0;}
-#lookupCatSeg button{flex:1;}
-#lookupCatSeg.cat-seg{display:flex;}
 .dash-scope select,.dash-scope input{
   width:100%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:8px 10px;font-size:var(--fs-base);font-family:inherit;color:var(--ink);text-transform:none;letter-spacing:0;font-weight:500;
   border:1px solid var(--line-strong);border-radius:var(--r-sm);background:var(--panel);
@@ -716,9 +706,9 @@ table.grid td.img-cell .item-thumb, table.grid td.img-cell .trip-photo-ph{width:
 @media (max-width:1100px){.pr-kpis{grid-template-columns:repeat(3,minmax(0,1fr));}}
 .pr-controls{margin-bottom:var(--sp-2);}
 .pr-sel{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 var(--sp-3);}
-.pr-sel span{display:inline-flex;align-items:baseline;gap:6px;padding:4px 10px;border:1px solid var(--line);border-radius:999px;background:var(--panel);font-size:var(--fs-sm);font-weight:600;color:var(--ink);}
-.pr-sel span i{font-style:normal;font-size:var(--fs-2xs);font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--ink-faint);}
-.pr-sel span:first-child{border-color:var(--primary);}
+.pr-sel .pr-fact{display:inline-flex;align-items:baseline;gap:6px;padding:4px 10px;border:1px solid var(--line);border-radius:999px;background:var(--panel);font-size:var(--fs-sm);font-weight:600;color:var(--ink);}
+.pr-sel .pr-fact i{font-style:normal;font-size:var(--fs-2xs);font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--ink-faint);}
+.pr-sel .pr-fact:first-child{border-color:var(--primary);}
 .pr-controls input[type=date]{padding:5px 8px;font:inherit;font-size:var(--fs-sm);font-weight:600;color:var(--ink);text-transform:none;letter-spacing:0;border:1px solid var(--line-strong);border-radius:var(--r-sm);background:var(--panel);}
 .pr-controls input[type=date]:focus{outline:none;border-color:var(--primary);box-shadow:var(--ring);}
 .pr-wrap th.dr-sort{cursor:pointer;user-select:none;}
@@ -845,22 +835,34 @@ table.grid td.img-cell .item-thumb, table.grid td.img-cell .trip-photo-ph{width:
 .rail-panel{display:none;}
 .rail-panel.active{display:flex;flex-direction:column;flex:1;min-height:0;overflow-y:auto;}
 
-.lookup-box{margin-bottom:var(--sp-6);}
-.lookup-box input{
-  width:100%;font-family:'IBM Plex Mono',monospace;font-size:13px;
-  padding:10px 12px;border:1px solid var(--line-strong);border-radius:var(--r-sm);
-  background:var(--panel);color:var(--ink);margin-bottom:var(--sp-2);
-  transition:border-color var(--t-fast),box-shadow var(--t-fast);
+/* Item Lookup: the same header and filter bar as every page; the matches drop down under the search box */
+#viewLookup > *{max-width:clamp(1500px,62vw,2000px);}
+.dash-scope.lookup-bar{position:relative;z-index:12;margin-bottom:var(--sp-5);}   /* its list over the pinned item header */
+.lookup-bar .cat-seg button{box-sizing:border-box;height:34px;padding:0 14px;}   /* as tall as the box beside it */
+.lookup-box{position:relative;flex:1 1 260px;max-width:620px;}
+.lookup-box label{margin-bottom:4px;}
+.result-list{
+  position:absolute;left:0;right:0;top:calc(100% + 4px);max-height:min(420px,60vh);overflow-y:auto;overscroll-behavior:contain;
+  background:var(--panel);border:1px solid var(--line-strong);border-radius:var(--r-sm);box-shadow:var(--sh-md);
 }
-.lookup-box input::placeholder{color:var(--ink-faint);}
-.lookup-box input:focus{outline:none;border-color:var(--primary);box-shadow:var(--ring);}
-.lookup-box button{
-  width:100%;background:var(--primary);color:var(--on-primary);border:1px solid var(--primary);
-  padding:10px 0;font-size:13px;font-weight:600;border-radius:var(--r-sm);cursor:pointer;
-  box-shadow:var(--sh-xs);
-  transition:background var(--t-fast),box-shadow var(--t-fast),transform var(--t-fast);
+.result-list[hidden]{display:none;}
+.result-row{
+  display:flex;gap:var(--sp-3);align-items:baseline;width:100%;padding:9px 12px;border:0;border-bottom:1px solid var(--line);background:none;
+  text-align:left;color:var(--ink);cursor:pointer;
 }
-.lookup-box button:hover{background:var(--primary-hover);border-color:var(--primary-hover);box-shadow:var(--sh-sm);}
+.result-row:last-child{border-bottom:none;}
+.result-row:hover,.result-row:focus-visible{background:var(--primary-weak);outline:none;}
+.result-row.selected{box-shadow:inset 3px 0 0 var(--primary);}
+.result-row .code{flex:none;min-width:64px;font-size:var(--fs-sm);font-weight:600;color:var(--primary-hover);font-variant-numeric:tabular-nums;}
+.result-row .desc{font-size:var(--fs-sm);color:var(--ink-soft);}
+.result-empty{padding:12px;font-size:var(--fs-sm);color:var(--ink-faint);}
+.lookup-gloss{position:relative;flex:none;}
+.lookup-gloss summary{list-style:none;}
+.lookup-gloss summary::-webkit-details-marker{display:none;}
+.lookup-gloss dl{position:absolute;right:0;top:calc(100% + 6px);z-index:13;width:300px;margin:0;padding:var(--sp-4);display:grid;grid-template-columns:auto 1fr;column-gap:var(--sp-3);row-gap:7px;
+  background:var(--panel);border:1px solid var(--line-strong);border-radius:var(--r-md);box-shadow:var(--sh-md);}
+.lookup-gloss dt{font-size:var(--fs-xs);font-weight:600;color:var(--primary-hover);white-space:nowrap;}
+.lookup-gloss dd{margin:0;font-size:var(--fs-xs);color:var(--ink-soft);}
 
 /* Login gate — see js/auth.js. Sits above everything (z-index above the
    sticky topbar at 40) so nothing of the app is visible until signed in.
@@ -984,7 +986,6 @@ table.matrix.pics-table th:last-child,table.matrix.pics-table td:last-child{text
 .refresh-note span{color:var(--ink-soft);}
 .refresh-note button{position:absolute;top:6px;right:8px;border:0;background:none;font-size:18px;line-height:1;color:var(--ink-faint);cursor:pointer;padding:4px;}
 .refresh-note button:hover{color:var(--ink);}
-.lookup-box button:active{transform:translateY(1px);box-shadow:none;}
 
 /* Primary launcher — full-screen (z-index just below .login-overlay: the
    two are mutually exclusive, but if that ever changed, the login gate
@@ -1084,27 +1085,6 @@ table.matrix.pics-table th:last-child,table.matrix.pics-table td:last-child{text
 }
 @keyframes primaryIn{from{opacity:0;transform:translateY(10px);}to{opacity:1;transform:none;}}
 
-.result-list{
-  border:1px solid var(--line);border-radius:var(--r-sm);
-  max-height:236px;overflow-y:auto;margin-bottom:var(--sp-6);background:var(--panel);
-}
-.result-row{
-  padding:9px 12px;border-bottom:1px solid var(--line);cursor:pointer;
-  display:flex;flex-direction:column;gap:2px;transition:background var(--t-fast);
-}
-.result-row:last-child{border-bottom:none;}
-.result-row:hover{background:var(--s-50);}
-.result-row.selected{background:var(--primary-weak);box-shadow:inset 3px 0 0 var(--primary);}
-.result-row .code{font-family:'IBM Plex Mono',monospace;font-size:var(--fs-sm);font-weight:600;color:var(--primary-hover);}
-.result-row.selected .code{color:var(--primary-hover);}
-.result-row .desc{font-size:12px;color:var(--ink-soft);}
-.result-empty{padding:16px 12px;font-size:var(--fs-sm);color:var(--ink-faint);}
-
-.legend{border-top:1px solid var(--line);padding-top:var(--sp-4);}
-.legend dl{margin:0;display:grid;grid-template-columns:auto 1fr;column-gap:var(--sp-3);row-gap:7px;}
-.legend dt{font-family:'IBM Plex Mono',monospace;font-size:var(--fs-2xs);font-weight:600;color:var(--primary);white-space:nowrap;}
-.legend dd{margin:0;font-size:var(--fs-xs);color:var(--ink-soft);}
-
 /* ---- Filters ---- */
 /* All 7 All Products filters share the rail's available height evenly (flex:1
    each) instead of stacking to whatever total height they naturally want —
@@ -1118,6 +1098,7 @@ table.matrix.pics-table th:last-child,table.matrix.pics-table td:last-child{text
   font-size:var(--fs-xs);font-weight:600;color:var(--ink);padding:5px 11px;cursor:pointer;
   transition:border-color var(--t-fast),color var(--t-fast),background var(--t-fast);
 }
+.clear-filters[hidden]{display:none;}
 .clear-filters:hover{border-color:var(--primary-line);color:var(--primary);background:var(--primary-weak);}
 /* The filters share the panel's height in exactly equal rows (a grid, so no leftover pixels
    push the panel into a stray few-pixel scroll), and never grow to fit their own option
@@ -1296,7 +1277,7 @@ html.page-scrolled .dash-sticky{border-bottom-color:var(--line-strong);box-shado
   display:flex;align-items:center;flex-wrap:wrap;gap:var(--sp-2) var(--sp-3);
   padding-bottom:var(--sp-4);margin-bottom:var(--sp-5);border-bottom:1px solid var(--line);
 }
-.item-header .code{font-family:'IBM Plex Mono',monospace;font-size:var(--fs-2xl);font-weight:600;color:var(--ink);letter-spacing:-.02em;}
+.item-header .code{font-size:var(--fs-2xl);font-weight:600;color:var(--ink);letter-spacing:-.02em;}
 .item-header .desc{font-size:var(--fs-lg);font-weight:500;color:var(--ink-soft);margin-right:var(--sp-2);}
 .item-header .tag{
   font-size:var(--fs-xs);font-weight:500;color:var(--ink-soft);
@@ -1305,7 +1286,7 @@ html.page-scrolled .dash-sticky{border-bottom-color:var(--line-strong);box-shado
 }
 .item-header .tag.plan{
   color:var(--primary-hover);border-color:var(--primary-line);background:var(--primary-weak);font-weight:600;
-  font-family:'IBM Plex Mono',monospace;letter-spacing:.02em;
+  letter-spacing:.02em;
 }
 .item-header #hVendor{margin-left:var(--sp-4);}
 .item-header .spacer{flex:1;}
@@ -1330,7 +1311,7 @@ html.page-scrolled .dash-sticky{border-bottom-color:var(--line-strong);box-shado
 }
 .metric-row{display:flex;justify-content:space-between;align-items:baseline;gap:var(--sp-3);padding:3.5px 0;font-size:var(--fs-base);}
 .metric-row .k{color:var(--ink-soft);}
-.metric-row .v{font-family:'IBM Plex Mono',monospace;font-weight:600;font-size:var(--fs-base);color:var(--ink);text-align:right;font-variant-numeric:tabular-nums;}
+.metric-row .v{font-weight:600;font-size:var(--fs-base);color:var(--ink);text-align:right;font-variant-numeric:tabular-nums;}
 /* Pricing carries the extra margin-% / margin-factor figures as a second
    column next to the original one (not stacked below — the box got wider,
    see .metrics-band, instead of taller), split by a vertical rule. Nudge
@@ -1346,17 +1327,14 @@ html.page-scrolled .dash-sticky{border-bottom-color:var(--line-strong);box-shado
 .v.highlight{background:var(--primary-weak);color:var(--primary-hover);padding:1px 7px;border-radius:var(--r-xs);}
 
 /* tabs */
-.tabs{display:flex;gap:var(--sp-1);border-bottom:1px solid var(--line);margin-bottom:0;}
-.tab-btn{
-  background:none;border:none;font-size:var(--fs-base);font-weight:500;color:var(--ink-soft);
-  padding:10px 14px;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px;
-  transition:color var(--t-fast),border-color var(--t-fast);
-}
-.tab-btn:hover{color:var(--ink);}
-.tab-btn.active{color:var(--primary-hover);font-weight:600;border-bottom-color:var(--primary);background:none;border-left:none;border-right:none;border-top:none;border-radius:0;}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:var(--sp-4);}   /* boxes (user, 1-Dec-2026): easier to spot than underlined text */
+.tab-btn{border:1px solid #cdd4de;border-radius:8px;background:#e7ebf1;color:var(--ink-soft);font-size:var(--fs-base);font-weight:600;padding:9px 18px;cursor:pointer;
+  box-shadow:0 1px 2px rgba(15,23,42,.06);transition:color var(--t-fast),border-color var(--t-fast),background var(--t-fast);}
+.tab-btn:hover{background:var(--s-0);border-color:var(--s-400);color:var(--ink);}
+.tab-btn.active{background:var(--primary);border-color:var(--primary);color:#fff;box-shadow:var(--sh-md);}
 .tab-panel{
-  display:none;border:1px solid var(--line);border-top:none;background:var(--panel);
-  padding:var(--sp-5);border-radius:0 0 var(--r-md) var(--r-md);box-shadow:var(--sh-sm);margin-top:0;
+  display:none;border:1px solid var(--line);background:var(--panel);
+  padding:var(--sp-5);border-radius:var(--r-md);box-shadow:var(--sh-sm);margin-top:0;
 }
 .tab-panel.active{display:block;}
 
@@ -1365,12 +1343,12 @@ html.page-scrolled .dash-sticky{border-bottom-color:var(--line-strong);box-shado
 .info-card dl{margin:0;display:grid;grid-template-columns:150px 1fr;row-gap:7px;}
 .info-card dt{font-size:var(--fs-base);color:var(--ink-soft);}
 .info-card dd{margin:0;font-size:var(--fs-base);font-weight:500;color:var(--ink);}
-.info-card dd.mono{font-family:'IBM Plex Mono',monospace;}
 
 table.matrix{width:100%;border-collapse:collapse;font-size:var(--fs-base);font-variant-numeric:tabular-nums;}
 table.matrix th, table.matrix td{padding:8px 10px;text-align:right;border-bottom:1px solid var(--line);}
 table.matrix th{font-size:var(--fs-2xs);text-transform:uppercase;letter-spacing:.05em;color:var(--ink-faint);font-weight:600;border-bottom:1px solid var(--line-strong);background:var(--sunken);}
 table.matrix td:first-child, table.matrix th:first-child{text-align:left;font-family:'IBM Plex Mono',monospace;font-weight:600;color:var(--ink);}
+#viewLookup table.matrix :is(th,td):first-child{font-family:inherit;}
 table.matrix tbody tr:hover td{background:var(--s-25);}
 table.matrix tr:last-child td{border-bottom:none;}
 table.matrix td.zero{color:var(--ink-faint);}
@@ -1415,7 +1393,7 @@ table.branch-matrix th.branch-sno, table.branch-matrix td.branch-sno{
    the same left-align/mono/bold treatment table.matrix normally gives
    whatever its first column is. */
 table.branch-matrix th:nth-child(2), table.branch-matrix td:nth-child(2){
-  text-align:left;font-family:'IBM Plex Mono',monospace;font-weight:600;color:var(--ink);
+  text-align:left;font-weight:600;color:var(--ink);
 }
 table.branch-matrix th.branch-month, table.branch-matrix td.branch-month{
   font-size:13px;padding-left:8px;padding-right:8px;white-space:nowrap;
@@ -1708,7 +1686,6 @@ table.grid tbody tr.row-item td.wk-cell:hover{
 }
 .grid-title{display:flex;align-items:baseline;flex-wrap:wrap;gap:var(--sp-1) var(--sp-3);}
 .grid-title > .cat-seg{align-self:center;}
-.grid-toolbar h1{font-size:var(--fs-xl);margin:0;font-weight:600;letter-spacing:-.015em;}
 .grid-toolbar .sub{font-size:var(--fs-base);color:var(--ink-soft);}
 .grid-toolbar .toolbar-row{display:flex;align-items:center;flex-wrap:wrap;gap:var(--sp-2) var(--sp-4);margin-top:var(--sp-3);}
 /* All Products top bar split into boxes: sort/display/collapse · search/Oman · window/dates */
@@ -1820,6 +1797,11 @@ table.grid tbody tr.row-item td.wk-cell:hover{
    (padding, border, full width) is undone so each is a single compact box. */
 .dash-scope-break{flex-basis:100%;height:0;}
 .dash-scope .dash-chips{flex-basis:100%;margin-top:0;gap:6px;}
+.filter-chips{align-items:center;}
+.filter-chips:empty{display:none;}
+.filter-chips .dash-btn{padding:4px 10px;font-size:var(--fs-xs);}
+.rn-chips{margin:0 0 12px;}
+#cpcChips .filter-chips{margin:0 0 var(--sp-3);}
 /* The break is its own flex line, so the row gap lands twice above the dates -- 4px each keeps it to 8px. */
 .dash-scope:has(.po-dates){row-gap:var(--sp-1);}
 .po-dates{flex:1 1 auto;display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2) var(--sp-3);}
@@ -2252,8 +2234,6 @@ table.grid tbody tr.no-entrance{animation:none;}
 /* hover lifts */
 .metric-group{transition:box-shadow var(--t-med),transform var(--t-med),border-color var(--t-med);}
 .metric-group:hover{box-shadow:var(--sh-md);transform:translateY(-2px);border-color:var(--line-strong);}
-.result-row{transition:background var(--t-fast),box-shadow var(--t-fast);}
-.result-list .result-row:hover{box-shadow:inset 3px 0 0 var(--primary-line);}
 .tab-panel{transition:box-shadow var(--t-med);}
 .info-card dd,.info-card dt{transition:color var(--t-fast);}
 
@@ -2283,7 +2263,7 @@ table.year-matrix tr.year-row td{animation:popIn .22s cubic-bezier(.16,1,.3,1) b
 /* ============================================================
    ICONOGRAPHY + FINE DETAIL
    ============================================================ */
-.lookup-box input{
+.dash-scope .lookup-box input{
   padding-left:34px;
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='7' cy='7' r='5'/%3E%3Cline x1='11' y1='11' x2='15' y2='15'/%3E%3C/svg%3E");
   background-repeat:no-repeat;background-position:11px center;
@@ -2465,7 +2445,6 @@ table.year-matrix tr.year-row td{animation:popIn .22s cubic-bezier(.16,1,.3,1) b
 .mrg-asm{color:#2563eb;}
 .mrg-gsm{color:#15803d;}
 .mrg-cna{color:var(--ink-faint);}
-/* Stock Dashboard header: title over one quiet meta line; filter note sits on the filter card */
 .dash-title-block{min-width:0;}
 .dash-title{margin:0;font-size:24px;line-height:1.2;letter-spacing:-.02em;font-weight:700;color:var(--ink);}
 .dash-meta{margin:4px 0 0;font-size:var(--fs-sm);color:var(--ink-soft);}
@@ -2479,12 +2458,6 @@ table.year-matrix tr.year-row td{animation:popIn .22s cubic-bezier(.16,1,.3,1) b
 .sales-foot{display:block;margin:var(--sp-2) 0 0;}
 /* full screen width for the wide reports */
 :is(#salesRoot,#compareRoot,#ssumRoot).dash{max-width:none;}
-.sales-tabs{margin-bottom:var(--sp-4);}
-/* Sales Dashboard tabs as boxes (user, 1-Dec-2026): easier to spot than underlined text */
-.tabs.sales-tabs{border-bottom:0;gap:8px;flex-wrap:wrap;}
-.sales-tabs .tab-btn{border:1px solid #cdd4de;border-radius:8px;background:#e7ebf1;color:var(--ink-soft);font-weight:600;padding:9px 18px;box-shadow:0 1px 2px rgba(15,23,42,.06);}
-.sales-tabs .tab-btn:hover{background:var(--s-0);border-color:var(--s-400);color:var(--ink);}
-.sales-tabs .tab-btn.active{background:var(--primary);border:1px solid var(--primary);color:#fff;border-radius:8px;box-shadow:var(--sh-md);}
 .sales-controls{align-items:flex-end;}
 .sales-controls select{min-width:96px;}
 .sales-ctl{display:flex;flex-direction:column;gap:4px;font-size:var(--fs-2xs);text-transform:uppercase;letter-spacing:.05em;font-weight:600;color:var(--ink-faint);}
@@ -2511,7 +2484,7 @@ table.year-matrix tr.year-row td{animation:popIn .22s cubic-bezier(.16,1,.3,1) b
 .dash-btn.ghost.cmp-filter-btn svg{width:12px;height:12px;}
 .dash-btn.ghost.cmp-filter-btn.set{background:var(--primary);border-color:var(--primary);color:#fff;}
 .dash-btn.ghost.cmp-filter-btn.set:hover{background:var(--primary-hover);border-color:var(--primary-hover);}
-.cmp-scope-note{margin:var(--sp-2) 0 0;font-size:var(--fs-xs);color:var(--ink-soft);}
+.cmp-bar .dash-chips{margin-top:var(--sp-3);}
 #compareRoot .dash-scope{margin-bottom:var(--sp-3);}
 #compareRoot .dash-seg button:disabled{opacity:.4;cursor:not-allowed;}
 /* the answer in words */
@@ -2586,7 +2559,7 @@ table.year-matrix tr.year-row td{animation:popIn .22s cubic-bezier(.16,1,.3,1) b
 .cmp-move-add{justify-self:end;border:1px solid var(--line-strong);background:var(--panel);color:var(--ink-soft);font:inherit;font-size:var(--fs-xs);padding:2px 7px;border-radius:var(--r-sm);cursor:pointer;white-space:nowrap;}
 .cmp-move-add:hover{border-color:var(--primary);color:var(--primary);}
 .cmp-move-in{justify-self:end;font-size:var(--fs-xs);color:var(--ink-faint);}
-.cmp-export{float:right;margin-left:var(--sp-3);padding:3px 10px;font-size:var(--fs-xs);}
+.cmp-export{float:right;margin-left:var(--sp-3);}
 :is(#salesRoot,#compareRoot,#ssumRoot) .sales-charts{margin-bottom:var(--sp-5);}
 /* Summary: graphs above the tables; on a wide screen, stacked in a column beside them */
 .sales-sum-split{display:grid;grid-template-columns:minmax(0,1fr);}
@@ -2680,7 +2653,6 @@ tr.sales-section.sales-pick td{font-weight:800;color:var(--ink);}
 :is(#salesRoot,#compareRoot,#ssumRoot) .sales-table tr.band-total td,:is(#salesRoot,#compareRoot,#ssumRoot) .sales-table tr.band-total td:first-child{background:var(--sunken);font-weight:700;border-bottom-color:var(--s-400);}
 /* Net Sales, COGS and margin by month: four lines per department, ruled off after Margin % */
 :is(#salesRoot,#compareRoot,#ssumRoot) .mg-controls{margin:0 0 var(--sp-4);}
-#salesClearAll:disabled{opacity:.45;cursor:default;}
 .sales-freeze{display:inline-flex;align-items:center;gap:7px;margin:0 0 var(--sp-2) 28px;font-size:var(--fs-sm);font-weight:500;color:var(--ink-soft);cursor:pointer;}
 .sales-freeze input{width:15px;height:15px;margin:0;accent-color:var(--primary);cursor:pointer;}
 html.sales-frozen{overflow:hidden;}
@@ -2907,8 +2879,8 @@ details[open] > .adm-acc-head .adm-acc-caret{transform:rotate(90deg);}
 }
 
 /* ===== Pictures page (#pictures) ===== */
-.gal-head{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;margin:4px 0 18px;}
-.gal-count{font-size:13px;color:var(--ink-soft);}
+.gal-head{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:var(--sp-3) 0 var(--sp-4);}
+#galChips .filter-chips{margin:0 0 var(--sp-4);}
 .gal-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:16px;padding-bottom:32px;}
 .gal-card{margin:0;background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden;display:flex;flex-direction:column;}
 .gal-pic{position:relative;aspect-ratio:1;background:#fff;border-bottom:1px solid var(--line);}
@@ -3516,6 +3488,7 @@ table.grid tbody tr.row-item td.grp-pofut{background:#fffaf0;}
 
 /* CPC Corrections page (renderCpcFix in dashboard.js) */
 #cpcRoot .band-period{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:12px;}
+#cpcRoot .cpc-rules{margin:0 0 var(--sp-4);}
 #cpcRoot .cpc-search{flex:1;min-width:200px;max-width:320px;padding:6px 10px;border:1px solid var(--line-strong);border-radius:6px;font:inherit;font-size:var(--fs-sm);}
 #cpcRoot .cpc-n{opacity:.65;font-variant-numeric:tabular-nums;}
 #cpcRoot .cpc-scroll{max-height:calc(100vh - 300px);}
@@ -3817,8 +3790,6 @@ body.ap-view .rail{display:none;}                         /* the filters are in 
 /* header */
 .ap-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px 16px;min-width:0;}
 .ap-head-text{min-width:0;}
-.grid-toolbar .ap-title{margin:0;font-size:24px;line-height:1.2;font-weight:700;letter-spacing:-.02em;color:var(--ap-navy);}
-.ap-sub{margin:2px 0 0;font-size:var(--ap-fs-sm);line-height:1.45;color:var(--ap-muted);}
 /* the one button style (Vendor lookup, table actions, the More menu button) */
 .ap-btn,.ap-toolbar .ap-actions button,.ap-more-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:var(--ap-h);padding:0 14px;box-sizing:border-box;
   border:1px solid var(--ap-line-2);border-radius:var(--ap-r);background:#fff;color:var(--ap-navy);font:inherit;font-size:var(--ap-fs);font-weight:500;line-height:1;
@@ -3861,8 +3832,7 @@ body.ap-view .rail{display:none;}                         /* the filters are in 
 .ap-adv-n{min-width:20px;padding:0 6px;box-sizing:border-box;border-radius:999px;background:#fff;color:var(--primary-hover);font-size:var(--ap-fs-sm);font-weight:700;line-height:20px;text-align:center;}
 .ap-adv-n[hidden]{display:none;}
 /* Clear all, beside Advanced filters while any filter is on (moved out of the drawer, 18-Dec-2026) */
-.ap-search .ap-clear-btn{flex:none;height:var(--ap-h-lg);border-color:var(--i-200);color:var(--primary-hover);font-weight:600;}
-.ap-search .ap-clear-btn:hover{border-color:var(--i-400);background:var(--i-50);color:var(--i-800);}
+.ap-search .ap-clear-btn{flex:none;height:var(--ap-h-lg);font-weight:600;}
 .ap-clear-btn svg{width:14px;height:14px;}
 .ap-clear-btn[hidden]{display:none;}
 /* quick views: three controls drawn the same way -- 36px, 1px slate border, 8px radius, 14px text,
@@ -3934,12 +3904,12 @@ body.ap-view #filterBlocks .filter-block:nth-child(3n) .filter-pop{left:auto;rig
 .ap-colgrp{display:inline-flex;border:1px solid var(--ap-line-2);border-radius:var(--ap-r);overflow:hidden;background:#fff;}
 .ap-toolbar .ap-colgrp button{border:0;border-radius:0;}
 .ap-toolbar .ap-colgrp button + button{border-left:1px solid var(--ap-line-2);}
-/* Export: the one emphasised table action, navy outline with a download icon */
-.ap-toolbar #gridExportBtn{border-color:var(--ap-navy);font-weight:600;}
-.ap-toolbar #gridExportBtn::before{content:'';width:16px;height:16px;flex:none;background:currentColor;
+/* Export, the same on every page (21-Dec-2026): white, navy outline, download icon */
+.ap-toolbar #gridExportBtn,.dash-btn.ghost.btn-export{border-color:#0f172a;color:#0f172a;font-weight:600;}
+.ap-toolbar #gridExportBtn::before,.btn-export::before{content:'';width:16px;height:16px;flex:none;background:currentColor;
   -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 2.5v7.5M4.75 6.75 8 10l3.25-3.25M2.5 12.5h11' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/16px 16px no-repeat;
   mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 2.5v7.5M4.75 6.75 8 10l3.25-3.25M2.5 12.5h11' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/16px 16px no-repeat;}
-.ap-toolbar #gridExportBtn:hover:not(:disabled){background:var(--ap-navy);border-color:var(--ap-navy);color:#fff;}
+.ap-toolbar #gridExportBtn:hover:not(:disabled),.dash-btn.ghost.btn-export:hover:not(:disabled){background:#0f172a;border-color:#0f172a;color:#fff;}
 .ap-more-btn{display:none;margin-left:auto;}
 /* wide: search and quick views share one row, split by a hairline */
 @container ap (min-width:1100px){
@@ -3985,8 +3955,6 @@ body.ap-view #filterBlocks .filter-block:nth-child(3n) .filter-pop{left:auto;rig
   --rn-line:#e2e8f0;--rn-line-2:#cbd5e1;--rn-muted:#64748b;--rn-soft:#475569;--rn-h:36px;
   max-width:1280px;container:rn / inline-size}
 .rn-head{display:flex;align-items:center;justify-content:space-between;gap:12px 16px;flex-wrap:wrap;margin:0 0 14px}
-.rn-head h1{margin:0;font-size:24px;line-height:1.2;font-weight:700;letter-spacing:-.02em;color:var(--rn-navy)}
-.rn-head p{margin:4px 0 0;font-size:14px;color:var(--rn-muted)}
 .rn-biz{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border:1px solid var(--rn-gold-2);border-radius:999px;background:var(--rn-gold-bg);font-size:12px;font-weight:600;color:var(--i-800)}
 .rn-biz::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--rn-gold)}
 .rn-card{background:#fff;border:1px solid var(--rn-line);border-radius:10px;padding:18px 20px;margin:0 0 16px;box-shadow:0 1px 2px rgba(15,23,42,.04)}

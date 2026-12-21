@@ -743,7 +743,6 @@ function whSohValue(item){
    ============================================================ */
 const navLookup = document.getElementById('navLookup');
 const navAll = document.getElementById('navAll');
-const railLookup = document.getElementById('railLookup');
 const railAll = document.getElementById('railAll');
 const viewLookup = document.getElementById('viewLookup');
 const viewAll = document.getElementById('viewAll');
@@ -789,7 +788,6 @@ function setView(view){
   navSim.classList.toggle('active', isSim);
   navSales.classList.toggle('active', isSales);
   navCompare.classList.toggle('active', isCompare);
-  railLookup.classList.toggle('active', isLookup);
   railAll.classList.toggle('active', isAll || isGal);   // Pictures uses the All Products filters
   document.body.classList.toggle('filters-top', isAll || isGal);   // their filters sit in a bar across the top
   // All Products keeps them in its Advanced filters drawer instead (16-Dec-2026); Pictures keeps the top bar
@@ -806,7 +804,7 @@ function setView(view){
   // The dashboard (and Trip Requirement / PO Detail / PO Data, same
   // single-column layout) is full-width: no filter rail, no rail-sized
   // left margin.
-  document.body.classList.toggle('view-dashboard', isDash || isTrip || isPO || isPOData || isSim || isSales || isCompare || isOpt || isCpc || isSsum || isRev || isRanges);
+  document.body.classList.toggle('view-dashboard', isDash || isLookup || isTrip || isPO || isPOData || isSim || isSales || isCompare || isOpt || isCpc || isSsum || isRev || isRanges);
   // .main's left padding is trimmed to 22px (not the usual 32px) specifically
   // for the grid's frozen columns (see the comment on .main in styles.css) —
   // Item Lookup has no such column to align with, so that tight padding just
@@ -928,9 +926,7 @@ function applyRoute(route){
       const item = ITEMS.find(i => i['Item Code'] === route.code);
       if(item){
         selectedItem = item;
-        searchInput.value = '';
-        filtered = ITEMS.slice();
-        renderResults();
+        lookupList(false);
         renderReport(item);
       }
     }
@@ -1020,7 +1016,6 @@ document.querySelector('.topbar .brand').addEventListener('click', () => navigat
    ============================================================ */
 const searchInput = document.getElementById('searchInput');
 const resultList = document.getElementById('resultList');
-const generateBtn = document.getElementById('generateBtn');
 const emptyState = document.getElementById('emptyState');
 const report = document.getElementById('report');
 
@@ -1064,19 +1059,16 @@ function colorToHex(name){
   return map[(name||'').toLowerCase()] || '#cbd5e1';
 }
 
+const LOOKUP_MAX = 100;   // listed at once: typing narrows them
 function renderResults(){
-  resultList.innerHTML = '';
-  if(filtered.length === 0){
-    resultList.innerHTML = '<div class="result-empty">No items match that search.</div>';
-    return;
-  }
-  filtered.forEach(item => {
-    const row = document.createElement('div');
-    row.className = 'result-row' + (selectedItem === item ? ' selected' : '');
-    row.innerHTML = `<span class="code">${item['Item Code']}</span><span class="desc">${item['Description']}</span>`;
-    row.addEventListener('click', () => { openItem(item); });
-    resultList.appendChild(row);
-  });
+  resultList.innerHTML = !filtered.length ? '<div class="result-empty">No items match that search.</div>'
+    : filtered.slice(0, LOOKUP_MAX).map(it => '<button type="button" class="result-row' + (selectedItem === it ? ' selected' : '') + '" data-code="' + escHtml(it['Item Code']) + '">' +
+        '<span class="code">' + escHtml(it['Item Code']) + '</span><span class="desc">' + escHtml(it['Description']) + '</span></button>').join('') +
+      (filtered.length > LOOKUP_MAX ? '<div class="result-empty">' + fmtInt(filtered.length - LOOKUP_MAX) + ' more. Keep typing to narrow them down.</div>' : '');
+}
+function lookupList(open){
+  resultList.hidden = !open; searchInput.setAttribute('aria-expanded', open);
+  if(!open) searchInput.value = '';
 }
 let lookupCatGroup = '';   // Item Lookup's own All / KAF / WOS switch
 function runLookupSearch(){
@@ -1087,8 +1079,23 @@ function runLookupSearch(){
     item['Vendor Code'].toLowerCase().includes(q)
   ));
   renderResults();
+  lookupList(true);
 }
-searchInput.addEventListener('input', runLookupSearch);
+['focus', 'click', 'input'].forEach(e => searchInput.addEventListener(e, runLookupSearch));   // click: the box can still be in focus after a pick
+searchInput.addEventListener('keydown', e => {
+  if(e.key === 'Enter'){ e.preventDefault(); if(searchInput.value.trim() && filtered[0]) openItem(filtered[0]); }
+});
+resultList.addEventListener('click', e => { const r = e.target.closest('.result-row'); if(r) openItem(ITEMS.find(i => i['Item Code'] === r.dataset.code)); });
+// up / down through the matches, Esc or leaving closes them
+document.querySelector('.lookup-box').addEventListener('keydown', e => {
+  if(e.key === 'Escape'){ lookupList(false); searchInput.blur(); return; }
+  if((e.key !== 'ArrowDown' && e.key !== 'ArrowUp') || resultList.hidden) return;
+  e.preventDefault();
+  const all = [searchInput, ...resultList.querySelectorAll('.result-row')], n = all[all.indexOf(document.activeElement) + (e.key === 'ArrowDown' ? 1 : -1)];
+  if(n) n.focus();
+});
+document.addEventListener('mousedown', e => { if(!resultList.hidden && !e.target.closest('.lookup-bar')) lookupList(false); });
+document.addEventListener('focusin', e => { if(!resultList.hidden && !e.target.closest('.lookup-bar')) lookupList(false); });
 (() => {
   const box = document.getElementById('lookupCatSeg');
   if(!box) return;
@@ -1097,17 +1104,9 @@ searchInput.addEventListener('input', runLookupSearch);
     const b = e.target.closest('button[data-g]'); if(!b) return;
     lookupCatGroup = b.dataset.g;
     document.querySelectorAll('#lookupCatSeg button').forEach(x => x.classList.toggle('on', x === b));
-    runLookupSearch();
+    searchInput.focus(); runLookupSearch();
   });
 })();
-generateBtn.addEventListener('click', () => {
-  /* Prefer an explicitly picked row, but only if it still matches the current
-     search; otherwise just take the top result. */
-  const pick = (selectedItem && filtered.includes(selectedItem)) ? selectedItem : filtered[0];
-  if(!pick) return;
-  openItem(pick);
-});
-
 /* Remaining stock is a running balance, anchored at 0 before Jan of the
    earliest year shown (currently 2024, which has no data yet — once real
    2024 figures land, they'll flow through this same chain automatically).
@@ -1725,18 +1724,16 @@ function countUpMetrics(){
   });
 }
 
-/** Open an item in the Item Lookup view (search Generate, search result, grid row).
+/** Open an item in the Item Lookup view (search result, grid row).
     Routes through the hash so the browser Back button returns to where you were. */
 function openItem(item){
   navigate('item=' + encodeURIComponent(item['Item Code']));
 }
 
-document.querySelectorAll('.tab-btn').forEach(btn => {
+document.querySelectorAll('#viewLookup .tab-btn').forEach(btn => {   // the Sales Dashboard wires its own
   btn.addEventListener('click', () => {
-    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-    document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
-    btn.classList.add('active');
-    document.getElementById('panel-' + btn.dataset.tab).classList.add('active');
+    document.querySelectorAll('#viewLookup .tab-btn').forEach(b => b.classList.toggle('active', b === btn));
+    document.querySelectorAll('#viewLookup .tab-panel').forEach(p => p.classList.toggle('active', p.id === 'panel-' + btn.dataset.tab));
   });
 });
 
@@ -1905,7 +1902,7 @@ function openMissingPics(){
       (all2.length !== all.length ? ' · ' + fmtInt(all2.length) + ' match' : '') + '.';
     $('picsChips').innerHTML = '<span class="pics-chips-l">CPC</span>' + cpcs.map(c => '<button type="button" class="pics-chip' + (F.cpc.has(c) ? ' on' : '') + ('ACK'.includes(c) ? ' live' : '') + '" data-c="' + escHtml(c) + '">' + escHtml(c) + ' <em>' + fmtInt(byCpc[c]) + '</em></button>').join('') +
       '<button type="button" class="pics-chip stock' + (F.stock ? ' on' : '') + '" id="picsStock" title="Stock on hand above zero">On sale · in stock <em>' + fmtInt(all.filter(it => (+it['SOH'] || 0) > 0).length) + '</em></button>' +
-      (F.cpc.size || F.stock || F.q ? '<button type="button" class="pics-chip clear" id="picsClear">Clear</button>' : '');
+      (F.cpc.size || F.stock || F.q ? '<button type="button" class="pics-chip clear" id="picsClear">Clear all</button>' : '');
     const th = (k, l, cls) => '<th class="pics-sort' + (cls ? ' ' + cls : '') + (F.sort === k ? ' on' : '') + '" data-s="' + k + '">' + l + (F.sort === k ? (F.dir > 0 ? ' ▴' : ' ▾') : '') + '</th>';
     $('picsList').innerHTML = !rows.length ? '<p class="dr-empty">' + (all.length ? 'No items match.' : 'Every item has a picture.') + '</p>'
       : '<table class="matrix dr-table pics-table"><thead><tr>' + th('pri', 'Priority') + th('code', 'Item Code') + th('vendor', 'Vendor Code') + th('desc', 'Item Description', 'l') + th('cpc', 'CPC') + th('soh', 'SOH') + '</tr></thead><tbody>' +
@@ -2015,8 +2012,8 @@ const COLUMN_LAYOUT = [
   { type:'core', field:'SR Qty', label:'SR QTY', sortable:true, stack:true },
   { type:'core', field:'PO-Qty', label:'PO Qty', sortable:true },
   { type:'core', field:'AVG', label:'AVG', sortable:true },
-  { type:'core', field:'SM', label:'SM', sortable:true },
-  { type:'core', field:'PM', label:'PM', sortable:true },
+  { type:'core', field:'SM', label:'SIM', sortable:true },
+  { type:'core', field:'PM', label:'PIM', sortable:true },
   { type:'core', field:'YTD Sold', label:'YTD Sold', sortable:true },
   { type:'core', field:'__totalRcvd', label:'Total Received Qty', sortable:true, stack:true },
   { type:'group', key:'sr', title:'SR', short:'SR', cols:[
@@ -2450,7 +2447,7 @@ document.getElementById('clearSortBtn').addEventListener('click', () => {
 // Item code/description search beside the H1 -- ITEMS never changes during
 // a session, so the datalist is built once here rather than rebuilt on
 // every renderGrid(). Picking a match (or typing an exact code + Enter)
-// filters the grid to just that item via openGridFocus() -- the same
+// (or any text) filters the grid through openGridFocus() -- the same
 // mechanism every other "jump to X" drill-down in this app already uses,
 // so it shows up as the usual removable chip instead of a new UI idiom.
 (function(){
@@ -2460,40 +2457,20 @@ document.getElementById('clearSortBtn').addEventListener('click', () => {
   // Description goes in the option's value (not just its label) so typing
   // part of a description narrows the suggestions in every browser.
   list.innerHTML = ITEMS.map(it => '<option value="' + escHtml(it['Item Code'] + ' — ' + it['Description']) + '">').join('');
-  // Picked suggestion or exact code -> that one item.
-  const commitExact = () => {
-    const code = input.value.trim().split(' — ')[0];
-    const item = code && ITEMS.find(i => i['Item Code'] === code);
-    if(!item) return false;
-    openGridFocus(code + ' — ' + item['Description'], [code], null);
-    input.value = '';
-    return true;
-  };
-  // Enter, or clicking out of the box: a picked suggestion / exact code opens
-  // that item; any other text filters to every item whose code or
-  // description contains it. Either way the box clears -- including when
-  // nothing matches, where the placeholder says so for a few seconds instead
-  // of leaving the dead text behind. Safe to run twice (Enter can also fire
-  // 'change'): the second call finds the box already empty.
-  const placeholder = input.placeholder;
-  let placeholderTimer = null;
-  const commitSearch = () => {
-    if(commitExact()) return;
+  // Filters as you type (21-Dec-2026): a picked suggestion or a whole code is that one item, anything else every
+  // item whose code or description contains it. The text stays in the box; its tag, Clear all or emptying the
+  // box takes the search off again (renderFilterChips empties the box when it is no longer the search showing).
+  const applySearch = () => {
     const raw = input.value.trim();
-    if(!raw) return;
-    const q = raw.toLowerCase();
-    const codes = ITEMS.filter(i => String(i['Item Code']).toLowerCase().includes(q) || String(i['Description'] || '').toLowerCase().includes(q)).map(i => i['Item Code']);
-    input.value = '';
-    if(!codes.length){
-      input.placeholder = 'No item matches "' + raw + '"';
-      clearTimeout(placeholderTimer);
-      placeholderTimer = setTimeout(() => { input.placeholder = placeholder; }, 3500);
-      return;
-    }
-    openGridFocus('Search: "' + raw + '" (' + codes.length + ')', codes, null);
+    if(raw === (gridFocus && gridFocus.typed || '')) return;
+    if(!raw){ clearGridFocus(); return; }
+    const q = raw.toLowerCase(), code = raw.split(' — ')[0];
+    const one = ITEMS.some(i => i['Item Code'] === code);
+    openGridFocus(raw, one ? [code] : ITEMS.filter(i => String(i['Item Code']).toLowerCase().includes(q) || String(i['Description'] || '').toLowerCase().includes(q)).map(i => i['Item Code']), null, raw);
   };
-  input.addEventListener('change', commitSearch);   // fires on picking a suggestion and on clicking out
-  input.addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); commitSearch(); } });
+  liveTyping(input, applySearch);
+  input.addEventListener('change', applySearch);   // picking a suggestion, or clicking out
+  input.addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); applySearch(); } });
 })();
 /* Scroll the page back to the very top (vertically only) — used whenever
    changing pages should return you to row 1 of the new page. Always jumps
@@ -3123,6 +3100,7 @@ function parseDMY(raw){
     fld.text.addEventListener('blur', fromText);
     fld.text.addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); fromText(); } });
     fld.text.addEventListener('input', () => { fld.box.dataset.bad = '0'; fld.box.classList.remove('invalid'); });
+    liveTyping(fld.text, fromText, dateTyped);
     fld.btn.addEventListener('click', () => {
       refresh();
       try { fld.native.showPicker(); }
@@ -3170,6 +3148,25 @@ function refocusCaret(id, pos){
   allFilterQuiet = true; el.focus(); allFilterQuiet = false;   // a refocus, not a fresh click -- keep the value (dashboard.js)
   try { el.setSelectionRange(pos, pos); } catch(e){}
 }
+/* Typed filter boxes apply by themselves shortly after the last key, like every ticked filter (21-Dec-2026);
+   Enter and leaving the box still work. ok(text) false = half typed, wait. A redraw replaces the box, so the
+   cursor goes to the end of its new copy (same id, or the selector in `again`). */
+function liveTyping(el, commit, ok, again){
+  let t;
+  el.addEventListener('input', () => {
+    clearTimeout(t);
+    t = setTimeout(() => {
+      if(document.activeElement !== el || (ok && !ok(el.value))) return;
+      commit();
+      const n = el.isConnected ? null : document.querySelector(again || '#' + el.id);
+      if(!n) return;
+      n.focus({ preventScroll: true });
+      const v = n.value; n.value = ''; n.value = v;
+    }, 450);
+  });
+}
+// A whole date, or an emptied box. "05-Mar-20" waits: it is usually 2026 on its way.
+function dateTyped(v){ return !v.trim() || (!!parseDMY(v).date && !/\D20$/.test(v.trim())); }
 // Every {year, m} the range spans, oldest first -- month-level, so a range
 // that starts/ends mid-month still includes that whole month.
 function monthsBetween(from, to){
@@ -3548,7 +3545,13 @@ function buildProductReview(){
   prBase = rows;
   rows = rows.filter(prColPass);
   const sel = document.getElementById('prSel');
-  if(sel) sel.innerHTML = prSelectionParts().map(([k, v]) => '<span><i>' + escHtml(k) + '</i> ' + escHtml(v) + '</span>').join('');
+  if(sel){   // mode and dates, then a removable tag per filter
+    const P = prSelectionParts(), cols = P.slice(P.length - prColFilters.size), keys = [...prColFilters.keys()];
+    sel.innerHTML = P.slice(0, 2).map(([k, v]) => '<span class="pr-fact"><i>' + escHtml(k) + '</i> ' + escHtml(v) + '</span>').join('') +
+      dashScopeChips(prScope, DASH_CHIP_LABELS, true) + cols.map(([k, v], i) => dashChip('data-col="' + escHtml(keys[i]) + '"', escHtml(k), v)).join('');
+    dashWireChips(sel, renderProductReview, PR_SLOT);
+    sel.querySelectorAll('.chip[data-col]').forEach(c => c.addEventListener('click', () => { prColFilters.delete(c.dataset.col); buildProductReview(); }));
+  }
   const clr = document.getElementById('prColClear');
   if(clr){ clr.style.display = prColFilters.size ? '' : 'none'; clr.textContent = 'Clear column filters (' + prColFilters.size + ')'; }
 
@@ -3634,19 +3637,15 @@ function renderProductReview(){
     prFrom = prIso(new Date(now.getFullYear(), now.getMonth() - 2, 1)); prTo = prIso(now);
   }
   root.innerHTML =
-    '<div class="dash-hero"><div class="dash-hero-line">' +
-      '<div class="dash-date">Product Review</div>' +
-      '<h1 class="dash-greet">How did these items do?</h1>' +
-      '<p class="dash-sub">Items received or sold between two dates — what sold, at what margin, what’s left and how much of the last receipt has paid back.' +
-        (typeof DATA_AS_OF !== 'undefined' ? ' <span class="dash-asof">' + escHtml(dashAsOfText()) + '.</span>' : '') + '</p>' +
-    '</div><div class="dash-links"><button type="button" id="prColClear" class="dash-btn ghost filters-active-btn" style="display:none"></button><button type="button" id="prExport" data-acc="review.export" class="dash-btn" title="Download the items below as an Excel file">Export to Excel</button></div></div>' +
+    dashHead('Product Review', 'Items received or sold between two dates: what sold, at what margin, what’s left and how much of the last receipt has paid back',
+      '<button type="button" id="prColClear" class="dash-btn ghost filters-active-btn" style="display:none"></button><button type="button" id="prExport" data-acc="review.export" class="dash-btn ghost btn-export" title="Download the items below as an Excel file">Export to Excel</button>') +
     '<div class="band-period pr-controls">' +
       '<label>Match on<div class="dash-seg" id="prModeSeg" role="group" aria-label="Match on">' +
         [['lrcv', 'LRCV'], ['sales', 'Sold']].map(([k, l]) => '<button type="button" data-v="' + k + '" class="' + (prMode === k ? 'on' : '') + '" title="' + (k === 'lrcv' ? 'Items whose Lrcv Date falls between From and To' : 'Items with any sales in the months From–To touches') + '">' + l + '</button>').join('') + '</div></label>' +
       '<label>From<input type="date" id="prFrom" value="' + prFrom + '"></label>' +
       '<label>To<input type="date" id="prTo" value="' + prTo + '"></label>' +
     '</div>' +
-    dashScopeBar(prScope, prAmb, { headless: true, listPrefix: 'pr', vendorBox: true, multi: true, subGroup: true, noAttr: true }) +
+    dashScopeBar(prScope, prAmb, { headless: true, listPrefix: 'pr', vendorBox: true, multi: true, subGroup: true, noAttr: true, noChips: true }) +
     '<div class="pr-sel" id="prSel" aria-label="What is selected"></div>' +
     '<div class="dash-kpis trip-kpis pr-kpis" id="prKpis"></div>' +
     '<div id="prBody" class="dr-wrap trip-wrap pr-wrap"></div>';
@@ -4108,20 +4107,12 @@ function renderTrip(){
     : !rows.length ? '<p class="dr-empty">No items match these filters.</p>'
     : accTag('trip.summary', renderTripSummary(rows)) + accTag('trip.table', renderTripTable(displayRows));
   root.innerHTML =
-    '<div class="dash-hero"><div class="dash-hero-line">' +
-      '<div class="dash-date">Trip Requirement</div>' +
-      '<h1 class="dash-greet">Plan your next order</h1>' +
-      '<p class="dash-sub">Pick any filters to see those items — stock on hand, units sold since each was last received, and the resulting sell-through.' +
-        (typeof DATA_AS_OF !== 'undefined' ? ' <span class="dash-asof">' + escHtml(dashAsOfText()) + '.</span>' : '') + '</p>' +
-    '</div>' +
-    (rows && rows.length ? '<div class="dash-links">' +
-      (hiddenCount ? '<button type="button" id="tripHiddenToggle" class="dash-btn ghost filters-active-btn trip-hidden-toggle">' +
+    dashHead('Trip Requirement', 'Plan your next order: stock on hand, units sold since each item was last received, and the sell-through',
+      !rows || !rows.length ? '' : (hiddenCount ? '<button type="button" id="tripHiddenToggle" class="dash-btn ghost filters-active-btn trip-hidden-toggle">' +
         (tripShowHidden ? 'Hide them again' : 'Show hidden lines (' + hiddenCount + ')') + '</button>' : '') +
       (hiddenCount && tripShowHidden ? '<button type="button" id="tripRestoreAll" class="dash-btn ghost">Restore all ' + hiddenCount + '</button>' : '') +
-      '<button type="button" id="tripExport" data-acc="trip.export" class="dash-btn" title="Download the items below as an Excel file (hidden lines left out)">Export to Excel</button>' +
-      '<button type="button" id="tripPdf" data-acc="trip.export" class="dash-btn" title="Download the items below as a styled PDF table (hidden lines left out)">Export to PDF</button>' +
-    '</div>' : '') +
-    '</div>' +
+      '<button type="button" id="tripExport" data-acc="trip.export" class="dash-btn ghost btn-export" title="Download the items below as an Excel file (hidden lines left out)">Export to Excel</button>' +
+      '<button type="button" id="tripPdf" data-acc="trip.export" class="dash-btn ghost btn-export" title="Download the items below as a styled PDF table (hidden lines left out)">Export to PDF</button>') +
     dashScopeBar(tripScope, tripVendorAmbiguous, { headless: true, listPrefix: 'trip', multi: true }) +
     body;
 
@@ -4150,14 +4141,15 @@ function renderTrip(){
 /* "Focus": a specific set of items handed over by the dashboard (e.g. "Reorder
    now", 37 items) so All Products shows exactly those, on top of any filters.
    Shows as a removable chip in the filter bar; cleared by its x or Clear all. */
-let gridFocus = null;   // { label, codes: Set of item codes } or null
-function openGridFocus(label, codes, sort){
-  gridFocus = { label, codes: new Set(codes) };
+let gridFocus = null;   // { label, codes: Set of item codes, typed: the search box's text } or null
+function openGridFocus(label, codes, sort, typed){
+  gridFocus = { label, codes: new Set(codes), typed };
+  gridPage = 0;
   if(sort) gridSort = sort;
   // KAF/WOS would hide every focused item (e.g. a Wall Paper item picked in search
   // while KAF is on, which left an empty grid): show them under All instead.
-  if(gridCatGroup && !ITEMS.some(it => gridFocus.codes.has(it['Item Code']) && inCatGroup(it['Catg Code'], gridCatGroup))) setGridCatGroup('');
-  navigate('products');
+  if(gridCatGroup && gridFocus.codes.size && !ITEMS.some(it => gridFocus.codes.has(it['Item Code']) && inCatGroup(it['Catg Code'], gridCatGroup))) setGridCatGroup('');
+  if(!typed) navigate('products');
   renderFilterChips();
   if(document.getElementById('viewAll').classList.contains('active')) renderGrid();
 }
@@ -4440,6 +4432,8 @@ window.addEventListener('resize', syncStickyHeader);
 function apPlaceFilters(isAll){
   const host = isAll ? document.getElementById('apFilterSlot') : document.querySelector('.rail');
   if(host && railAll.parentElement !== host) host.appendChild(railAll);
+  // their tags: inside the drawer on All Products, above the pictures on Pictures (21-Dec-2026)
+  document.querySelector(isAll ? '.ap-sec-chips' : '#galChips').appendChild(document.getElementById('filterChips'));
   document.body.classList.toggle('ap-view', isAll);
   if(!isAll) apDrawer(false);
 }
@@ -4730,9 +4724,9 @@ function renderFilterChips(){
     const fc = document.createElement('button');
     fc.type = 'button';
     fc.className = 'chip chip-focus';
-    fc.innerHTML = '<span class="chip-k">Focus</span><span class="chip-v"></span><span class="chip-x" aria-hidden="true">&times;</span>';
+    fc.innerHTML = '<span class="chip-k">' + (gridFocus.typed ? 'Search' : 'Focus') + '</span><span class="chip-v"></span><span class="chip-x" aria-hidden="true">&times;</span>';
     fc.querySelector('.chip-v').textContent = gridFocus.label + ' (' + gridFocus.codes.size + ')';
-    fc.title = 'Remove focus and show all items again';
+    fc.title = 'Remove this and show all items again';
     fc.addEventListener('click', clearGridFocus);
     wrap.appendChild(fc);
   }
@@ -4761,7 +4755,8 @@ function renderFilterChips(){
   const nColf = gridColFilters.size;
   // the chips live in the Advanced filters drawer and Clear all beside its button (user, 18-Dec-2026)
   wrap.hidden = checked.length === 0 && !nColf && !gridFocus;
-  const sec = wrap.closest('.ap-sec'); if(sec) sec.hidden = wrap.hidden;
+  document.querySelector('.ap-sec-chips').hidden = wrap.hidden;
+  const box = document.getElementById('gridItemSearch'); if(box && !(gridFocus && gridFocus.typed)) box.value = '';
   const apClear = document.getElementById('apClearBtn'); if(apClear) apClear.hidden = wrap.hidden;
   // The chip row above is easy to miss (or scroll past) -- someone filtering
   // then forgetting a filter is on, and reading a thin/empty result as "no
@@ -4771,7 +4766,7 @@ function renderFilterChips(){
   // alone -- they're layout toggles, not filter state.
   const active = checked.length > 0 || nColf > 0 || !!gridFocus;
   const clearFiltersBtn = document.getElementById('clearFiltersBtn');
-  if(clearFiltersBtn) clearFiltersBtn.classList.toggle('filters-active-btn', active);
+  if(clearFiltersBtn){ clearFiltersBtn.classList.toggle('filters-active-btn', active); clearFiltersBtn.hidden = !active; }
   apFilterCount();
 }
 
@@ -4829,9 +4824,7 @@ document.getElementById('clearFiltersBtn').addEventListener('click', () => {
 /* ============================================================
    INIT
    ============================================================ */
-renderResults();
 selectedItem = ITEMS[0];
-renderResults();
 if(selectedItem) renderReport(selectedItem);
 renderFilterBlocks();
 renderFilterChips();

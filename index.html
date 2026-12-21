@@ -78,7 +78,7 @@
     <div class="sn-grp" data-grp="planning">
       <button class="sn-head" type="button"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="17" rx="2"/><path d="M8 2.5v3M16 2.5v3M8 11h8M8 15.5h5"/></svg><span>Planning &amp; Purchasing</span></button>
       <div class="sn-items">
-        <div class="sn-row" data-acc="simpim"><button id="navSim">SIM PIM</button></div>
+        <div class="sn-row" data-acc="simpim"><button id="navSim">SIM PIM Summary</button></div>
         <div class="sn-row" data-acc="options"><button id="navOpt">Option Count</button></div>
         <div class="sn-row" data-acc="podata"><button id="navPOData">PO Data</button></div>
         <div class="sn-row" data-acc="trip"><button id="navTrip">Trip Requirement</button></div>
@@ -87,7 +87,7 @@
     <div class="sn-grp" data-grp="ops">
       <button class="sn-head" type="button"><svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3.5 17.5l3 3 5.8-5.8a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.5-.5-.5-2.5z"/></svg><span>Operations &amp; Tools</span></button>
       <div class="sn-items">
-        <div class="sn-row"><button id="navCpc" hidden title="CPC Corrections">CPC Fix</button></div>
+        <div class="sn-row"><button id="navCpc" hidden>CPC Corrections</button></div>
       </div>
     </div>
   </div>
@@ -106,32 +106,6 @@
 
   <!-- LEFT RAIL -->
   <div class="rail">
-
-    <!-- Item Lookup filters -->
-    <div id="railLookup" class="rail-panel">
-      <div id="lookupCatSeg"></div>
-      <h2>Item Lookup</h2>
-      <div class="lookup-box">
-        <input id="searchInput" type="text" placeholder="Item code or description…" autocomplete="off">
-        <button id="generateBtn">Generate</button>
-      </div>
-      <div id="resultList" class="result-list"></div>
-      <div class="legend">
-        <h2>Glossary</h2>
-        <dl>
-          <dt>L-Cost</dt><dd>Landed cost per unit (AED)</dd>
-          <dt>WAS</dt><dd>Previous retail price (AED)</dd>
-          <dt>NOW</dt><dd>Current retail price (AED)</dd>
-          <dt>DISCT%</dt><dd>Discount: WAS viz NOW</dd>
-          <dt>MRG</dt><dd>Margin Factor (NOW viz Cost)</dd>
-          <dt>SOH</dt><dd>Stock on hand</dd>
-          <dt>PO-QTY</dt><dd>Open purchase order qty</dd>
-          <dt>FOB</dt><dd>Freight on board unit cost</dd>
-          <dt>LRCV</dt><dd>Last received date / qty</dd>
-          <dt>PUDA</dt><dd>Product usage / display area</dd>
-        </dl>
-      </div>
-    </div>
 
     <!-- All Products / Pictures filters: one dropdown per filter (renderFilterBlocks in app.js) -->
     <div id="railAll" class="rail-panel">
@@ -155,6 +129,32 @@
 
     <!-- ===== VIEW: Item Lookup ===== -->
     <div id="viewLookup" class="view">
+      <div class="dash-hero">
+        <div class="dash-title-block"><h1 class="dash-title">Item Lookup</h1>
+          <p class="dash-meta">One item’s prices, stock, orders and monthly sales<span class="dash-meta-dot">·</span><span class="dash-asof" data-asof></span></p></div>
+        <details class="lookup-gloss"><summary class="dash-btn ghost">Glossary</summary>
+          <dl>
+            <dt>L-Cost</dt><dd>Landed cost per unit (AED)</dd>
+            <dt>WAS</dt><dd>Previous retail price (AED)</dd>
+            <dt>NOW</dt><dd>Current retail price (AED)</dd>
+            <dt>DISCT%</dt><dd>Discount: WAS viz NOW</dd>
+            <dt>MRG</dt><dd>Margin Factor (NOW viz Cost)</dd>
+            <dt>SOH</dt><dd>Stock on hand</dd>
+            <dt>PO-QTY</dt><dd>Open purchase order qty</dd>
+            <dt>FOB</dt><dd>Freight on board unit cost</dd>
+            <dt>LRCV</dt><dd>Last received date / qty</dd>
+            <dt>PUDA</dt><dd>Product usage / display area</dd>
+          </dl>
+        </details>
+      </div>
+      <!-- the matches drop down under the box as you type; picking one opens its report (21-Dec-2026) -->
+      <div class="dash-scope lookup-bar">
+        <div class="dash-grp-field"><span class="dash-grp-k">Display Filter</span><div id="lookupCatSeg"></div></div>
+        <div class="lookup-box"><label for="searchInput">Find an item</label>
+          <input id="searchInput" type="search" placeholder="Item code, description or vendor code" autocomplete="off" spellcheck="false" aria-controls="resultList" aria-expanded="false">
+          <div id="resultList" class="result-list" hidden></div>
+        </div>
+      </div>
 
       <div id="emptyState" class="empty-state">
         <svg class="empty-art" viewBox="0 0 120 96" fill="none" aria-hidden="true">
@@ -167,7 +167,7 @@
           <line x1="91" y1="77" x2="102" y2="88" class="ea-handle"/>
         </svg>
         <h3>No item selected</h3>
-        <p>Search by item code or description on the left, then choose Generate to pull the full report — pricing, classification, stock, and monthly sales history.</p>
+        <p>Search by item code or description above to see its prices, classification, stock and monthly sales.</p>
       </div>
 
       <div id="report" class="report">
@@ -175,7 +175,7 @@
         <div class="report-sticky">
         <div class="item-header">
           <span id="hPhoto" class="item-photo" hidden><img alt=""></span>
-          <span class="code mono" id="hCode"></span>
+          <span class="code" id="hCode"></span>
           <span class="desc" id="hDesc"></span>
           <span class="tag plan" id="hPlan"></span>
           <span class="tag" data-acc="lookup.f.vendorname" id="hVendor"></span>
@@ -246,7 +246,7 @@
             <div class="info-card">
               <h5>Vendor &amp; Sourcing</h5>
               <dl>
-                <dt data-acc="lookup.f.vendorcode">Vendor Code</dt><dd class="mono" data-acc="lookup.f.vendorcode" id="oVendorCode"></dd>
+                <dt data-acc="lookup.f.vendorcode">Vendor Code</dt><dd data-acc="lookup.f.vendorcode" id="oVendorCode"></dd>
                 <dt data-acc="lookup.f.vendorname">Vendor Name</dt><dd data-acc="lookup.f.vendorname" id="oVendorName"></dd>
                 <dt data-acc="lookup.f.origin">Country of Origin</dt><dd data-acc="lookup.f.origin" id="oOrigin"></dd>
               </dl>
@@ -271,11 +271,12 @@
 
     <!-- ===== VIEW: Pictures (All Products' filter rail, pictures only; see renderGallery() in js/app.js) ===== -->
     <div id="viewGallery" class="view">
-      <div class="gal-head"><h1 class="dash-title">Pictures</h1><span id="galCount" class="gal-count"></span>
+      <div class="gal-head"><div class="dash-title-block"><h1 class="dash-title">Pictures</h1><p class="dash-meta"><span id="galCount"></span><span class="dash-meta-dot">·</span><span class="dash-asof" data-asof></span></p></div>
         <!-- Cost, FOB and Margin can each be switched off on the cards, by anyone (user, 18-Dec-2026) -->
         <div class="gal-show" id="galShow" role="group" aria-label="Show on each picture"><span>Show</span>
           <label><input type="checkbox" data-gal="cost" checked> Cost</label><label><input type="checkbox" data-gal="fob" checked> FOB</label><label><input type="checkbox" data-gal="mrg" checked> Margin</label></div>
         <label class="gal-switch"><input type="checkbox" id="galMissing"> Show items with no picture</label></div>
+      <div id="galChips"></div>
       <div id="galGrid" class="gal-grid"></div>
     </div>
 
@@ -293,8 +294,8 @@
         <div class="ap-top">
           <div class="ap-head">
             <div class="ap-head-text">
-              <h1 class="dash-title ap-title">All Products</h1>
-              <p class="ap-sub">Every item in stock or on order. Search, filter, sort and export.</p>
+              <h1 class="dash-title">All Products</h1>
+              <p class="dash-meta">Every item in stock or on order<span class="dash-meta-dot">·</span><span class="dash-asof" data-asof></span></p>
             </div>
           </div>
           <div class="ap-panel">
@@ -312,7 +313,7 @@
               </label>
               <datalist id="gridItemSearchList"></datalist>
               <button id="apFiltersBtn" class="ap-adv-btn" type="button" aria-expanded="false" aria-controls="apDrawer"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3.5h12M4.5 8h7M7 12.5h2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>Advanced filters<span id="apFiltersN" class="ap-adv-n" hidden></span></button>
-              <button id="apClearBtn" class="ap-btn ap-clear-btn" type="button" hidden title="Clear every filter: the advanced filters, column filters and focus"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>Clear all</button>
+              <button id="apClearBtn" class="ap-btn ap-clear-btn filters-active-btn" type="button" hidden title="Clear every filter: the advanced filters, column filters and focus"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>Clear all</button>
             </div>
             <div class="ap-quick" role="group" aria-label="Quick views">
               <span class="ap-qlabel">View</span>

@@ -31,11 +31,11 @@ be pinned to Favourites. The admin decides who sees each page, table and column
 | | **Item Lookup** | One item in depth: prices, stock by branch, open POs |
 | | **Product Review** | Last receipt against sold since then, with Excel export |
 | | **Range Name Checker** | Check a new range name against every name in use, claim it, and get name ideas |
-| Planning & Purchasing | **SIM PIM** | Months of stock cover (SIM) and PO cover (PIM) by category, department and PUDA |
+| Planning & Purchasing | **SIM PIM Summary** | Months of stock cover (SIM) and PO cover (PIM) by category, department and PUDA |
 | | **Option Count** | Options in stock per PUDA against the CDGSP benchmark |
 | | **PO Data** | Every PO line with status and dates; click a PO to see its detail page |
 | | **Trip Requirement** | Sell-through for a vendor's items before a supplier trip, with Excel and PDF export |
-| Operations & Tools | **CPC Fix** | Daily list of plan-code corrections (shown to a few IDs only) |
+| Operations & Tools | **CPC Corrections** | Daily list of plan-code corrections (shown to a few IDs only) |
 
 The **admin** gets a separate console (`js/admin.js`) instead of the report
 pages. Its sections are Overview, Users, Page Access, Activity Log, Sign-ins,
@@ -85,7 +85,7 @@ GitHub (main)  ──git push cpanel main:master──────►  cPanel  �
 | `index.html` | All page markup and the data-loading order |
 | `css/styles.css` | All styling; design tokens are at the top |
 | `js/app.js` | Core: routing, All Products, Item Lookup, Pictures, Product Review, Trip Requirement, PO Data, shared formulas |
-| `js/dashboard.js` | Stock Dashboard, Sales Dashboard, Sales Summary, Compare, SIM PIM, Option Count, CPC Fix |
+| `js/dashboard.js` | Stock Dashboard, Sales Dashboard, Sales Summary, Compare, SIM PIM Summary, Option Count, CPC Corrections |
 | `js/auth.js` | Sign-in, user list, Page Access, the refresh pop-up |
 | `js/admin.js` | Admin console |
 | `js/nav.js` | Sidebar, favourites, `Ctrl+K` page search |
@@ -109,7 +109,7 @@ Each rule has a comment next to it in the code.
 |---|---|
 | Which items exist (Action-FINAL = Keep-Fnl), CPC correction, Lrcv date/qty | `tools/stocklogic.py`, `tools/stock_import.py` |
 | AVG (`U-FNL AVG`, 13-month window; new items from PO Qty) | `avgFnl`, `itemAvg` in `js/app.js` |
-| Months of cover on All Products: SM = SOH ÷ AVG, PM = PO Qty ÷ AVG | `monthsOfCover` in `js/app.js` |
+| Months of cover on All Products: SIM = SOH ÷ AVG, PIM = PO Qty ÷ AVG (fields SM and PM) | `monthsOfCover` in `js/app.js` |
 | SIM PIM page: cover from average sales over the chosen months | `simCompute` in `js/dashboard.js` |
 | Recovery % (SOH ≥ Lrcv Qty → 0%, else Sold ÷ Lrcv Qty) | `recoveryPct` in `js/app.js` |
 | PO cost (FOB in AED) and All Products L-Cost (landed, else FOB × 1.25) | `fobAed`, `poUnitCost` in `js/app.js` |

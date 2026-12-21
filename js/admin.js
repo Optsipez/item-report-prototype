@@ -530,7 +530,7 @@ function adminChangesPage(log){
   page.innerHTML = '<div class="adm-card adm-chg-tools"><div class="adm-act-tools">' +
       '<input type="search" id="admChgQ" class="adm-search" placeholder="Search item or picture code, description, CPC or department…" value="' + admEsc(F.q) + '" autocomplete="off">' +
       '<label class="adm-date">From<input type="date" id="admChgFrom" value="' + F.from + '"></label><label class="adm-date">To<input type="date" id="admChgTo" value="' + F.to + '"></label>' +
-      '<button type="button" class="adm-btn ghost sm" id="admChgClear">Clear filters</button><button type="button" class="adm-btn sm" id="admChgXl">Export to Excel</button></div>' +
+      '<button type="button" class="adm-btn ghost sm" id="admChgClear">Clear all</button><button type="button" class="adm-btn sm" id="admChgXl">Export to Excel</button></div>' +
       '<div class="adm-chg-types">' + ADM_CHG_TYPES.map(t => '<button type="button" class="adm-type' + (F.types.has(t[0]) ? ' on ' + t[4] : '') + '" data-t="' + t[0] + '" aria-pressed="' + F.types.has(t[0]) + '">' + t[1] + ' <em>' + admN(total(t)) + '</em></button>').join('') +
       '<span class="adm-act-count">' + admN(runs.length) + ' of ' + admN(log.length) + ' refreshes</span></div></div>' +
     (runs.length ? runs.map(({ e, parts }, i) => {
@@ -584,7 +584,7 @@ function adminLedgerPage(){
   const n = v => v ? admN(v) : '<span class="adm-muted">–</span>';
   page.innerHTML = '<div class="adm-card"><div class="adm-card-h"><div><h3>Stock as of ' + admDate(STOCK_AS_OF) + '</h3><small>' + admN(lines.length) + ' lines · ' + admN(LEDGER_ITEMS.length) + ' items: ' +
       Object.entries(st).sort((a, b) => b[1] - a[1]).map(([k, v]) => admEsc(k) + ' ' + admN(v)).join(' · ') + '</small></div>' +
-      '<button type="button" class="adm-btn sm" id="admLedgerXl">Download Excel</button></div>' +
+      '<button type="button" class="adm-btn sm" id="admLedgerXl">Export to Excel</button></div>' +
       '<p class="adm-chg-sum">The app\'s SOH counts the Keep items at the locations marked “In SOH”, a negative counted as 0. ' +
       'Counted, Keep items: <b>' + admN(T[2]) + '</b> (= All Products SOH) · Raw, Keep items, every location: <b>' + admN(T[3]) + '</b> · Navision U-SOH + M-SOH, Keep items: <b>' + admN(nav) + '</b></p></div>' +
     '<div class="adm-card"><div class="adm-table-wrap"><table class="adm-table"><thead><tr><th class="l">Location</th><th class="l">Type</th><th>In SOH</th><th>' + CAT_GROUP_LABEL.KAF + ' counted</th><th>' + CAT_GROUP_LABEL.WOS + ' counted</th><th>Counted</th><th>Raw, Keep items</th><th>Raw, every item</th></tr></thead><tbody>' +
