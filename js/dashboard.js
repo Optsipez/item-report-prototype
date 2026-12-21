@@ -2065,18 +2065,35 @@ function salesLyLine(P, month){
   const notes = MONTHS.map((name, m) => P.lyPart && m === P.to ? { head: name + ' till date: 1–' + day + ' ' + name + ', both years', foot: (P.cy - 1) + ' full month: ' + dashInt(month(m).fy.net) } : null);
   return [vals, notes];
 }
+// Graphs drawn at the width they really have and redrawn when it changes (browser zoom, window, side menu), never
+// stretched from a fixed size, so zooming in enlarges them with the rest of the page (21-Dec-2026).
+// fitChart(kind, draw): draw(width) -> svg; put its html on the page, then fitWire(root).
+const fitDraws = [], fitLast = {};
+const fitChart = (kind, draw) => '<div class="fit-chart ' + kind + '" data-kind="' + kind + '" data-fit="' + (fitDraws.push(draw) - 1) + '">' + draw(fitLast[kind] || 700) + '</div>';
+function fitWire(root){
+  const draws = fitDraws.splice(0);
+  root.querySelectorAll('.fit-chart').forEach(box => {
+    const kind = box.dataset.kind, draw = draws[box.dataset.fit];
+    fitWatch(box, fitLast[kind] || 700, w => { fitLast[kind] = w; box.innerHTML = draw(w); });
+  });
+}
+function fitWatch(box, drawn, redraw){
+  if(window.ResizeObserver) new ResizeObserver(() => { const w = box.clientWidth; if(w && w !== drawn){ drawn = w; redraw(w); } }).observe(box);
+}
 // notes: optional text per month, added to that month's hover (the running month's to-the-day comparison)
-function salesLineChart(labels, series, notes){
-  const W = 760, H = 330, L = 52, Rt = 14, Tp = 14, B = 26, top = Math.max(1, ...series.flatMap(s => s.vals));
+const salesLineChart = (labels, series, notes) => salesLegend(series.map(s => [s.name, s.color])) + fitChart('sales-fit', w => salesLineSvg(labels, series, notes, w));
+function salesLineSvg(labels, series, notes, W){
+  const H = Math.round(Math.min(330, Math.max(240, W * 0.434))), L = 52, Rt = 14, Tp = 14, B = 26, top = Math.max(1, ...series.flatMap(s => s.vals));
   const step = Math.pow(10, Math.floor(Math.log10(top))), tick = [1, 2, 2.5, 5, 10].map(k => k * step).find(t => top / t <= 5);
   const max = Math.ceil(top / tick) * tick, x = i => L + (W - L - Rt) * (i + .5) / labels.length, y = v => Tp + (H - Tp - B) * (1 - v / max);
   let grid = '';
   for(let v = 0; v <= max + tick / 2; v += tick) grid += '<line x1="' + L + '" x2="' + (W - Rt) + '" y1="' + y(v) + '" y2="' + y(v) + '" class="' + (v ? 'grid' : 'base') + '"/><text x="' + (L - 8) + '" y="' + (y(v) + 4) + '" class="ax end">' + (v ? dashCompact(v) : '0') + '</text>';
-  const months = labels.map((m, i) => '<text x="' + x(i) + '" y="' + (H - 7) + '" class="ax mid">' + dashEsc(m) + '</text>').join('');
+  const every = Math.ceil(labels.length * 24 / (W - L - Rt));
+  const months = labels.map((m, i) => i % every ? '' : '<text x="' + x(i) + '" y="' + (H - 7) + '" class="ax mid">' + dashEsc(m) + '</text>').join('');
   const lines = series.map(s => { const pts = s.vals.map((v, i) => v ? [x(i), y(v)] : null).filter(Boolean);
     return '<polyline points="' + pts.map(p => p.join(',')).join(' ') + '" class="ln" style="stroke:var(' + s.color + ')"/>' + pts.map(p => '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="4" class="pt" style="fill:var(' + s.color + ')"/>').join(''); }).join('');
   const hits = labels.map((m, i) => '<rect x="' + (x(i) - (W - L - Rt) / labels.length / 2) + '" y="' + Tp + '" width="' + ((W - L - Rt) / labels.length) + '" height="' + (H - Tp - B) + '" class="hit" data-tip="' + dashEsc((notes && notes[i] ? notes[i].head : m) + '\n' + series.map(s => s.name + ': ' + (s.vals[i] ? dashInt(s.vals[i]) : '–')).join('\n') + (notes && notes[i] ? '\n' + notes[i].foot : '')) + '"/>').join('');
-  return salesLegend(series.map(s => [s.name, s.color])) + '<svg class="sales-line" viewBox="0 0 ' + W + ' ' + H + '" role="img">' + grid + months + lines + hits + '</svg>';
+  return '<svg class="sales-line" viewBox="0 0 ' + W + ' ' + H + '" role="img">' + grid + months + lines + hits + '</svg>';
 }
 // Rows with a .grp (their category) come out under a bracket per category, the name written
 // beside it (27-Nov-2026, as in the SIM PIM graphs); rows must already be grouped together.
@@ -2443,14 +2460,12 @@ function renderSalesSum(){
   const box = root.querySelector('.ssum-chart-box');
   box.addEventListener('click', e => { const h = e.target.closest('.hit'); if(h) pick(Number(h.dataset.m)); });
   // zoom, window size, side menu: redraw the graph alone at its new width
-  if(window.ResizeObserver) new ResizeObserver(() => {
-    const w = box.clientWidth;
-    if(!w || w === ssumW) return;
+  fitWatch(box, ssumW, w => {
     ssumW = w;
     const t = document.createElement('div');
     t.innerHTML = ssumChart(ssumData());
     box.replaceChildren(t.querySelector('.ssum-chart'));
-  }).observe(box);
+  });
   root.querySelectorAll('table.sales-msum tbody tr[data-m]').forEach(tr => tr.addEventListener('click', () => pick(Number(tr.dataset.m))));
   if(!root.dataset.tips){ root.dataset.tips = '1'; salesWireTips(root); }
 }
@@ -2747,9 +2762,8 @@ function cmpFmt(v){
 }
 const cmpAxisFmt = v => cmp.show === 'growth' || cmp.show === 'share' || cmp.measure === 'mPct' || cmp.measure === 'disc' ? v.toFixed(Number.isInteger(v) ? 0 : 1) + (cmp.show === 'growth' && cmpMeasure()[2] ? '' : '%')
   : cmp.measure === 'asp' ? dashInt(v) : dashCompact(v);
-function cmpLineChart(labels, series){   // series: { name, color, vals, dash }; a null leaves a gap; huge growth is pinned to the top
-  // drawn about as wide as it shows (the list takes ~500px), so a big screen gets a wider chart, not a taller one
-  const W = Math.max(1000, Math.min(2000, window.innerWidth - 540)), H = 440, L = 62, Rt = 14, Tp = 14, B = 26, clip = cmp.show === 'growth' && !cmpMeasure()[2];
+function cmpLineChart(labels, series, width){   // series: { name, color, vals, dash }; a null leaves a gap; huge growth is pinned to the top
+  const W = Math.max(560, width), H = Math.round(Math.min(440, Math.max(340, W * 0.44))), L = 62, Rt = 14, Tp = 14, B = 26, clip = cmp.show === 'growth' && !cmpMeasure()[2];
   const seen = series.flatMap(s => s.vals).filter(v => v != null).map(v => clip ? Math.min(v, CMP_GROWTH_CLIP) : v);
   const pinZero = true;   // bars always stand on 0
   let lo = seen.length ? Math.min(...seen, ...(pinZero ? [0] : [])) : 0, hi = seen.length ? Math.max(...seen, ...(pinZero ? [0] : [])) : 1;
@@ -2759,14 +2773,14 @@ function cmpLineChart(labels, series){   // series: { name, color, vals, dash };
   const x = i => L + (W - L - Rt) * (i + .5) / labels.length, y = v => Tp + (H - Tp - B) * (1 - (v - min) / (max - min));
   let grid = '';
   for(let v = min; v <= max + tick / 2; v += tick){ const z = Math.abs(v) < tick / 1e3; grid += '<line x1="' + L + '" x2="' + (W - Rt) + '" y1="' + y(v) + '" y2="' + y(v) + '" class="' + (z ? 'base' : 'grid') + '"/><text x="' + (L - 8) + '" y="' + (y(v) + 4) + '" class="ax end">' + dashEsc(z ? '0' : cmpAxisFmt(v)) + '</text>'; }
-  const every = Math.ceil(labels.length / 13);
+  const every = Math.ceil(labels.length * 46 / (W - L - Rt));
   const xs = labels.map((m, i) => i % every ? '' : '<text x="' + x(i) + '" y="' + (H - 7) + '" class="ax mid">' + dashEsc(m) + '</text>').join('');
   // Grouped bars: one per pick in each period, rising from 0 with a rounded end;
   // an earlier-period series (dash) is drawn as a dark tick across its pick's bar
-  const bw = (W - L - Rt) / labels.length, picks = series.filter(s => !s.dash), gw = bw * .78, w = Math.max(1, gw / picks.length - 2);
+  const bw = (W - L - Rt) / labels.length, picks = series.filter(s => !s.dash), gw = bw * .78, gap = Math.min(2, gw / picks.length * .3), w = Math.max(1, gw / picks.length - gap);
   const cy = v => y(clip ? Math.min(v, CMP_GROWTH_CLIP) : v), y0 = y(Math.max(min, Math.min(0, max)));
   const lines = picks.map((s, j) => {
-    const bx = i => x(i) - gw / 2 + j * (w + 2) + 1, prev = series.find(e => e.dash && e.slot === s.slot);
+    const bx = i => x(i) - gw / 2 + j * (w + gap) + gap / 2, prev = series.find(e => e.dash && e.slot === s.slot);
     let out = '';
     s.vals.forEach((v, i) => {
       if(v == null) return;
@@ -2913,7 +2927,7 @@ function cmpHtml(){
     const head = '<div class="cmp-chart-tools">' + seg('cmpGrain', [['m', 'Month'], ['q', 'Quarter'], ['y', 'Year']], cmp.grain) + seg('cmpShow', CMP_SHOW, cmp.show, v => ratio && !['value', 'growth'].includes(v)) +
       (showVs ? '<button type="button" class="dash-btn ghost' + (cmp.earlierLines ? ' cmp-on' : '') + '" id="cmpEarlier">Earlier period marks</button>' : '') + '</div>';
     const legend = '<div class="sales-legend">' + rows.map(r => '<span data-focus="' + r.p.slot + '"><i style="background:var(' + r.color + ')"></i>' + dashEsc(r.name) + '</span>').join('') + '</div>';
-    return salesChartCard(mName + ' over time', (earlier ? 'dark ticks: the same months last year' : 'hover a name to pick out its bars') + (clipped ? ' · above ' + CMP_GROWTH_CLIP + '% pinned to the top' : ''), head + legend + '<div class="cmp-chart">' + cmpLineChart(labels, series) + '</div>');
+    return salesChartCard(mName + ' over time', (earlier ? 'dark ticks: the same months last year' : 'hover a name to pick out its bars') + (clipped ? ' · above ' + CMP_GROWTH_CLIP + '% pinned to the top' : ''), head + legend + fitChart('cmp-chart', w => cmpLineChart(labels, series, w)));
   })() : '';
   // What moved it: units against avg price (needs units, so not for stores)
   const canSplit = hasEarlier && !isStore && rows.length;
@@ -3042,6 +3056,7 @@ function renderCompare(){
   const root = document.getElementById('compareRoot');
   if(!root) return;
   root.innerHTML = cmpHtml();
+  fitWire(root);
   if(!root.dataset.tips){ root.dataset.tips = '1'; salesWireTips(root); }
   cmpWire(root);
 }
@@ -3133,6 +3148,7 @@ function renderSales(){
     box.insertAdjacentHTML('beforebegin', '<label class="sales-freeze"><input type="checkbox" class="sales-freeze-box"' + (salesFrozen ? ' checked' : '') + '> Freeze on this table: scrolling moves only the table, not the page</label>');
   });
   root.querySelectorAll('.sales-freeze-box').forEach(b => b.addEventListener('change', () => { salesFrozen = b.checked; salesApplyFreeze(); }));
+  fitWire(root);
   salesApplyFreeze();
   if(!root.dataset.tips){ root.dataset.tips = '1'; salesWireTips(root); }
   root.querySelectorAll('#salesBlocks button').forEach(b => b.addEventListener('click', () => { const n = b.dataset.b; if(salesHiddenBlocks.has(n)) salesHiddenBlocks.delete(n); else salesHiddenBlocks.add(n); renderSales(); }));
