@@ -4100,6 +4100,10 @@ button.rn-metric{font:inherit;text-align:left;cursor:pointer;transition:backgrou
 .rn-date.bad .rn-dt{color:#be123c}
 /* the table grows with the page (no scroll box inside it); the header sticks under the 56px top bar while the page scrolls */
 .rn-table-wrap{border:1px solid var(--rn-line);border-radius:8px 8px 0 0}
+/* Freeze ticked: the table scrolls in its own box, so its header holds to the box's top */
+html.sales-frozen .rn-table-wrap{overflow:auto}
+html.sales-frozen .rn-table th{position:sticky;top:0}
+.rn-freeze{margin-left:0}
 .rn-table{width:100%;border-collapse:separate;border-spacing:0;font-size:14px}
 .rn-table th{position:sticky;top:56px;z-index:1;background:#f1f5f9;border-bottom:1px solid var(--rn-line);padding:0;text-align:left;font-size:12px;font-weight:600;color:#334155}
 .rn-table th:first-child{border-top-left-radius:7px}

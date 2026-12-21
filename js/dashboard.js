@@ -3150,10 +3150,11 @@ const salesIsClear = () => !salesFrozen && salesScope === 'KAF' && salesSummaryV
 /* Freeze: the table's card is brought up under the top bar, the table fills the rest
    of the screen, the page stops moving, and scrolling anywhere moves the table (its
    headers are already held in place). Let go when leaving this page or unticking. */
-let salesFrozen = false, optFrozen = false;   // Option Count has the same Freeze (user, 7-Dec-2026)
+let salesFrozen = false, optFrozen = false, rnFrozen = false;   // Option Count has the same Freeze (user, 7-Dec-2026), and the Range Name Checker's register (21-Dec-2026)
 const viewOn = id => document.getElementById(id).classList.contains('active');
 const salesFrozenWrap = () => salesFrozen && viewOn('viewSales') ? document.querySelector('#salesRoot .sales-vtable > .band-wrap')
-  : optFrozen && viewOn('viewOpt') ? document.querySelector('#optRoot .opt-wrap') : null;
+  : optFrozen && viewOn('viewOpt') ? document.querySelector('#optRoot .opt-wrap')
+  : rnFrozen && viewOn('viewRanges') ? document.querySelector('#rangeRoot .rn-table-wrap') : null;
 // Option Count, not frozen: the table box is as tall as the table, growing and shrinking with
 // the selection (user, 8-Dec-2026); Freeze gives it a screen-high box with pinned headers instead.
 function optFitWrap(){
@@ -3165,6 +3166,7 @@ function salesApplyFreeze(){
   if(!wrap){
     html.classList.remove('sales-frozen');
     document.querySelectorAll('#salesRoot .sales-vtable > .band-wrap').forEach(w => { w.style.maxHeight = ''; });
+    const rw = document.querySelector('#rangeRoot .rn-table-wrap'); if(rw) rw.style.maxHeight = '';
     optFitWrap();
     if(typeof syncTopbarWidth === 'function') syncTopbarWidth();
     return;
@@ -3174,15 +3176,17 @@ function salesApplyFreeze(){
   html.classList.remove('sales-frozen');
   wrap.style.maxHeight = '';
   const sticky = wrap.closest('.dash').querySelector('.dash-sticky');
-  window.scrollTo({ top: window.scrollY + wrap.closest('section').getBoundingClientRect().top - (sticky ? 56 + sticky.offsetHeight + 8 : 64), behavior: 'instant' });   // the page scrolls smoothly otherwise
+  // the register goes up to its search row, and its paging bar stays on screen under the table
+  const sec = wrap.closest('section'), top = sec.querySelector('.rn-tools') || sec, foot = sec.querySelector('.rn-foot');
+  window.scrollTo({ top: window.scrollY + top.getBoundingClientRect().top - (sticky ? 56 + sticky.offsetHeight + 8 : 64), behavior: 'instant' });   // the page scrolls smoothly otherwise
   html.classList.add('sales-frozen');
   if(typeof syncTopbarWidth === 'function') syncTopbarWidth();
-  wrap.style.maxHeight = Math.max(240, window.innerHeight - wrap.getBoundingClientRect().top - 14) + 'px';
+  wrap.style.maxHeight = Math.max(240, window.innerHeight - wrap.getBoundingClientRect().top - 14 - (foot ? foot.offsetHeight : 0)) + 'px';
 }
 window.addEventListener('hashchange', salesApplyFreeze);
 window.addEventListener('resize', salesApplyFreeze);
 window.addEventListener('wheel', e => {
-  if(!document.documentElement.classList.contains('sales-frozen') || !e.target.closest || e.target.closest('.primary-overlay,.login-overlay,.band-wrap,.dash-sticky,.sales-sum-split > .sales-charts')) return;
+  if(!document.documentElement.classList.contains('sales-frozen') || !e.target.closest || e.target.closest('.primary-overlay,.login-overlay,.colf-pop,.rn-table-wrap,.band-wrap,.dash-sticky,.sales-sum-split > .sales-charts')) return;
   const wrap = salesFrozenWrap(), unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1;
   if(!wrap) return;
   e.preventDefault();

@@ -142,6 +142,7 @@ function rnRender(){
   const inp = document.getElementById('rnName'), keepName = inp ? inp.value : rnState.name, conf = document.getElementById('rnConfirm');
   const keepConf = conf ? conf.value : '', focus = document.activeElement && document.activeElement.id;
   const checking = rnState.step === 'checking', biz = IS_OC ? 'OC Home' : '2XL';
+  const at = (root.querySelector('.rn-table-wrap') || {}).scrollTop || 0;   // frozen table: the 10-second sync keeps the place
   root.innerHTML =
     '<header class="rn-head"><div class="dash-title-block"><h1 class="dash-title">Range Name Checker</h1><p class="dash-meta">Check availability before assigning a new range name to a product.</p></div>' +
       '<span class="rn-biz" title="2XL and OC Home keep separate registers">' + biz + ' register</span></header>' +
@@ -167,6 +168,7 @@ function rnRender(){
   if(fe && !fe.disabled){ fe.focus(); if(fe.type === 'text' || fe.type === 'search') fe.setSelectionRange(fe.value.length, fe.value.length); }
   rnWire();
   rnSyncAdd();
+  if(rnFrozen){ salesApplyFreeze(); const w = root.querySelector('.rn-table-wrap'); if(w) w.scrollTop = at; }
 }
 
 // ---- name ideas ----
@@ -253,7 +255,8 @@ function rnListHtml(){
       '<span>Page ' + n(rnPage + 1) + ' of ' + n(pages) + '</span><button type="button" class="rn-btn sm" id="rnNext"' + (rnPage < pages - 1 ? '' : ' disabled') + '>Next</button></span></div></div>';
   let content;
   if(!rnLoaded) content = '<div class="rn-empty solo">' + (rnError ? 'The register could not be loaded. Retrying…' : 'Loading the register…') + '</div>';
-  else content = '<div class="rn-table-wrap">' + (total ? '<table class="rn-table"><thead><tr>' + th('name', 'Range Name') + th('src', 'Source', false, 'rn-o') + th('by', 'Added By', true) + th('at', 'Date Added') +
+  else content = '<label class="sales-freeze rn-freeze"><input type="checkbox" id="rnFreeze"' + (rnFrozen ? ' checked' : '') + '> Freeze on this table: scrolling moves only the table, not the page</label>' +
+    '<div class="rn-table-wrap">' + (total ? '<table class="rn-table"><thead><tr>' + th('name', 'Range Name') + th('src', 'Source', false, 'rn-o') + th('by', 'Added By', true) + th('at', 'Date Added') +
       (rm ? '<th class="rn-x">Action</th>' : '') + '</tr></thead><tbody>' + body + '</tbody></table>' :
       '<div class="rn-empty">' + (filtered ? 'No range names match these filters.' : 'No range names in the register yet.') + '</div>') + '</div>' + foot;
   // Duplicates: a quiet green "No duplicates", or an amber box that lists them when clicked (user, 18-Dec-2026)
@@ -284,7 +287,7 @@ function rnListHtml(){
 // redraw just the register (filters, sort, page) and wire it again
 function rnRelist(){
   const el = document.getElementById('rnRegister');
-  if(el){ el.outerHTML = rnListHtml(); rnWire(); }
+  if(el){ el.outerHTML = rnListHtml(); rnWire(); if(rnFrozen) salesApplyFreeze(); }
 }
 function rnSyncAdd(){
   const c = document.getElementById('rnConfirm'), b = document.getElementById('rnAdd');
@@ -368,6 +371,7 @@ function rnWire(){
     $('rnC' + k).onclick = () => { try { n.showPicker(); } catch(e){ n.focus(); n.click(); } };
     n.onchange = () => commit(n.value ? rnDayText(n.value) : '');
   });
+  if($('rnFreeze')) $('rnFreeze').onchange = e => { rnFrozen = e.target.checked; salesApplyFreeze(); };   // dashboard.js
   if($('rnPer')) $('rnPer').onchange = e => { rnPer = +e.target.value; rnPage = 0; relist(true); };
   document.querySelectorAll('#rangeRoot [data-colf]').forEach(b => {
     const open = e => { e.stopPropagation(); const had = document.querySelector('.colf-pop[data-f="by"]'); closeColFilter(); if(!had) openColFilter(b, RN_BY, true, RN_COLF); };
@@ -380,7 +384,7 @@ function rnWire(){
     rnPage = 0; relist(); });
   if($('rnClear')) $('rnClear').onclick = () => { rnFilter = { q: '', from: '', to: '', dup: false }; rnDates = { from: '', to: '' }; rnColf.clear(); rnPage = 0; relist(); $('rnQ').focus(); };
   // the table no longer scrolls inside itself, so a new page starts from the register's top if that is off screen
-  const toTop = () => { const r = $('rnRegister'); if(r.getBoundingClientRect().top < 0) r.scrollIntoView({ block: 'start' }); };
+  const toTop = () => { if(rnFrozen) return; const r = $('rnRegister'); if(r.getBoundingClientRect().top < 0) r.scrollIntoView({ block: 'start' }); };
   if($('rnPrev')) $('rnPrev').onclick = () => { rnPage--; relist(); toTop(); };
   if($('rnNext')) $('rnNext').onclick = () => { rnPage++; relist(); toTop(); };
   document.querySelectorAll('#rangeRoot [data-sort]').forEach(b => b.onclick = () => {
