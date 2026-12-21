@@ -792,7 +792,7 @@ const poSearchMatch = l => { const q = dashNormText(poSearch); if(!q) return tru
   return dashNormText(l[1]).includes(q) || (!!it && dashNormText(it['Range Name'] || '').includes(q)); };
 document.addEventListener('click', e => { if(poStatusOpen && !e.target.closest('.po-status-ms')){ poStatusOpen = false; renderPOData(); } });
 const poStatusOf = po => poShipInfo(po).status || 'No status';
-const poDatesSet = () => !!poSearch.trim() || poStatusPick.length > 0 || PO_DATE_FIELDS.some(f => poDataDates[f.key]);
+const poDatesSet = () => poDateDir !== 'back' || !!poSearch.trim() || poStatusPick.length > 0 || PO_DATE_FIELDS.some(f => poDataDates[f.key]);
 // A PO's value for each date column, as YYYY-MM-DD: Revised ETD is the
 // revised ship date when there is one, otherwise the original ship date.
 function poDateValue(key, po, eta){
@@ -858,7 +858,7 @@ function poWireDateBar(root){
   // Registered before the Show me bar's own reset handler (which re-renders),
   // so "Clear all" clears the dates and status too.
   const reset = root.querySelector('#dashReset');
-  if(reset) reset.addEventListener('click', () => { poSearch = ''; poStatusPick = []; poStatusOpen = false; PO_DATE_FIELDS.forEach(f => { poDataDates[f.key] = null; }); });
+  if(reset) reset.addEventListener('click', () => { poSearch = ''; poStatusPick = []; poStatusOpen = false; poDateDir = 'back'; PO_DATE_FIELDS.forEach(f => { poDataDates[f.key] = null; }); });
   root.querySelectorAll('.dash-chips .chip[data-dk]').forEach(chip => chip.addEventListener('click', () => { poDataDates[chip.dataset.dk] = null; renderPOData(); }));
   root.querySelectorAll('.po-dates .date-field').forEach(box => {
     const key = box.dataset.dk;
