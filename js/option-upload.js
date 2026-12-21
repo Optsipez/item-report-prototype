@@ -86,12 +86,11 @@ function openOptUpload(){
     $('poUpFile').onchange = e => pick(e.target.files[0]);
     actions('');
   };
-  const loadReader = () => typeof XLSX !== 'undefined' ? Promise.resolve() : new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'js/vendor/xlsx.full.min.js'; s.onload = ok; s.onerror = () => no(new Error('Could not load the spreadsheet reader')); document.head.appendChild(s); });
   function pick(file){
     say('');
     if(!file) return;
     say('Reading ' + file.name + '…', true);
-    loadReader().then(() => file.arrayBuffer()).then(buf => {
+    loadXlsx().then(() => file.arrayBuffer()).then(buf => {
       const got = optUpReadSheet(XLSX.read(buf, { type: 'array', cellFormula: false, cellHTML: false, cellText: false, bookVBA: false }));
       if(got.error) throw new Error(got.error);
       // how many of these PUDAs the stock data knows, by code, else by name

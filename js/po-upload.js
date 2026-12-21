@@ -148,14 +148,13 @@ function openPoUpload(){
     $('poUpGo').onclick = () => { $('poUpGo').disabled = true; post({ password: $('poUpPw').value, action }).then(() => finished('Undone. Refresh the app to see it.')).catch(x => { $('poUpGo').disabled = false; say(x.message); }); };
     $('poUpPw').focus();
   };
-  const loadReader = () => typeof XLSX !== 'undefined' ? Promise.resolve() : new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'js/vendor/xlsx.full.min.js'; s.onload = ok; s.onerror = () => no(new Error('Could not load the spreadsheet reader')); document.head.appendChild(s); });
   function pick(file){
     say('');
     if(!file) return;
     if(file.size > PO_UP_MAX_MB * 1048576) return say('That file is ' + Math.round(file.size / 1048576) + ' MB. Save just the PO Data or Logistics Status sheet into its own file and upload that.');
     say('Reading ' + file.name + '…', true);
     fileName = file.name;
-    loadReader().then(() => file.arrayBuffer()).then(buf => {
+    loadXlsx().then(() => file.arrayBuffer()).then(buf => {
       read = poUpReadSheets(XLSX.read(buf, { type: 'array', cellFormula: false, cellHTML: false, cellText: false, bookVBA: false }));
       if(read.missing.length) throw new Error('The PO sheet is missing column(s): ' + read.missing.join(', '));
       if(!read.po && !read.log) throw new Error('No PO Data or Logistics Status sheet found. PO Data needs "PO No" and "PO Qty" headers; Logistics Status needs PO No, Sataus, New ETD, New ETA side by side. See "What the sheets should look like" below the file picker.');

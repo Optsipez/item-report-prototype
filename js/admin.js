@@ -14,6 +14,7 @@ const ADMIN_ICON = {
   cdgsp: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1"/>',
   pics: '<rect x="3" y="4.5" width="18" height="15" rx="2"/><circle cx="8.5" cy="10" r="1.8"/><path d="m21 16-5-5-9 8.5"/>',
   logout: '<path d="M15 4h3.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H15"/><path d="M10 16.5 14.5 12 10 7.5M14.5 12H4"/>',
+  ranges: '<path d="M3.5 12.2V5A1.5 1.5 0 0 1 5 3.5h7.2L20.5 12 12 20.5z"/><circle cx="8" cy="8" r="1.4"/>',
   refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4.5V11h-6.5"/>',
   changes: '<path d="M4 6.5h9M4 12h9M4 17.5h6"/><path d="M18 4v6M15 7h6M15 17.5h6"/>',
   activity: '<path d="M4 5h16M4 10h16M4 15h10M4 20h7"/><circle cx="18.5" cy="18.5" r="3"/><path d="M18.5 17v1.6l1 .9"/>',
@@ -30,6 +31,7 @@ const ADMIN_SECTIONS = [
   { k: 'signins', label: 'Sign-ins', group: 'People', title: 'Sign-ins', sub: 'Everyone’s last sign-in, and the history of every attempt' },
   { k: 'po', label: 'PO Data', group: 'Data', title: 'Upload PO Data', sub: 'PO Data from IT and Logistics Status from logistics, each when it comes', panel: 'poUpOverlay', open: 'openPoUpload', needsData: true },
   { k: 'cdgsp', label: 'Option CDGSP', group: 'Data', title: 'Upload Option CDGSP', sub: 'Benchmark options per PUDA, for the Option Count page', panel: 'poUpOverlay', open: 'openOptUpload', needsData: true },
+  { k: 'ranges', label: 'Range Names', group: 'Data', title: 'Range Names', sub: 'Add or remove many names at once in the Range Name Checker’s register' },
   { k: 'refresh', label: 'Refresh Data', group: 'Data', title: 'Refresh data now', sub: 'Bring in a corrected workbook or logistics file from SharePoint outside the automatic windows' },
   { k: 'changes', label: 'Data Changes', group: 'Data', title: 'Data Changes', sub: 'What each data refresh added to and removed from the app: items and pictures' },
   { k: 'ledger', label: 'Stock Ledger', group: 'Data', title: 'Stock Ledger', sub: 'Every item × every stock location, raw and as counted in SOH: the one source all stock figures come from' },
@@ -56,6 +58,9 @@ function admAgo(t){
 const admDaysOld = iso => iso ? Math.max(0, Math.floor((Date.now() - new Date(iso + 'T00:00:00').getTime()) / 864e5)) : null;
 const admDate = iso => iso ? new Date(iso.length > 10 ? iso : iso + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
 const admWhen = t => t ? new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+
+// The spreadsheet reader/writer, fetched the first time it is needed (this console and both upload screens)
+const loadXlsx = () => typeof XLSX !== 'undefined' ? Promise.resolve() : new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'js/vendor/xlsx.full.min.js'; s.onload = ok; s.onerror = () => no(new Error('Could not load the spreadsheet reader')); document.head.appendChild(s); });
 
 /* One admin, two businesses (user, 11-Dec-2026): BIZ_NAME, pickBiz() and switchBiz() are in auth.js
    (Javaid gets the same choice); the console shows only the picked business's people. */
@@ -96,7 +101,7 @@ function buildAdminConsole(){
     setTimeout(() => switchBiz(b.dataset.b), 160);
   });
   el.querySelector('#admLogout').onclick = () => { const b = document.getElementById('logoutBtn'); if(b) b.click(); else location.reload(); };
-  el.querySelector('#admRefresh').onclick = () => { adminState = null; admActData = null; adminGo(adminSection); };
+  el.querySelector('#admRefresh').onclick = () => { adminState = null; admActData = null; admRn = null; adminGo(adminSection); };
   // links inside the pages: data-go="section"
   el.querySelector('#admPage').addEventListener('click', e => { const g = e.target.closest('[data-go]'); if(g){ admPreset(g.dataset.pre, g.dataset.q); adminGo(g.dataset.go); } });
   new MutationObserver(() => adminA11y(el)).observe(el, { childList: true, subtree: true });
@@ -127,7 +132,8 @@ function adminLoad(){
   if(adminState) return Promise.resolve(adminState);
   if(adminLoading) return adminLoading;
   const get = url => fetch(url, { cache: 'no-store' }).then(r => r.json()).catch(() => null);
-  adminLoading = Promise.all([get(ACCESS_URL), get(ACCESS_URL + '?alerts=0'), get('po-upload.php' + (IS_OC ? '?biz=oc' : '')), get('option-upload.php' + (IS_OC ? '?biz=oc' : '')),   // po-upload.js loads after this can run get(ACCESS_URL + '?refresh=1'), get('refresh-status.json?t=' + Date.now()),
+  adminLoading = Promise.all([get(ACCESS_URL), get(ACCESS_URL + '?alerts=0'), get('po-upload.php' + (IS_OC ? '?biz=oc' : '')), get('option-upload.php' + (IS_OC ? '?biz=oc' : '')),   // po-upload.js loads after this can run
+    get(ACCESS_URL + '?refresh=1'), get('refresh-status.json?t=' + Date.now()),
     get(ACCESS_URL + '?signins=500&token=' + encodeURIComponent(getAdminPass()))])
     .then(([access, alerts, po, opt, req, rs, sins]) => { adminLoading = null;
       const mine = e => admMine(e.id, access || {});
@@ -157,6 +163,7 @@ function adminGo(k){
   delete host.dataset.k;
   page.innerHTML = '<div class="adm-card adm-wait">Loading…</div>';
   if(S.k === 'refresh'){ adminRefreshPage(); return; }
+  if(S.k === 'ranges'){ if(typeof rnLoad === 'function') adminRangesPage(); return; }   // range-names.js loads after the console first shows
   if(S.k === 'ledger'){ adminLedgerPage(); return; }
   if(S.k === 'activity'){ adminActivityPage(); return; }
   if(S.k === 'pageacc'){ adminLoad().then(st => { if(adminSection === 'pageacc') adminPageAccess(st); }); return; }
@@ -171,7 +178,7 @@ function adminGo(k){
 function adminDataReady(){
   if(!document.getElementById('adminConsole') || document.getElementById('adminConsole').hidden) return;
   const S = ADMIN_SECTIONS.find(s => s.k === adminSection);
-  if(adminSection === 'overview' || adminSection === 'pageacc' || adminSection === 'ledger' || (S && S.panel && !document.getElementById('admHost').dataset.k)) adminGo(adminSection);
+  if(adminSection === 'overview' || adminSection === 'pageacc' || adminSection === 'ledger' || adminSection === 'ranges' || (S && S.panel && !document.getElementById('admHost').dataset.k)) adminGo(adminSection);
 }
 window.addEventListener('load', adminDataReady);
 // Phase 3 (27-Nov-2026), on whatever a page draws: an error box gets "Try again"; sortable headings
@@ -380,8 +387,8 @@ function adminPageAccess(st){
    access.php ?activity=N (admin pass): every admin action, newest first (activity.php on
    the server). Search, a type filter and 50 per page; Page Access keys read as names. */
 let admActF = { q: '', type: '', page: 0 }, admActData = null;
-const ADM_ACT_TYPES = [['', 'Everything'], ['user', 'Users'], ['access', 'Page Access'], ['upload', 'Uploads'], ['admin', 'Admin sign-in, password, refresh']];
-const admActType = a => /^Page Access|^Switch /.test(a) ? 'access' : /upload|CDGSP|PO /.test(a) ? 'upload' : /^User |^Sign in|^Password/.test(a) ? 'user' : 'admin';
+const ADM_ACT_TYPES = [['', 'Everything'], ['user', 'Users'], ['access', 'Page Access'], ['upload', 'Uploads'], ['range', 'Range names'], ['admin', 'Admin sign-in, password, refresh']];
+const admActType = a => /^Page Access|^Switch /.test(a) ? 'access' : /^Range name/.test(a) ? 'range' : /upload|CDGSP|PO /.test(a) ? 'upload' : /^User |^Sign in|^Password/.test(a) ? 'user' : 'admin';
 // 'all.c.vendorname' -> 'All Products › Vendor Name'
 function admAccLabel(k){
   const P = ACC_TREE.find(p => k === p.k || k.indexOf(p.k + '.') === 0);
@@ -428,6 +435,119 @@ function adminActivityPage(){
     if(pv) pv.onclick = () => { admActF.page--; adminActivityPage(); };
     if(nx) nx.onclick = () => { admActF.page++; adminActivityPage(); };
   });
+}
+
+/* ---------- Range Names ----------
+   Bulk upload and bulk remove for the Range Name Checker (user, 21-Dec-2026): one name at a time is on
+   the checker's own page. Names come from a spreadsheet column or are pasted in, are compared with the
+   register, and nothing is saved until the admin confirms; range-names.php checks everything again. */
+let admRn = null;   // { mode: 'add' | 'remove', file, cols: [{ label, names }], col, text, plan, last }
+const admRnNew = mode => ({ mode, file: '', cols: [], col: 0, text: '', plan: null, last: admRn ? admRn.last : null });
+const admRnPost = body => fetch(RN_URL, { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ token: getAdminPass() }, body)) })
+  .catch(() => { throw new Error('Could not reach the server. Nothing was changed.'); })
+  .then(r => r.json().catch(() => { throw new Error('The server did not answer properly. Press Refresh to see the register as it is now.'); }).then(j => { if(!r.ok || j.error) throw new Error(j.error || 'The server refused this'); return j; }));
+// Every column with text in it, on every sheet: the names under a "Range Name" heading (first 20 rows), else all of it.
+// The agreed list has 2XL in one column and OC Home in another, so the line above the heading is shown too.
+function admRnColumns(wb){
+  const cols = [], txt = v => typeof v === 'string' || typeof v === 'number' ? rnClean(v) : '';
+  wb.SheetNames.forEach(s => {
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets[s], { header: 1, raw: true, defval: null }), wide = rows.reduce((m, r) => Math.max(m, r.length), 0);
+    for(let c = 0; c < wide; c++){
+      const cell = rows.map(r => txt(r[c])), head = cell.slice(0, 20).findIndex(v => /^(range\s*)?names?$|^ranges?$/i.test(v));
+      const names = cell.slice(head + 1).filter(Boolean), above = head > 0 ? cell.slice(0, head).filter(v => /[a-z]/i.test(v)).pop() || '' : '';
+      if(names.length) cols.push({ names, head: head >= 0, above, label: (wb.SheetNames.length > 1 ? s + ', c' : 'C') + 'olumn ' + XLSX.utils.encode_col(c) + (head >= 0 ? ' “' + (above ? above + ' / ' : '') + cell[head] + '”' : ', no heading') + ' · ' + admN(names.length) + ' names' });
+    }
+  });
+  return cols;
+}
+// The column to start on: a Range Name heading for this business, then any Range Name heading, then the first
+const admRnBest = cols => { const mine = IS_OC ? /\boc\b/i : /2xl/i, rank = c => c.head ? (mine.test(c.above) ? 0 : c.above ? 2 : 1) : 3;
+  return cols.reduce((b, c, i) => rank(c) < rank(cols[b]) ? i : b, 0); };
+// What pressing the button would do, from the register as it is now
+// ponytail: every new name is held against the whole register for near matches, ~4 s for 5,000 new names; index by length if lists that big become usual
+function admRnPlan(mode, text){
+  const P = { todo: [], other: [], bad: [], again: 0, near: [], odd: [], claims: [], n: 0 }, seen = new Set();
+  text.split(/[\r\n\t]+/).map(rnClean).filter(Boolean).forEach(name => {
+    const k = rnKey(name), hits = rnIndex().map.get(k); P.n++;
+    if(name.length > 60 || /[<>"\\]/.test(name)) return P.bad.push([name]);
+    if(seen.has(k)) return P.again++;
+    seen.add(k);
+    if(mode === 'add'){
+      if(hits) return P.other.push([name, hits[0].by, rnWhen(hits[0].at)]);
+      P.todo.push([name]);
+      if(!/\p{L}/u.test(name)) P.odd.push([name]);
+      const sim = rnSimilar(name); if(sim.length) P.near.push([name, sim.join(', ')]);
+    } else if(!hits) P.other.push([name]);
+    else hits.forEach(e => { P.todo.push([e.name, e.by, rnWhen(e.at)]); if(rnSrc(e) !== 'Agreed list') P.claims.push([e.name, e.by, rnWhen(e.at)]); });
+  });
+  return P;
+}
+function adminRangesPage(){
+  if(!admRn){ admRn = admRnNew('add'); admRnPost({ action: 'bulkLast' }).then(j => { admRn.last = j.last; }, () => {}).then(() => { if(adminSection === 'ranges') adminRangesPage(); }); }
+  if(!rnLoaded && !rnError) return rnLoad(true).then(() => { if(adminSection === 'ranges') adminRangesPage(); });
+  const page = document.getElementById('admPage'), $ = id => document.getElementById(id), S = admRn, P = S.plan, add = S.mode === 'add', biz = BIZ_NAME[BIZ];
+  if(!rnLoaded){ rnError = ''; page.innerHTML = '<p class="adm-alert">Can’t load the range names. This page only works on the live site.</p>'; return; }
+  const list = (title, rows, head, cls) => rows.length ? '<details class="po-up-issue ' + cls + '"' + (rows.length <= 5 ? ' open' : '') + '><summary><b>' + admN(rows.length) + '</b> ' + title + '</summary><div class="adm-rn-list"><table class="adm-table"><thead><tr>' + head.map(h => '<th class="l">' + h + '</th>').join('') + '</tr></thead><tbody>' +
+    rows.slice(0, 500).map(r => '<tr>' + r.map((v, i) => '<td class="l">' + (i ? '' : '<b>') + admEsc(v) + (i ? '' : '</b>') + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>' + (rows.length > 500 ? '<p class="adm-note">and ' + admN(rows.length - 500) + ' more</p>' : '') + '</details>' : '';
+  const WHO = ['Range name', 'Added by', 'Date added'], n = P ? P.todo.length : 0, names = x => admN(x) + ' range name' + (x === 1 ? '' : 's');
+  page.innerHTML = '<div class="adm-card"><div class="adm-card-h"><h3>' + biz + ' register: ' + admN(rnList.length) + ' names</h3>' +
+      '<div class="adm-seg" role="group" aria-label="What to do">' + [['add', 'Bulk upload'], ['remove', 'Bulk remove']].map(([k, l]) => '<button type="button" data-mode="' + k + '" aria-pressed="' + (k === S.mode) + '"' + (k === S.mode ? ' class="on"' : '') + '>' + l + '</button>').join('') + '</div></div>' +
+      (S.last ? '<div class="adm-rn-last"><span>Last bulk change: <b>' + (S.last.type === 'add' ? 'added ' : 'removed ') + names(S.last.n) + '</b> · ' + admEsc(S.last.file) + ' · ' + admWhen(S.last.at) + '</span><button type="button" class="adm-btn ghost sm" id="admRnUndo">Undo</button></div>' : '') +
+      '<p class="adm-rn-hint">' + (add ? 'Names already in the ' + biz + ' register are skipped.' : 'Every name in your list comes off the ' + biz + ' register, and anyone can claim it again.') + '</p>' +
+      '<div class="adm-rn-in"><div><label class="login-label" for="admRnFile">Spreadsheet</label><input id="admRnFile" type="file" accept=".xlsx,.xlsm,.xlsb,.xls,.csv">' +
+        (S.file ? '<p class="adm-note">Read from <b>' + admEsc(S.file) + '</b>. The names are in the box: you can still change them.</p>' : '<p class="adm-note">One column of names, with or without a “Range Name” heading.</p>') +
+        (S.cols.length > 1 ? '<label class="login-label" for="admRnCol">Column to use</label><select id="admRnCol" class="adm-select">' + S.cols.map((c, i) => '<option value="' + i + '"' + (i === S.col ? ' selected' : '') + '>' + admEsc(c.label) + '</option>').join('') + '</select>' : '') + '</div>' +
+      '<div><label class="login-label" for="admRnText">Range names, one per line</label><textarea id="admRnText" rows="9" spellcheck="false" placeholder="Paste names here, or choose a spreadsheet"></textarea></div></div>' +
+      '<div class="adm-rn-go"><button type="button" class="adm-btn' + (P ? ' ghost' : '') + '" id="admRnCheck">Check names</button>' + (S.text ? '<button type="button" class="adm-btn ghost" id="admRnClear">Clear</button>' : '') + '<span class="adm-rn-msg" id="admRnMsg" role="alert"></span></div></div>' +
+    (P ? '<div class="adm-card" id="admRnPlan"><div class="adm-card-h"><h3>' + (n ? (add ? 'Ready to add ' : 'Ready to remove ') + names(n) : add ? 'Nothing to add' : 'Nothing to remove') + '</h3><span>' + admN(P.n) + ' in your list</span></div>' +
+      '<div class="adm-chg-chips">' + [[n, add ? 'new' : 'to remove', add ? 'good' : 'bad'], [P.other.length, add ? 'already in the register' : 'not in the register', 'warn'], [P.again, 'repeated in your list', 'warn'], [P.bad.length, 'not allowed', 'bad']]
+        .map(([x, l, t]) => '<span class="adm-pill ' + (x ? t : 'off') + '">' + admN(x) + ' ' + l + '</span>').join('') + '</div>' +
+      (add ? list('will be added', P.todo, ['Range name'], '') + list('already in the register: skipped', P.other, WHO, 'warn') + list('one letter away from a name in the register: still added', P.near, ['Range name', 'In the register'], 'warn') +
+          list('with no letters: check this is the right column', P.odd, ['Range name'], 'warn')
+        : list('will be removed', P.todo, WHO, '') + list('claimed by a buyer: check they no longer need it', P.claims, WHO, 'warn') + list('not in the register: skipped', P.other, ['Range name'], 'warn')) +
+      list('not allowed (over 60 characters, or has < > " or \\): skipped', P.bad, ['Range name'], 'bad') +
+      (n ? '<div class="adm-rn-go"><button type="button" class="adm-btn' + (add ? '' : ' danger') + '" id="admRnApply">' + (add ? 'Add ' : 'Remove ') + names(n) + '</button></div>' : '') + '</div>' : '');
+  const say = t => { $('admRnMsg').textContent = t || ''; }, busy = (b, on) => { if(b){ b.disabled = on; b.classList.toggle('is-busy', on); } };
+  const ta = $('admRnText'); ta.value = S.text;
+  // the list was changed by hand: the check below no longer describes it
+  ta.oninput = () => { S.text = ta.value; if(S.plan){ S.plan = null; $('admRnPlan').remove(); $('admRnCheck').classList.remove('ghost'); } };
+  page.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { if(b.dataset.mode !== S.mode){ admRn = admRnNew(b.dataset.mode); adminRangesPage(); } });
+  if($('admRnClear')) $('admRnClear').onclick = () => { admRn = admRnNew(S.mode); adminRangesPage(); };
+  if($('admRnCol')) $('admRnCol').onchange = e => { S.col = +e.target.value; S.text = S.cols[S.col].names.join('\n'); S.plan = null; adminRangesPage(); };
+  $('admRnFile').onchange = e => {
+    const f = e.target.files[0];
+    if(!f) return;
+    if(f.size > 20e6) return say('That file is over 20 MB. Save just the range names as their own file.');
+    say('Reading ' + f.name + '…');
+    loadXlsx().then(() => f.arrayBuffer()).then(buf => {
+      const cols = admRnColumns(XLSX.read(buf, { type: 'array', cellFormula: false, cellHTML: false, cellText: false, bookVBA: false }));
+      if(!cols.length) throw new Error('No names found in ' + f.name + '.');
+      S.file = f.name; S.cols = cols; S.col = admRnBest(cols); S.text = cols[S.col].names.join('\n'); S.plan = null;
+      if(admRn === S && adminSection === 'ranges') adminRangesPage();
+    }).catch(x => { if($('admRnMsg')) say(x.message || 'Could not read that file.'); });
+  };
+  // compare with the register as it is this second
+  const check = () => rnLoad(true).then(() => { if(rnError) throw new Error('Could not reach the server, so the names were not checked.'); S.plan = admRnPlan(S.mode, S.text); });
+  $('admRnCheck').onclick = () => {
+    if(!S.text.trim()) return say('Choose a spreadsheet or paste some names first.');
+    busy($('admRnCheck'), true);
+    check().then(() => { if(admRn !== S || adminSection !== 'ranges') return; adminRangesPage(); $('admRnPlan').scrollIntoView({ block: 'start', behavior: 'smooth' }); }).catch(x => { busy($('admRnCheck'), false); say(x.message); });
+  };
+  // after a change: the new register, a message, and the empty form with Undo
+  const finished = (msg, kind) => rnLoad(true).then(() => admRnPost({ action: 'bulkLast' })).then(j => { admRn = admRnNew(S.mode); admRn.last = j.last; }, () => { admRn = null; }).then(() => { admActData = null; if(adminSection === 'ranges') adminRangesPage(); uiToast(msg, kind); });
+  if($('admRnApply')) $('admRnApply').onclick = async () => {
+    const what = add ? 'They go into the ' + biz + ' register as part of the agreed list, added by Admin.' : 'They come off the ' + biz + ' register, which has ' + admN(rnList.length) + ' names' + (P.claims.length ? '. ' + admN(P.claims.length) + ' of them ' + (P.claims.length === 1 ? 'was' : 'were') + ' claimed by a buyer' : '') + '.';
+    if(!(await uiConfirm((add ? 'Add ' : 'Remove ') + names(n) + '?', what + '\nYou can undo this until the next bulk change.', { ok: add ? 'Add names' : 'Remove names', danger: !add }))) return;
+    busy($('admRnApply'), true);
+    admRnPost({ action: add ? 'bulkAdd' : 'bulkRemove', file: S.file, names: S.text.split(/[\r\n\t]+/).map(rnClean).filter(Boolean) })
+      .then(j => finished(names(j.n) + (add ? ' added' : ' removed'))).catch(x => { busy($('admRnApply'), false); say(x.message); $('admRnMsg').scrollIntoView({ block: 'nearest' }); });
+  };
+  if($('admRnUndo')) $('admRnUndo').onclick = async () => {
+    const L = S.last, wasAdd = L.type === 'add';
+    if(!(await uiConfirm('Undo the last bulk ' + (wasAdd ? 'upload' : 'remove') + '?', wasAdd ? 'The ' + names(L.n) + ' it added come off the register again.' : 'The ' + names(L.n) + ' it removed go back on the register. A name somebody has claimed since then stays theirs.', { ok: 'Undo it', danger: wasAdd }))) return;
+    busy($('admRnUndo'), true);
+    admRnPost({ action: 'bulkUndo' }).then(j => finished(names(j.n) + (j.type === 'add' ? ' taken off again' : ' put back') + (j.n < j.of ? ' (' + admN(j.of - j.n) + (j.type === 'add' ? ' already removed' : ' claimed since') + ')' : ''))).catch(x => { busy($('admRnUndo'), false); say(x.message); });
+  };
 }
 
 /* ---------- Refresh Data ----------
@@ -607,10 +727,7 @@ function ledgerExport(lines, by){
       [...by].map(([l, r]) => [l[0], l[1], l[2] ? 'Yes' : 'No'].concat(r)), [14, 18, 8, 12, 12, 12, 14, 14]);
     XLSX.writeFile(wb, 'Stock Ledger ' + STOCK_AS_OF + '.xlsx', { compression: true });
   };
-  if(typeof XLSX !== 'undefined') return go();
-  const s = document.createElement('script'); s.src = 'js/vendor/xlsx.full.min.js';
-  s.onload = go; s.onerror = () => uiToast('Could not load the spreadsheet writer.', 'bad');
-  document.head.appendChild(s);
+  loadXlsx().then(go, () => uiToast('Could not load the spreadsheet writer.', 'bad'));
 }
 
 /* ---------- Sign-ins ---------- */

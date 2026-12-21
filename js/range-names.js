@@ -9,7 +9,7 @@
    name another buyer just took shows up on everyone's screen, and the server refuses the
    second of two buyers adding the same name at once. Names match ignoring case and repeated
    spaces; a name one letter away from an existing one is allowed but flagged.
-   Only Javaid (3111) may remove a name.
+   Only Javaid (3111) may remove a name here; the admin adds or removes many at once (admin.js, 21-Dec-2026).
    Ideas (18-Dec-2026): after a letter or two, three free names that start with them are offered
    from RN_IDEAS (js/range-name-ideas.js, never Arabic names); click one to check it, or type your own.
    Duplicates (18-Dec-2026): the uploaded list can hold a name twice (a claim never can); a counter
@@ -42,10 +42,10 @@ const rnDate = iso => rnDayText(rnDay(iso));
 // '' when the value is a plain date (midnight to the second, as the agreed list is stored), else HH:MM
 const rnTime = iso => { const t = rnLocal(iso).toISOString().slice(11, 19); return t === '00:00:00' ? '' : t.slice(0, 5); };
 const rnWhen = iso => (rnDate(iso) + ' ' + rnTime(iso)).trim();
-// Source: the agreed list (Book2) was loaded with one stamp, 1-Nov-2026 00:00 Dubai; a claim gets the real time
-// ponytail: told apart by that stamp; store a 'src' field on the server if the list is ever re-uploaded with another date
+// Source: the agreed list (Book2) was loaded with one stamp, 1-Nov-2026 00:00 Dubai; the admin's bulk uploads carry src
+// 'list' (21-Dec-2026); a claim has neither
 const RN_LIST_AT = Date.parse('2026-10-31T20:00:00Z');
-const rnSrc = e => Date.parse(e.at) === RN_LIST_AT ? 'Agreed list' : 'Buyer claim';
+const rnSrc = e => e.src === 'list' || Date.parse(e.at) === RN_LIST_AT ? 'Agreed list' : 'Buyer claim';
 
 // The register indexed once per version (~9,000 names): key -> its entries (more than one = a duplicate)
 function rnIndex(){
@@ -157,7 +157,7 @@ function rnRender(){
         '<li><b>Same name</b>: capitals and spaces ignored</li>' +
         '<li><b>Similar</b>: one letter apart is flagged</li>' +
         '<li><b>Claim</b>: enter the name again to confirm</li></ul>' +
-        '<p class="rn-info-f">Only Javaid can remove a name.</p></aside>' +
+        '<p class="rn-info-f">Only Javaid or the admin can remove a name.</p></aside>' +
     '</section>' +
     rnListHtml();
   document.getElementById('rnName').value = keepName;

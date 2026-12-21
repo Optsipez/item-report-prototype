@@ -30,7 +30,7 @@ be pinned to Favourites. The admin decides who sees each page, table and column
 | | **Pictures** | The catalogue as pictures, with stock and prices |
 | | **Item Lookup** | One item in depth: prices, stock by branch, open POs |
 | | **Product Review** | Last receipt against sold since then, with Excel export |
-| | **Range Name Checker** | Check a new range name against every name in use, claim it, and get name ideas |
+| | **Range Name Checker** | Check a new range name against every name in use, claim it, and get name ideas; the admin adds or removes many at once |
 | Planning & Purchasing | **SIM PIM Summary** | Months of stock cover (SIM) and PO cover (PIM) by category, department and PUDA |
 | | **Option Count** | Options in stock per PUDA against the CDGSP benchmark |
 | | **PO Data** | Every PO line with status and dates; click a PO to see its detail page |
