@@ -2846,9 +2846,11 @@ function cmpHtml(){
       '<label>Measure<select id="cmpMeasure">' + opt(measures, cmp.measure) + '</select></label>' +
       '<label>Period<select id="cmpQuick">' + opt(quick.map(q => [q.k, q.l]).concat(qOn === 'custom' ? [['custom', 'Custom']] : []), qOn) + '</select></label>' +
       '<label>From<select id="cmpFrom">' + opt(monthOpts, cmp.from) + '</select></label><label>To<select id="cmpTo">' + opt(monthOpts, cmp.to) + '</select></label>' +
-      '<label>Against<select id="cmpVs" title="Like for like: the same months last year. All: the whole of last year.">' + opt(CMP_VS, cmp.vs) + '</select></label></div>' +
-    (!cmp.filtersOpen && scopeOn.length ? '<div class="filter-chips dash-chips">' + dashScopeChips(cmp.scope, DASH_CHIP_LABELS, true) + '<button type="button" class="dash-btn ghost filters-active-btn" id="dashReset">Clear all</button></div>' : '') + '</section>';
-  const filters = cmp.filtersOpen ? dashScopeBar(cmp.scope, cmp.amb, { headless: true, multi: true, listPrefix: 'cmp', baseItems: ITEMS.concat(SALES_ONLY_ITEMS) }) : '';
+      '<label>Against<select id="cmpVs" title="Like for like: the same months last year. All: the whole of last year.">' + opt(CMP_VS, cmp.vs) + '</select></label>' +
+      // Clear all stays here whether the filters are open or folded (21-Dec-2026)
+      (scopeOn.length ? '<button type="button" class="dash-btn ghost filters-active-btn cmp-clear-btn" id="dashReset" title="Clear every filter">Clear all</button>' : '') + '</div>' +
+    (!cmp.filtersOpen && scopeOn.length ? '<div class="filter-chips dash-chips">' + dashScopeChips(cmp.scope, DASH_CHIP_LABELS, true) + '</div>' : '') + '</section>';
+  const filters = cmp.filtersOpen ? dashScopeBar(cmp.scope, cmp.amb, { headless: true, noReset: true, multi: true, listPrefix: 'cmp', baseItems: ITEMS.concat(SALES_ONLY_ITEMS) }) : '';
   if(!D.vals.size) return hero + controls + filters + '<p class="dash-empty">No sales match these filters.</p>';
   // The answer in words, always on Net Sales
   const net = rows.reduce((s, r) => s + r.T.net, 0), allT = all.T.net;
