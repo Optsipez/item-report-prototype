@@ -55,6 +55,23 @@ def listing(op):
         nxt = r.get('NextHref')
         if not nxt: return rows
 
+def listing_items(op):
+    """Every file in OC_Pics, read from the library's items: RenderListDataAsStream has answered
+    0 files for that folder since 14-Dec-2026, though they are all there. Same shape as listing()."""
+    lib = urllib.parse.quote('/personal/it_2xlme_com/Documents')
+    u = (O.WEB + "/_api/web/GetListUsingPath(DecodedUrl=@a)/items?@a='" + lib +
+         "'&$top=2000&$select=Id,GUID,Modified,FileRef,FileLeafRef,OData__UIVersionString")
+    rows = []
+    while u:
+        r = json.load(op.open(urllib.request.Request(u.replace(' ', '%20'), headers={'Accept': 'application/json;odata=nometadata'}), timeout=120))
+        for x in r['value']:
+            if (x.get('FileRef') or '').startswith(PICS + '/') and '.' in x['FileLeafRef']:
+                rows.append({'FileLeafRef': x['FileLeafRef'], 'UniqueId': x['GUID'], 'owshiddenversion': x['OData__UIVersionString'].split('.')[0],
+                             'File_x0020_Size': x['Modified'], 'Modified': x['Modified'],
+                             'url': O.WEB + "/_api/web/GetFileByServerRelativePath(DecodedUrl=@f)/$value?@f='" + urllib.parse.quote(x['FileRef'].replace("'", "''")) + "'"})
+        u = r.get('odata.nextLink')
+    return rows
+
 def code_of(name):
     m = re.match(r'\s*([A-Za-z]?\d+)', os.path.splitext(name)[0])
     return m.group(1).upper() if m else None
@@ -69,7 +86,7 @@ def main():
     for d in SIZES: os.makedirs(os.path.join(OUT, d), exist_ok=True)
     man = json.load(open(MANIFEST)) if os.path.exists(MANIFEST) else {}
     op = session()
-    rows = listing(op)
+    rows = listing_items(op) if OC else listing(op)
     # one file per code: if a code has two (89649.jpg + 89649.jpeg), the higher version wins
     pick, skipped = {}, []
     for x in rows:
@@ -87,7 +104,7 @@ def main():
     bad = []
     def fetch(c):
         try:
-            shrink(op.open(O.WEB + '/_layouts/15/download.aspx?UniqueId=' + pick[c]['UniqueId'].strip('{}')).read(), c)
+            shrink(op.open(pick[c].get('url') or O.WEB + '/_layouts/15/download.aspx?UniqueId=' + pick[c]['UniqueId'].strip('{}'), timeout=120).read(), c)
             return c, None
         except Exception as e: return c, str(e)[:120]
     with ThreadPoolExecutor(8) as ex:
