@@ -2351,8 +2351,11 @@ const ssumVarText = v => isNaN(v) ? 'x' : (v < 0 ? '▼ ' : v > 0 ? '▲ +' : ''
 const SSUM_CUR = '#a3781d', SSUM_PREV = '#0284c7';
 // value on top of a bar (user, 10-Dec-2026): millions to 1 decimal, thousands to none
 const ssumBarLabel = v => Math.abs(v) >= 1e6 ? (v / 1e6).toFixed(1) + 'M' : Math.abs(v) >= 1e3 ? Math.round(v / 1e3) + 'K' : String(Math.round(v));   // this year gold, last year blue: the app's chart colours (--chart-a / --chart-b)
+// Drawn at the width it really has (ssumW, kept by the observer in renderSalesSum), not stretched from a fixed
+// size, so zooming in enlarges its text and bars with the rest of the page (21-Dec-2026)
+let ssumW = 1000;
 function ssumChart(D){
-  const W = 1000, H = 330, L = 60, R = 16, T = 26, B = 30, n = 12, gw = (W - L - R) / n;
+  const W = Math.max(640, ssumW), H = Math.round(Math.min(440, Math.max(340, W * 0.36))), L = 60, R = 16, T = 26, B = 30, n = 12, gw = (W - L - R) / n;
   const x = i => L + gw * i, y0 = H - B;
   const run = D.months.find(r => r.partial);
   const tipVar = r => { const v = ssumVar(r.cur, r.prev); return v == null ? '' : '<div>Var %: <b class="' + (isNaN(v) ? '' : v < 0 ? 'neg' : 'pos') + '">' + ssumVarText(v) + '</b>' + (r.partial ? ' <i>(partial month)</i>' : '') + '</div>'; };
@@ -2367,16 +2370,16 @@ function ssumChart(D){
     const step = Math.pow(10, Math.floor(Math.log10(top))), tick = [1, 2, 2.5, 5, 10].map(k => k * step).find(t => top / t <= 5), max = Math.ceil(top / tick) * tick;
     scale = v => T + (y0 - T) * (1 - v / max);
     for(let v = 0; v <= max + tick / 2; v += tick) grid += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + scale(v) + '" y2="' + scale(v) + '" class="' + (v ? 'grid' : 'base') + '"/><text x="' + (L - 8) + '" y="' + (scale(v) + 4) + '" class="ax end">' + (v ? dashCompact(v) : '0') + '</text>';
-    const bw = Math.min(30, gw * 0.34);
+    const bw = Math.min(46, gw * 0.43), fs = 'style="font-size:' + Math.min(12, Math.max(8, bw * 0.335)).toFixed(1) + 'px"';   // values as large as fit over a bar
     // top corners rounded, bottom square on the axis
     const bar = (cx, v, fill, cls) => { if(v == null || v <= 0) return ''; const h = y0 - scale(v), r = Math.min(4, h, bw / 2), x0 = cx, x1 = cx + bw;
       return '<path class="' + cls + '" d="M' + x0 + ',' + y0 + 'V' + (y0 - h + r) + 'Q' + x0 + ',' + (y0 - h) + ' ' + (x0 + r) + ',' + (y0 - h) + 'H' + (x1 - r) + 'Q' + x1 + ',' + (y0 - h) + ' ' + x1 + ',' + (y0 - h + r) + 'V' + y0 + 'Z" style="fill:' + fill + '"/>'; };
-    const val = (cx, v) => v == null || v <= 0 ? '' : '<text x="' + (cx + bw / 2) + '" y="' + (scale(v) - 5) + '" class="val">' + ssumBarLabel(v) + '</text>';
+    const val = (cx, v) => v == null || v <= 0 ? '' : '<text x="' + (cx + bw / 2) + '" y="' + (scale(v) - 5) + '" ' + fs + ' class="val">' + ssumBarLabel(v) + '</text>';
     // last year's running month: the whole month, with the same days as this year shaded inside it, from the axis up
     // its value sits inside the shaded part (haloed so the stripes don't cut it), or just above it on the solid bar when too short
     const sameDays = (cx, v) => { if(v == null || v <= 0) return ''; const top = scale(v), inside = y0 - top >= 16;
       return '<rect class="col" x="' + cx + '" y="' + top + '" width="' + bw + '" height="' + (y0 - top) + '" style="fill:url(#ssumHatchPrev)"/>' +
-        '<text x="' + (cx + bw / 2) + '" y="' + (inside ? top + 12 : top - 4) + '" class="val' + (inside ? ' in' : ' on-bar') + '">' + ssumBarLabel(v) + '</text>'; };
+        '<text x="' + (cx + bw / 2) + '" y="' + (inside ? top + 12 : top - 4) + '" ' + fs + ' class="val' + (inside ? ' in' : ' on-bar') + '">' + ssumBarLabel(v) + '</text>'; };
     marks = D.months.map(r => { const c = x(r.m) + gw / 2;
       return bar(c - bw - 1, r.cur, r.partial ? 'url(#ssumHatch)' : SSUM_CUR, 'col' + (r.partial ? ' part' : '')) + bar(c + 1, r.prev, SSUM_PREV, 'col') + sameDays(c + 1, r.prevTo) +
         val(c - bw - 1, r.cur) + val(c + 1, r.prev) +
@@ -2437,7 +2440,17 @@ function renderSalesSum(){
   root.querySelectorAll('#ssumViewSeg button').forEach(b => b.addEventListener('click', () => { ssumView = b.dataset.v; renderSalesSum(); }));
   // the same month picked in the graph or the table, again to clear; kept across store and graph switches
   const pick = m => { ssumMonth = ssumMonth === m ? null : m; renderSalesSum(); };
-  root.querySelectorAll('.ssum-chart .hit').forEach(h => h.addEventListener('click', () => pick(Number(h.dataset.m))));
+  const box = root.querySelector('.ssum-chart-box');
+  box.addEventListener('click', e => { const h = e.target.closest('.hit'); if(h) pick(Number(h.dataset.m)); });
+  // zoom, window size, side menu: redraw the graph alone at its new width
+  if(window.ResizeObserver) new ResizeObserver(() => {
+    const w = box.clientWidth;
+    if(!w || w === ssumW) return;
+    ssumW = w;
+    const t = document.createElement('div');
+    t.innerHTML = ssumChart(ssumData());
+    box.replaceChildren(t.querySelector('.ssum-chart'));
+  }).observe(box);
   root.querySelectorAll('table.sales-msum tbody tr[data-m]').forEach(tr => tr.addEventListener('click', () => pick(Number(tr.dataset.m))));
   if(!root.dataset.tips){ root.dataset.tips = '1'; salesWireTips(root); }
 }

@@ -3544,9 +3544,9 @@ table.grid tbody tr.row-item td.grp-pofut{background:#fffaf0;}
 #ssumRoot .ssum-perf h3{margin-bottom:var(--sp-3);}
 #ssumRoot .ssum-seg{margin-bottom:var(--sp-3);}
 .ssum-chart .col{transition:opacity .15s;}
-.ssum-chart .ax{font-size:10px;}
+.ssum-chart .ax{font-size:12px;}
 .ssum-chart .ann{font-weight:600;fill:var(--ink-soft);}
-.ssum-chart .val{font-size:9.5px;font-weight:600;fill:var(--ink-soft);text-anchor:middle;font-family:inherit;font-variant-numeric:tabular-nums;pointer-events:none;}
+.ssum-chart .val{font-weight:600;fill:var(--ink-soft);text-anchor:middle;font-family:inherit;font-variant-numeric:tabular-nums;pointer-events:none;}
 .ssum-chart .val.in{fill:var(--ink);paint-order:stroke;stroke:#fff;stroke-width:3px;stroke-linejoin:round;}
 .ssum-chart .val.on-bar{fill:#fff;}
 .ssum-key-part.prev{background:repeating-linear-gradient(45deg,#0284c7 0 2px,rgba(2,132,199,.28) 2px 5px)!important;}
@@ -3575,7 +3575,7 @@ table.grid tbody tr.row-item td.grp-pofut{background:#fffaf0;}
 #ssumRoot table.sales-msum tbody tr:not(.band-total):nth-child(even) > td{background:#fafbfc;}
 #ssumRoot table.sales-msum tbody tr:not(.band-total):hover > td{background:var(--row-hover);}
 #ssumRoot table.sales-msum td.sales-g{white-space:nowrap;}
-@media (max-width:700px){ #ssumRoot .ssum-perf{padding:var(--sp-4) var(--sp-3);} #ssumRoot .ssum-perf h3 span{display:block;margin-top:2px;} #ssumRoot .ssum-chart .ax{font-size:16px;} #ssumRoot .ssum-kpis .dash-kpi-v{font-size:22px;white-space:nowrap;} }
+@media (max-width:700px){ #ssumRoot .ssum-perf{padding:var(--sp-4) var(--sp-3);} #ssumRoot .ssum-perf h3 span{display:block;margin-top:2px;} #ssumRoot .ssum-kpis .dash-kpi-v{font-size:22px;white-space:nowrap;} }
 
 /* ===== Left navigation (10-Dec-2026) =====
    --nav-w is the sidebar's width; .layout starts after it and every fixed / frozen piece that used
