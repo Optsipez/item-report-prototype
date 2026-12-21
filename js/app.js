@@ -3557,10 +3557,10 @@ const prColPass = r => [...prColFilters.values()].every(cf => colfHas(cf, prCell
 const PR_COLF = { filters: prColFilters, rows: () => prBase.filter(prColPass), text: prCellText, done: () => buildProductReview(),
   sort: (col, dir) => { prSort = { key: col.key, dir }; buildProductReview(); } };
 function buildProductReview(){
-  const body = document.getElementById('prBody'), kpis = document.getElementById('prKpis');
+  const body = document.getElementById('prBody');
   if(!body) return;
   if(!prFrom || !prTo || prFrom > prTo){
-    kpis.innerHTML = ''; document.getElementById('prSel').innerHTML = '';
+    document.getElementById('prSel').innerHTML = '';
     body.innerHTML = '<p class="dr-empty">Pick a From and To date' + (prFrom && prTo ? ' — From has to come before To.' : '.') + '</p>';
     return;
   }
@@ -3595,18 +3595,6 @@ function buildProductReview(){
   });
 
   prRows = rows;
-  const sum = f => rows.reduce((a, r) => a + f(r), 0);
-  const mrgAll = prMargin(sum(r => r.mrg == null ? 0 : r.net), sum(r => r.mrg == null ? 0 : r.cogs));   // costed sales only
-  const withRec = rows.filter(r => r.rec != null);
-  const kpi = (k, v, n) => '<div class="dash-kpi"><span class="dash-kpi-k">' + k + '</span><span class="dash-kpi-v">' + v + '</span><span class="dash-kpi-n">' + n + '</span></div>';
-  const range = formatDMY(from) + ' – ' + formatDMY(to);
-  kpis.innerHTML =
-    kpi('Items', fmtInt(rows.length), prMode === 'sales' ? 'sold something, ' + range : 'last received ' + range) +
-    kpi('Sold Qty', fmtInt(sum(r => r.sold)), 'units, ' + months.length + ' month' + (months.length === 1 ? '' : 's')) +
-    kpi('Margin %', mrgAll == null ? '—' : mrgAll.toFixed(1) + '%', '(Net Sales − COGS) ÷ Net Sales') +
-    kpi('SOH', fmtInt(sum(r => r.soh)), 'units on hand now') +
-    kpi('PO Qty', fmtInt(sum(r => r.po)), 'units on order') +
-    kpi('Avg Recovery %', withRec.length ? Math.round(withRec.reduce((a, r) => a + r.rec, 0) / withRec.length) + '%' : '—', 'Sold since Lrcv ÷ Lrcv Qty');
   if(!rows.length){ body.innerHTML = '<p class="dr-empty">No items ' + (prMode === 'sales' ? 'sold' : 'received') + ' in this range' + (dashScopeIsSet(prScope) || prColFilters.size ? ' with these filters' : '') + '.</p>'; return; }
 
   const lastMon = prOldOpen ? 'm0' : 'm6';
@@ -3678,7 +3666,6 @@ function renderProductReview(){
       '<label>From<input type="date" id="prFrom" value="' + prFrom + '"></label>' +
       '<label>To<input type="date" id="prTo" value="' + prTo + '"></label>' })) +
     '<div class="pr-sel" id="prSel" aria-label="What is selected"></div>' +
-    '<div class="dash-kpis trip-kpis pr-kpis" id="prKpis"></div>' +
     '<div id="prBody" class="dr-wrap trip-wrap pr-wrap"></div>';
   root.querySelectorAll('#prModeSeg button').forEach(b => b.addEventListener('click', () => {
     prMode = b.dataset.v;
