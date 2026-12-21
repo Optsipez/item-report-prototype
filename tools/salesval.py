@@ -1,7 +1,7 @@
 """Sales values per item x month x actual-discount band x consignment, from a
 parsed workbook. Band = Tot Discount Amount / Tot RSP on each sales line, using
 the same thresholds as the Dashboard's DASH_DISC_BANDS (dashDiscBand)."""
-import collections
+import collections, json
 from derive import sheet, s, num, MON, sales_years
 from stocklogic import xl_round, BIZ
 
@@ -50,6 +50,56 @@ def sales_values(D, item_codes, ly=None):
     for (c, b, cons), a in lagg.items():
         lyt[c].append([b, cons, xl_round(a[0])] + [xl_round(v, 2) for v in a[1:]])
     return out, last_month, lyt
+
+def year_sums(sv, first):
+    """item -> [net, COGS] of year `first`, then of the year after, flat; from sales_values' rows (cents)."""
+    out = {}
+    for c, rows in sv.items():
+        a = [0.0] * 4
+        for r in rows:
+            i = (2024 + r[0] // 12 - first) * 2
+            if i >= 0: a[i] += r[6]; a[i + 1] += r[4]
+        if any(a): out[c] = [xl_round(v, 2) for v in a]
+    return out
+
+def sales_files(name, last_month, asof, cons_items, sv, ly_to, sv_ly):
+    """-> {file name: text}. sales-info.js is small and read as the site opens; sales-values.js is the
+    sales history, about 11 MB, fetched only by the pages that use it (21-Dec-2026, needData in app.js)."""
+    dump = lambda v: json.dumps(v, separators=(',', ':'), ensure_ascii=False)
+    first = 2024 + last_month // 12 - 1
+    return {'sales-info.js':
+      '/* ============================================================\n'
+      '   SALES DATES AND YEARLY TOTALS -- from the Sales sheets of "' + name + '".\n'
+      '   SALES_LAST_MONTH: monthIdx of the latest month on file (0 = Jan 2024);\n'
+      '   SALES_AS_OF: the date the sales run to (that month may be partial).\n'
+      '   SALES_LY_TO: the same day last year, \'\' when the latest month is complete.\n'
+      '   CONS_ITEMS: ITEMS whose stock Cons. Status is Yes (stock side).\n'
+      '   SALES_YEAR_SUMS: per item [net, COGS] of SALES_SUMS_FROM, then of the year after:\n'
+      '   the rows of SALES_VALUES (sales-values.js) added up, for the yearly margins.\n'
+      '   ============================================================ */\n'
+      'const SALES_LAST_MONTH = ' + str(last_month) + ';\n'
+      "const SALES_AS_OF = '" + asof + "';\n"
+      "const SALES_LY_TO = '" + ly_to + "';\n"
+      'const CONS_ITEMS = new Set(' + dump(cons_items) + ');\n'
+      'const SALES_SUMS_FROM = ' + str(first) + ';\n'
+      'const SALES_YEAR_SUMS = ' + dump(year_sums(sv, first)) + ';\n',
+    'sales-values.js':
+      '/* ============================================================\n'
+      '   SALES VALUES -- from the Sales sheets of "' + name + '", for every\n'
+      '   item that sold (ITEMS and SALES_ONLY_ITEMS). Per item, one row per\n'
+      '   (month, discount band, consignment) group of sales lines:\n'
+      '   [monthIdx, band, cons, qty, cost, rsp, net, disc]\n'
+      '   monthIdx = (year - 2024) * 12 + month (0 = Jan 2024). band = index into\n'
+      '   DASH_DISC_BANDS, from each sales line\'s own Tot Discount Amount / Tot RSP\n'
+      '   (the discount it actually sold at; RSP 0 = No Price). cons = 1 when the\n'
+      '   line\'s Cons. Status is Yes. cost = Tot Sales Cost (COGS), rsp = Tot RSP,\n'
+      '   net = Tot NET (after discount, before VAT), disc = Tot Discount Amount.\n'
+      '   ============================================================ */\n'
+      'const SALES_VALUES = ' + dump(sv) + ';\n'
+      '/* Compare\'s like for like on the running month: the same month last year up to the\n'
+      '   same day (SALES_LY_TO in sales-info.js), per item [band, cons, qty, cost, rsp, net, disc].\n'
+      '   Empty when the latest month is complete. */\n'
+      'const SALES_VALUES_LYTD = ' + dump(sv_ly) + ';\n'}
 
 def dept_store_months(D, ly=None):
     """Sales per department x store x month, every line on the Sales sheets: the Sales Dashboard's data.

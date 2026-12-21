@@ -205,11 +205,14 @@ def check(stock, sales, new, old):
     months' sales, item count, L-Cost moves, plan code moves, PO lines."""
     import derive as D
     from stocklogic import xl_round
+    from salesval import year_sums
     err, note = [], []
     items = js_const(os.path.join(new, 'data.js'), 'ITEMS')
     only = js_const(os.path.join(new, 'sales-only.js'), 'SALES_ONLY_ITEMS')
     sv = js_const(os.path.join(new, 'sales-values.js'), 'SALES_VALUES')
     po = js_const(os.path.join(new, 'po-data.js'), 'PO_LINES')
+    info = os.path.join(new, 'sales-info.js')
+    if js_const(info, 'SALES_YEAR_SUMS') != year_sums(sv, js_const(info, 'SALES_SUMS_FROM')): err.append('yearly margins (sales-info.js) do not add up from sales-values.js')
 
     def item_month_units(its):
         c = collections.Counter()
@@ -293,7 +296,7 @@ def check(stock, sales, new, old):
     if os.path.exists(os.path.join(old, 'data.js')):
         o_items = js_const(os.path.join(old, 'data.js'), 'ITEMS')
         o_app = month_units(o_items + js_const(os.path.join(old, 'sales-only.js'), 'SALES_ONLY_ITEMS'))
-        o_last = js_const(os.path.join(old, 'sales-values.js'), 'SALES_LAST_MONTH')
+        o_last = js_const(os.path.join(old, 'sales-info.js'), 'SALES_LAST_MONTH')
         n_app = month_units(items + only)
         moved = ['%s %g -> %g' % (mlabel(m), o_app[m], n_app[m]) for m in sorted(o_app) if m < o_last and abs(o_app[m] - n_app[m]) > 0.5]
         note.append('closed months changed since last refresh: ' + (', '.join(moved) if moved else 'none'))

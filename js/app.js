@@ -1358,7 +1358,7 @@ function branchWeeklyItem(item, branchCode){
 
 /* Data files only some pages use (LATER in index.html), fetched the first time they are needed.
    true: it is here. Else it is fetched and done(ok) runs when it lands (only the last done asked for). */
-const LATER_IN = { branch: () => typeof BRANCH_MONTHLY_SOLD_BY_ITEM !== 'undefined', weekly: () => typeof WEEKLY_SOLD_BY_ITEM !== 'undefined' };
+const LATER_IN = { branch: () => typeof BRANCH_MONTHLY_SOLD_BY_ITEM !== 'undefined', weekly: () => typeof WEEKLY_SOLD_BY_ITEM !== 'undefined', sales: () => typeof SALES_VALUES !== 'undefined' };
 const laterWait = {};
 function needData(k, done){
   if(LATER_IN[k]()) return true;
@@ -1372,8 +1372,18 @@ function needData(k, done){
   }
   return false;
 }
+// A page drawn from the sales history (SALES_VALUES): true when it is here; else the page says
+// Loading and draw() runs when it lands, if that page is still the one on screen.
+function salesReady(root, draw){
+  const say = t => { root.innerHTML = '<p class="dash-empty" role="status">' + t + '</p>'; };
+  if(needData('sales', ok => { if(!root.closest('.view').classList.contains('active')) return;
+      if(ok){ draw(); placeAgain(); } else say('The sales history could not be loaded. Please open this page again.'); })) return true;
+  say('Loading the sales history…');
+  return false;
+}
 // once the page is up and quiet, bring them into the browser's cache, unread, so the first use is quick
-if(!ADMIN_LITE) window.addEventListener('load', () => setTimeout(() => Object.values(LATER).forEach(f => {
+if(!ADMIN_LITE) window.addEventListener('load', () => setTimeout(() => Object.entries(LATER).forEach(([k, f]) => {
+  if(LATER_IN[k]() || laterWait[k]) return;
   const l = document.createElement('link'); l.rel = 'prefetch'; l.as = 'script'; l.href = (IS_OC ? 'oc/' : '') + f; document.head.appendChild(l); }), 4000));
 
 let weekModalReturn = null;
@@ -3713,7 +3723,7 @@ function prExport(){
 }
 function renderProductReview(){
   const root = document.getElementById('reviewRoot');
-  if(!root) return;
+  if(!root || !salesReady(root, renderProductReview)) return;
   if(!prScope) prScope = { ...DASH_SCOPE_DEFAULTS };
   if(prCollapsed == null) prCollapsed = DASH_PHONE;
   if(!prFrom){   // first visit: the last three months, up to today
@@ -3795,13 +3805,11 @@ function recoveryPct(sold, soh, lrcvQty){
   if(sold == null || !(lrcvQty > 0)) return null;
   return soh >= lrcvQty ? 0 : (sold / lrcvQty) * 100;
 }
-// Sale margin for one calendar year: net sales ÷ COGS (sales sheets via
-// SALES_VALUES, month 0 = Jan 2024). null when that year has no costed sales.
+// Sale margin for one calendar year: net sales ÷ COGS (SALES_YEAR_SUMS in
+// sales-info.js, this year and last). null when that year has no costed sales.
 function yearSaleMargin(code, year){
-  const m0 = (year - 2024) * 12;
-  let net = 0, cogs = 0;
-  (SALES_VALUES[code] || []).forEach(r => { if(r[0] >= m0 && r[0] < m0 + 12){ net += r[6]; cogs += r[4]; } });
-  return cogs > 0 ? net / cogs : null;
+  const r = SALES_YEAR_SUMS[code] || [], i = (year - SALES_SUMS_FROM) * 2;
+  return r[i + 1] > 0 ? r[i] / r[i + 1] : null;
 }
 // Mrg Rem from the current year's margin only (manager's bands, 29-Oct-26);
 // CNA = current year not available (no sales yet this year).

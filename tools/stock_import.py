@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from stocklogic import evaluate, actions, t, n, xl_round, vendor_currencies, BIZ, STORES, OMAN_WH, OMAN_STORE
 from derive import derive, MON, sheet, qty_col, sales_years, check_sources
 from pologic import status_map, status_sort, logistics, po_line, iso
-from salesval import sales_values, dept_store_months, daily_gp, GP_LEAVE_OUT
+from salesval import sales_values, sales_files, dept_store_months, daily_gp, GP_LEAVE_OUT
 
 STOCK_PKL, SHEET, SALES_PKL, SRC, OUT, ASOF, STOCK_NAME, SALES_NAME, SALES_ASOF = sys.argv[1:10]
 PO_ASOF = sys.argv[10] if len(sys.argv) > 10 else None   # needed when the sales cache has PO Data + Logistics Status + SetUp
@@ -379,36 +379,14 @@ w('sales-dept.js', '/* =========================================================
   '   inside cost and net) is left off when zero. Built by tools/stock_import.py.\n'
   '   ============================================================ */\n'
   'const SALES_DEPTS = ' + dump(sd) + ';\nconst SALES_STORES = ' + dump(ss) + ';\nconst SALES_DEPT_ROWS = ' + dump(sr) + ';\n'
-  '/* The same month last year up to the same day (SALES_LY_TO in sales-values.js), for\n'
+  '/* The same month last year up to the same day (SALES_LY_TO in sales-info.js), for\n'
   '   Compare\'s like for like on the running month: [dept index, store index, cost, rsp,\n'
   '   net, consignment cost, consignment net]. Empty when the latest month is complete. */\n'
   'const SALES_DEPT_LYTD = ' + dump(sr_ly) + ';\n'
   '/* Per day, UAE stores only (' + ', '.join(sorted(GP_LEAVE_OUT)) + ' left out), consignment lines left out: [net, cost].\n'
   '   Sales Summary\'s GP% = the average of each day\'s 1 - cost / net, as the sales report does. */\n'
   'const SALES_DAY_GP = ' + dump(daily_gp(SA)) + ';\n')
-w('sales-values.js', '/* ============================================================\n'
-  '   SALES VALUES -- from the Sales sheets of "' + SALES_NAME + '", for every\n'
-  '   item that sold (ITEMS and SALES_ONLY_ITEMS). Per item, one row per\n'
-  '   (month, discount band, consignment) group of sales lines:\n'
-  '   [monthIdx, band, cons, qty, cost, rsp, net, disc]\n'
-  '   monthIdx = (year - 2024) * 12 + month (0 = Jan 2024). band = index into\n'
-  '   DASH_DISC_BANDS, from each sales line\'s own Tot Discount Amount / Tot RSP\n'
-  '   (the discount it actually sold at; RSP 0 = No Price). cons = 1 when the\n'
-  '   line\'s Cons. Status is Yes. cost = Tot Sales Cost (COGS), rsp = Tot RSP,\n'
-  '   net = Tot NET (after discount, before VAT), disc = Tot Discount Amount.\n'
-  '   SALES_LAST_MONTH: monthIdx of the latest month on file; SALES_AS_OF: the\n'
-  '   date the sales run to (that month may be partial).\n'
-  '   CONS_ITEMS: ITEMS whose stock Cons. Status is Yes (stock side).\n'
-  '   ============================================================ */\n'
-  'const SALES_LAST_MONTH = ' + str(last_month) + ';\n'
-  "const SALES_AS_OF = '" + SALES_ASOF + "';\n"
-  'const CONS_ITEMS = new Set(' + dump(cons_items) + ');\n'
-  'const SALES_VALUES = ' + dump(sv) + ';\n'
-  '/* Compare\'s like for like on the running month: the same month last year up to the\n'
-  '   same day (SALES_LY_TO), per item [band, cons, qty, cost, rsp, net, disc]. Empty\n'
-  '   when the latest month is complete. */\n'
-  "const SALES_LY_TO = '" + LY_TO + "';\n"
-  'const SALES_VALUES_LYTD = ' + dump(sv_ly) + ';\n')
+for f, text in sales_files(SALES_NAME, last_month, SALES_ASOF, cons_items, sv, LY_TO, sv_ly).items(): w(f, text)
 if po_built:
     w('po-data.js', '/* ============================================================\n'
       '   OPEN PURCHASE ORDERS -- from the PO Data + Logistics Status sheets of\n'

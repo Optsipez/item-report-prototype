@@ -1433,6 +1433,19 @@ function dashBandTables(){
     '</tbody></table></div></section>';
   return { html: accTag('dashboard.bands', main) + accTag('dashboard.bands', aging), B };
 }
+// Until the sales history is here: the Dashboard shows everything else, and the bands fill in when it lands
+const dashBandWait = t => accTag('dashboard.bands', '<section class="dash-card wide tone-warn" id="dashBandWait"><h3>Stock ↔ Sales discount banding</h3><p class="dash-empty" role="status">' + t + '</p></section>');
+function dashBandsLater(root, suffix){
+  if(canSeeAcc('dashboard.bands')) needData('sales', ok => {
+    const box = document.getElementById('dashBandWait');
+    if(!box || !viewOn('viewDash')) return;
+    if(!ok){ box.outerHTML = dashBandWait('The sales history could not be loaded. Please open this page again.'); return; }
+    const t = dashBandTables();
+    box.outerHTML = t.html;
+    dashWireBands(root, t.B, suffix);
+    placeAgain();
+  });
+}
 /* ---------- SIM PIM Summary (its own page, #simpim) ----------
    Vendor sits in its own box at the front of the Show me bar: pick one and
    every other list narrows to what that vendor supplies (each list already
@@ -1715,7 +1728,7 @@ function simChartHtml(D, filters){
 }
 function renderSimPim(){
   const root = document.getElementById('simRoot');
-  if(!root) return;
+  if(!root || !salesReady(root, renderSimPim)) return;
   if(!simScope){
     let s = null;
     try { s = JSON.parse(localStorage.getItem(simScopeKey()) || 'null'); } catch(e){}
@@ -1971,7 +1984,7 @@ function optTableHtml(C){
 }
 function renderOptions(){
   const root = document.getElementById('optRoot');
-  if(!root) return;
+  if(!root || !salesReady(root, renderOptions)) return;
   if(!optScope){
     let s = null;
     try { s = JSON.parse(localStorage.getItem(optScopeKey()) || 'null'); } catch(e){}
@@ -3122,7 +3135,7 @@ function cmpWire(root){
 // Compare's own page (#compare, top menu and home box)
 function renderCompare(){
   const root = document.getElementById('compareRoot');
-  if(!root) return;
+  if(!root || !salesReady(root, renderCompare)) return;
   root.innerHTML = cmpHtml();
   fitWire(root);
   if(!root.dataset.tips){ root.dataset.tips = '1'; salesWireTips(root); }
@@ -3194,6 +3207,8 @@ function renderSales(){
   const tabs = [['summary', SALES_SCOPES[salesScope].label + ' Summary'], ['stock', 'Sales & Stock'], ['stores', 'Stores Month on Month']].filter(t => canSeeAcc('sales.' + t[0]));   // Page Access
   if(!tabs.length){ root.innerHTML = '<p class="dash-empty">Nothing on this page is switched on for you. Please ask the admin.</p>'; return; }
   if(!tabs.some(t => t[0] === salesTab)) salesTab = tabs[0][0];
+  // Sales & Stock, and the margin table below Department, are worked out item by item; the rest is sales-dept.js
+  if((salesTab === 'stock' || (salesTab === 'summary' && !['cat', 'dept'].includes(salesMg.lvl))) && !salesReady(root, renderSales)) return;
   const avgPer = dashMonthLabel(P.done - salesAvgMonths + 1) + ' – ' + dashMonthLabel(P.done);
   const extra = salesTab === 'stock'
     ? '<div class="sales-ctl"><span>Average</span><div class="dash-seg" id="salesAvgSeg">' + [3, 6, 9, 12].map(m => '<button type="button" data-m="' + m + '" class="' + (m === salesAvgMonths ? 'on' : '') + '">' + m + 'M</button>').join('') + '</div></div><span class="band-period-note">Average over ' + dashEsc(avgPer) + ', complete months only</span>'
@@ -3310,7 +3325,7 @@ function renderDashboard(){
   const scopeLine = (scopeParts.length ? scopeParts.join(' · ') + ' · ' : 'All ') + dashInt(R.items) + ' items';
 
   const actions = dashActions(R);
-  const bandT = dashBandTables();
+  const bandT = LATER_IN.sales() ? dashBandTables() : { html: dashBandWait('Loading the sales history…') };
   root.innerHTML =
     '<div class="dash-sticky">' +
     // only Clear all turns orange; the two links stay calm (they still carry the filters)
@@ -3387,7 +3402,8 @@ function renderDashboard(){
     dashTab = tr.dataset.goto || 'late';
     renderDashboard();
   }));
-  dashWireBands(root, bandT.B, scopeParts.length ? ' – ' + scopeParts.join(' · ') : '');
+  const bandSfx = scopeParts.length ? ' – ' + scopeParts.join(' · ') : '';
+  if(bandT.B) dashWireBands(root, bandT.B, bandSfx); else dashBandsLater(root, bandSfx);
   root.querySelectorAll('.dash-more').forEach(b => b.addEventListener('click', () => {
     const suffix = scopeParts.length ? ' – ' + scopeParts.join(' · ') : '';
     if(b.dataset.list){
@@ -3711,6 +3727,12 @@ document.querySelectorAll('[data-asof]').forEach(e => { e.textContent = dashAsOf
 const placeAt = placeRestore();
 if(CURRENT_ROLE !== 'admin') applyRoute(routeFromHash());
 document.body.classList.remove('page-loading');
-if(placeAt) requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo({ top: placeAt[0], left: placeAt[1], behavior: 'instant' })));
+let placeGot = null;   // where the page really got to: shorter than asked while the sales history is still loading
+if(placeAt) requestAnimationFrame(() => requestAnimationFrame(() => { window.scrollTo({ top: placeAt[0], left: placeAt[1], behavior: 'instant' }); placeGot = scrollY; }));
+// the rest of the way once it has landed, unless the person has scrolled meanwhile
+function placeAgain(){
+  if(placeGot != null && scrollY === placeGot && placeGot < placeAt[0]) window.scrollTo({ top: placeAt[0], left: placeAt[1], behavior: 'instant' });
+  placeGot = null;
+}
 // The launcher may already be up showing "Loading data…" -- fill its counts.
 fillPrimaryStats();
