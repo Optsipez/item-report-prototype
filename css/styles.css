@@ -1082,6 +1082,19 @@ body.page-loading::after{content:'Loading…';position:fixed;inset:56px 0 0 0;z-
 }
 .primary-row-stat:empty{border-top:0;padding-top:0;}
 .primary-foot{margin:20px 0 0;font-size:13px;color:var(--pl-muted);}
+/* Wide screens: 5 across and spacing that follows the screen height, so every tile fits a laptop screen without scrolling (user, 22-Dec-2026) */
+@media (min-width:1200px){
+  .primary-head{padding:clamp(10px,2vh,20px) clamp(20px,5vw,64px);}
+  .primary-main{max-width:1400px;padding:clamp(4px,1.5vh,64px) clamp(20px,5vw,64px) clamp(10px,1.5vh,24px);}
+  .primary-sub{font-size:clamp(32px,min(5vw,5.5vh),64px);margin-bottom:clamp(14px,2.5vh,48px);}
+  .primary-vendor{margin-bottom:clamp(10px,1.8vh,18px);}
+  .primary-grid{grid-template-columns:repeat(5,minmax(0,1fr));gap:clamp(10px,1.6vh,16px);}
+  .primary-row{gap:6px;min-height:0;padding:clamp(10px,1.6vh,24px) clamp(16px,1.6vw,26px) clamp(8px,1.4vh,20px);}
+  .primary-row-name{font-size:clamp(21px,2.8vh,27px);}
+  .primary-row-desc{font-size:14px;line-height:1.4;}
+  .primary-row-stat{padding-top:clamp(6px,1.1vh,14px);font-size:clamp(18px,2.6vh,22px);}
+  .primary-foot{margin-top:clamp(8px,1.5vh,20px);}
+}
 @media (max-width:980px){.primary-grid{grid-template-columns:repeat(2,minmax(0,1fr));}}
 @media (max-width:760px){
   .primary-grid{grid-template-columns:1fr;}
