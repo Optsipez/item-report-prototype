@@ -303,6 +303,7 @@ function adminOverviewHtml(st){
    Layout (26-Nov-2026): a summary bar, a search, each sheet folding open, and All Yes / All No
    for a sheet and for each group inside it. */
 let admAccWho = '', admAccOpen = new Set(), admAccQ = '', admAccMsg = '';
+let admAccPick = '';   // the highlighted line: click a line to follow it, kept when the person changes (user, 22-Dec-2026)
 // a sheet's switch groups: [{ title, keys: [[key, label]] }] (tables first, then its column groups)
 function admAccGroups(P){
   const g = [];
@@ -349,7 +350,7 @@ function adminPageAccess(st){
       '<summary class="adm-acc-head"><span class="adm-acc-caret" aria-hidden="true">▸</span><b>' + admEsc(P.label) + '</b><em class="adm-acc-count' + (so ? ' off' : '') + '">' + admN(st2 - so) + ' of ' + admN(st2) + ' on</em>' +
         (keys.length ? bulk(keys, P.label) : '') + sw(P.k, pOn) + '</summary>' +
       (groups.length ? groups.map(({ g, rows }) => '<div class="adm-acc-group"><div class="adm-acc-grp"><span>' + admEsc(g.title) + '</span>' + (rows.length > 1 ? bulk(rows.map(r => r[0]), P.label + ' · ' + g.title) : '') + '</div>' +
-          rows.map(([k, l]) => '<div class="adm-acc-row"><span>' + admEsc(l) + '</span>' + sw(k, on(k), !pOn) + '</div>').join('') + '</div>').join('')
+          rows.map(([k, l]) => '<div class="adm-acc-row' + (k === admAccPick ? ' pick' : '') + '" data-row="' + k + '"><span>' + admEsc(l) + '</span>' + sw(k, on(k), !pOn) + '</div>').join('') + '</div>').join('')
         : '<p class="adm-acc-one">One table: the sheet switch covers it.</p>') + '</details>';
   }).join('');
   page.innerHTML = top + (q && !shown ? '<div class="adm-card"><p class="adm-empty">Nothing matches “' + admEsc(admAccQ) + '”.</p></div>' : body);
@@ -374,7 +375,10 @@ function adminPageAccess(st){
     uiConfirm((yes ? 'Switch on' : 'Switch off') + ' all ' + keys.length + '?', b.dataset.what + ', for ' + (person.name || admAccWho) + '.', { ok: yes ? 'Switch all on' : 'Switch all off', danger: !yes }).then(go => {
       if(go) save(yes ? off.filter(k => !keys.includes(k)) : off.concat(keys), b.dataset.what + (yes ? ' all on' : ' all off')); });
   });
-  page.querySelectorAll('.adm-acc-sw').forEach(b => b.onclick = () => { const k = b.dataset.k; save(on(k) ? off.concat(k) : off.filter(x => x !== k)); });
+  page.querySelectorAll('.adm-acc-row').forEach(r => r.onclick = e => { if(e.target.closest('.adm-acc-sw')) return;
+    admAccPick = admAccPick === r.dataset.row ? '' : r.dataset.row;
+    page.querySelectorAll('.adm-acc-row').forEach(x => x.classList.toggle('pick', x.dataset.row === admAccPick)); });
+  page.querySelectorAll('.adm-acc-sw').forEach(b => b.onclick = () => { const k = b.dataset.k; if(b.closest('.adm-acc-row')) admAccPick = k; save(on(k) ? off.concat(k) : off.filter(x => x !== k)); });
   page.querySelectorAll('[data-open]').forEach(b => b.onclick = () => { admAccQ = ''; admAccOpen.add(b.dataset.open); adminPageAccess(st); const d = page.querySelector('details[data-sheet="' + b.dataset.open + '"]'); if(d) d.scrollIntoView({ block: 'start', behavior: 'smooth' }); });
   page.querySelector('#admAccOpenAll').onclick = () => { ACC_TREE.forEach(P => admAccOpen.add(P.k)); adminPageAccess(st); };
   page.querySelector('#admAccCloseAll').onclick = () => { admAccOpen.clear(); admAccQ = ''; adminPageAccess(st); };
