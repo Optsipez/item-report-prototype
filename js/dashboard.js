@@ -133,6 +133,12 @@ const DASH_ACC_COLS = [
   ['movers', 'Rising and Falling tables (and their Excel)', [['desc', 'Desc'], ['vendorcode', 'Vendor Code'], ['vendorname', 'Vendor Name'], ['soh', 'SOH'], ['po', 'PO'], ['lastgrn', 'Last GRN'], ['crntst3m', 'Crnt S/T 3M'], ['prvgrn', 'Prv GRN'], ['prvst3m', 'Prv S/T 3M'], ['mrghis', 'Mrg HIS']]],
   ['landing', 'Landing soon table (and its Excel)', [['vendor', 'Vendor'], ['units', 'Units'], ['status', 'Status'], ['eta', 'ETA']]],
   ['expired', 'POs Expired table (and its Excel)', [['vendor', 'Vendor'], ['status', 'Status'], ['etd', 'ETD'], ['days', 'Days'], ['units', 'Units']]],
+  // the two discount banding tables, Stock and Sales columns apart (user, 22-Dec-2026)
+  ['bands', 'Discount banding table', [['items', 'Items'], ['units', 'Units'], ['atcost', 'At cost'], ['atwas', 'At Was'], ['atnow', 'At Now'], ['ofstock', '% of stock'], ['disc', 'Disc %'], ['marginfactor', 'Margin factor'], ['margin', 'Margin %']]
+    .map(([k, l]) => ['stock.' + k, 'Stock: ' + l]).concat([['items', 'Items'], ['units', 'Units'], ['cogs', 'COGS'], ['rsp', 'RSP'], ['netsale', 'Net sale'], ['ofsales', '% of sales'], ['disc', 'Disc %'], ['marginfactor', 'Margin factor'], ['margin', 'Margin %']]
+    .map(([k, l]) => ['sales.' + k, 'Sales: ' + l]))],
+  ['bandage', 'Discount banding by stock age table', [['stock.items', 'Stock: Items'], ['stock.units', 'Stock: Units'], ['stock.atcost', 'Stock: At cost'], ['stock.ofstock', 'Stock: % of stock'],
+    ['sales.units', 'Sales: Units'], ['sales.netsale', 'Sales: Net sale'], ['sales.ofsales', 'Sales: % of sales']]],
 ];
 const accSlug = t => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
 // With a group row above (SIM PIM, Option Count) a column's key is '<group>.<column>', and
@@ -1408,13 +1414,13 @@ function dashBandPeriodBar(B){
 }
 function dashBandTables(){
   const B = dashBanding(), T = B.total, per = dashMonthLabel(B.from) + ' – ' + dashMonthLabel(B.to);
-  const head = '<thead><tr class="band-grp"><th></th><th colspan="9">Stock on hand (today)</th><th colspan="9" class="band-split">Sales · ' + dashEsc(per) + '</th></tr><tr><th class="l">Discount band</th>' +
+  const head = '<thead><tr class="band-grp"><th></th><th colspan="9" data-k="stock">Stock on hand (today)</th><th colspan="9" class="band-split" data-k="sales">Sales · ' + dashEsc(per) + '</th></tr><tr><th class="l">Discount band</th>' +
     '<th>Items</th><th>Units</th><th>At cost</th><th>At Was</th><th>At Now</th><th>% of stock</th><th>Disc %</th><th>Margin factor</th><th>Margin %</th>' +
     '<th class="band-split">Items</th><th>Units</th><th>COGS</th><th>RSP</th><th>Net sale</th><th>% of sales</th><th>Disc %</th><th>Margin factor</th><th>Margin %</th></tr></thead>';
   const row = (b, i) => '<tr data-band="' + i + '"><td class="l"><b>' + dashBandLabel(DASH_DISC_BANDS[i]) + '</b></td>' + dashBandCells(b, T) + '</tr>';
   const main = '<section class="dash-card wide tone-warn dash-bands"><h3>Stock ↔ Sales discount banding <span>consignment excluded from bands and margins</span></h3>' +
     dashBandPeriodBar(B) +
-    '<div class="band-wrap"><table class="dash-table band-table">' + head + '<tbody>' + B.bands.map(row).join('') +
+    '<div class="band-wrap"><table class="dash-table band-table" data-cols="dashboard.bands">' + head + '<tbody>' + B.bands.map(row).join('') +
     '<tr class="band-total" data-band="total"><td class="l"><b>Total</b></td>' + dashBandCells(T, T) + '</tr>' +
     '<tr class="band-cons" data-band="cons"><td class="l">Consignment <small>(excluded from margin)</small></td>' + dashBandCells(B.cons, T, true) + '</tr>' +
     '</tbody></table></div></section>';
@@ -1429,7 +1435,7 @@ function dashBandTables(){
   }).join('');
   const aging = '<section class="dash-card wide tone-stock dash-bands"><h3>Discount banding by stock age <span>share of all stock (at cost) vs share of net sales, ' + dashEsc(per) + '</span></h3>' +
     '<div class="band-age-tools"><button type="button" class="dash-btn ghost" id="dashBandAgesAll">' + (dashBandOpenAges.size === B.ages.length ? 'Collapse all' : 'Expand all') + '</button></div>' +
-    '<div class="band-wrap"><table class="dash-table band-table band-age-table"><thead><tr class="band-grp"><th></th><th colspan="4">Stock on hand</th><th colspan="3" class="band-split">Sales · ' + dashEsc(per) + '</th></tr>' +
+    '<div class="band-wrap"><table class="dash-table band-table band-age-table" data-cols="dashboard.bandage"><thead><tr class="band-grp"><th></th><th colspan="4" data-k="stock">Stock on hand</th><th colspan="3" class="band-split" data-k="sales">Sales · ' + dashEsc(per) + '</th></tr>' +
     '<tr><th class="l">Stock age / discount band</th><th>Items</th><th>Units</th><th>At cost</th><th>% of stock</th><th class="band-split">Units</th><th>Net sale</th><th>% of sales</th></tr></thead><tbody>' + ageBody +
     '<tr class="band-total"><td class="l"><b>Total</b></td><td>' + dashInt(T.items) + '</td><td>' + dashInt(T.units) + '</td><td>' + dashAed(T.cost) + '</td><td class="band-pct">100%</td><td class="band-split">' + dashInt(T.sUnits) + '</td><td>' + dashAed(T.net) + '</td><td class="band-pct">100%</td></tr>' +
     '</tbody></table></div></section>';
@@ -1444,6 +1450,7 @@ function dashBandsLater(root, suffix){
     if(!ok){ box.outerHTML = dashBandWait('The sales history could not be loaded. Please open this page again.'); return; }
     const t = dashBandTables();
     box.outerHTML = t.html;
+    accDropCols(root);   // Page Access columns (the tables already done have nothing left to drop)
     dashWireBands(root, t.B, suffix);
     placeAgain();
   });
