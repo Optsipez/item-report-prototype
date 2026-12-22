@@ -290,3 +290,28 @@ const RN_IDEAS = (
   'Zephyr Zermatt Zierikzee Zinc Zingst Zinnia Zita Zoagli Zocca Zoe Zofia Zola Zollikon Zoltan Zoppola Zorba Zug ' +
   'Zutphen Zuzana Zwolle'
 ).split(' ');
+
+// Invented names (user 22-Dec-2026, range-names.js rnInvent) are never offered if they sound like one of these:
+// Arabic names, Arabic words, Arab places, religious words, or words rude or unlucky in Arabic (spelling variants
+// are folded together, so one spelling of each is enough). To block another, add it here.
+const RN_NOT = (
+  'Muhammad Ahmad Mahmud Mustafa Ali Umar Uthman Khalid Hassan Hussein Ibrahim Ismail Yusuf Yaqub Musa Isa Idris ' +
+  'Adam Nuh Harun Sulaiman Dawud Zakaria Yahya Ilyas Ayyub Hamza Abbas Jafar Tariq Ziad Zaid Zayn Karim Rashid ' +
+  'Said Saad Sami Samir Nabil Nadim Nader Nasser Nasir Faisal Fahad Faris Fadi Fuad Majid Malik Amir Anwar Adel ' +
+  'Amin Anas Ammar Bilal Badr Basim Bassam Jamal Jamil Jalal Kamal Kamil Hamid Hamad Hamdan Hadi Hani Hisham ' +
+  'Haytham Walid Wael Wasim Yasser Imad Qasim Mansour Marwan Mazen Munir Naji Nizar Usama Rami Raed Riyad Salah ' +
+  'Saleh Salim Sultan Talal Tamer Tamim Taha Wahid Zaki Zahir Zuhair Shadi Sharif Ghassan Ayman Bashir Bashar ' +
+  'Hatem Husam Luay Muhsin Nawaf Rakan Turki Abdullah Abdulrahman Abdel Rayan Ilyas Murad Mukhtar Mamun Rafiq ' +
+  'Shakir Siraj Sufyan Tahir Ubaid Yazan Zubair Hakim Halim Latif Lutfi Mahdi Najib Qadir Rahim Rahman Sabir ' +
+  'Fatima Aisha Khadija Maryam Zainab Amina Amira Aliya Asma Basma Dina Dalia Farah Fatin Ghada Hala Hana Hanin ' +
+  'Hanan Hiba Huda Iman Inas Jamila Jana Jumana Karima Laila Lina Lubna Maha Malak Manal Marwa Muna Nada Nadia ' +
+  'Nadine Najwa Nawal Nisrin Nur Nura Rana Rania Randa Rasha Rim Ruba Ruqayya Safa Salma Samar Samira Sana Sara ' +
+  'Shaima Suha Sumaya Tasnim Wafa Yara Yasmin Zahra Zeina Rima Lamia Lama Dana Hind Huriya Jawahir Lujain Maysa ' +
+  'Aziza Bushra Dua Ghalia Habiba Jannat Latifa Lulwa Majida Nabila Nahla Rabia Raghad Rawan Sabah Sahar Shahd ' +
+  'Allah Habib Inshallah Salam Shukran Yalla Marhaba Janna Jinn Sheikh Emir Khalifa Qalam Sabr Dunya Baraka ' +
+  'Mecca Makkah Medina Riyadh Dubai Sharjah Ajman Fujairah Doha Muscat Kuwait Bahrain Jeddah Amman Beirut ' +
+  'Damascus Baghdad Cairo Basra Mosul Aleppo Sanaa Tunis Rabat Tripoli Quran Islam Muslim Masjid Salat Hajj ' +
+  'Umrah Ramadan Eid Imam Mufti Fatwa Halal Haram Kafir Shaitan Iblis Jihad Sunna Shia Sufi Kaaba Mihrab'
+).split(' ');
+// rude or unlucky: blocked anywhere inside an invented name, not only as the whole name
+const RN_RUDE = 'Kus Zib Tiz Khara Sharmuta Manyak Nik Ayr Kalb Hmar Qahba Zamil Mayit Mawt Kafan Qabr Jahannam Nar Sharr'.split(' ');

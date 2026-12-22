@@ -181,9 +181,46 @@ function rnIdeaList(p){
   if(rnIdeaCache.key !== key){
     const m = RN_IDEAS.filter(n => { const k = n.toLowerCase(); return k !== p && k.startsWith(p); });
     m.sort((a, b) => rnHash(p + a) - rnHash(p + b));
-    rnIdeaCache = { key, list: m.filter(n => !rnFind(n) && !rnSimilar(n).length) };
+    rnIdeaCache = { key, list: m.filter(n => !rnFind(n) && !rnSimilar(n).length), seen: new Set(m.map(n => n.toLowerCase())), gi: 0 };
   }
   return rnIdeaCache.list;
+}
+// Invented names after the hand-picked ones (user 22-Dec-2026: the list would run out in months), so More ideas
+// never ends. Soft European syllables only (no c, h, k, q, w, y, z: no kh / gh / q sounds), then anything that
+// sounds like a name or word in RN_NOT, or has an RN_RUDE word inside it, is dropped.
+const RN_ON = ['b', 'd', 'f', 'g', 'l', 'm', 'n', 'p', 'r', 's', 't', 'v'],
+  RN_V = ['a', 'e', 'i', 'o'],
+  RN_END_V = ['lo', 'na', 'ra', 'no', 'ssa', 'tta', 'llo', 'ndo', 'rin', 'ven', 'ne', 'lla', 'sto', 'via'],
+  RN_END_C = ['elo', 'ella', 'ino', 'ora', 'etta', 'ano', 'enne', 'ello', 'oni', 'ette', 'ara', 'ovo', 'ent', 'iel'];
+// spelling folded so variants meet: Sameer = Samir, Walid = Valid, Khalid = Kalid
+const rnSound = s => s.toLowerCase().replace(/[^a-z]/g, '').replace(/ph/g, 'f').replace(/[cq]/g, 'k').replace(/e/g, 'a')
+  .replace(/o/g, 'u').replace(/y/g, 'i').replace(/w/g, 'v').replace(/h/g, '').replace(/(.)\1+/g, '$1');
+let rnNot = null;
+function rnArabic(name){
+  if(!rnNot) rnNot = { names: RN_NOT.map(rnSound), rude: RN_RUDE.map(rnSound) };
+  const s = rnSound(name);
+  return /^(al|el|abd|abu|bin|um)|kh|gh|dh|q|(..)\2/.test(name.toLowerCase()) || rnNot.rude.some(a => s.includes(a)) ||
+    rnNot.names.some(a => a === s || (a.length >= 4 && rnNear(s, a)) || (a.length >= 5 && s.includes(a)));
+}
+// the i-th invented name for p: p, then syllables, then an ending; 5 to 8 letters (or p plus 2 to 4)
+function rnInvent(p, i){
+  let h = rnHash(p + '#' + i);
+  const pick = a => a[(h = rnHash(String(h))) % a.length], want = Math.max(p.length + 2, 5 + h % 4);
+  let s = p;
+  while(s.length < want - 3) s += (/[aeiou]$/.test(s) ? pick(RN_ON) : '') + pick(RN_V);
+  s += pick(/[aeiou]$/.test(s) ? RN_END_V : RN_END_C);
+  return s[0].toUpperCase() + s.slice(1);
+}
+// grow the idea list to n names with free invented ones (gives up after 50 tries a name)
+function rnIdeaFill(p, n){
+  const c = rnIdeaCache;
+  if(!/^[a-z]+$/.test(p)) return;
+  for(let tries = 0; c.list.length < n && tries < 50 * n; tries++){
+    const x = rnInvent(p, c.gi++), k = x.toLowerCase();
+    if(c.seen.has(k)) continue;
+    c.seen.add(k);
+    if(!rnArabic(x) && !rnFind(x) && !rnSimilar(x).length) c.list.push(x);
+  }
 }
 function rnShowIdeas(){
   const box = document.getElementById('rnIdeas'), inp = document.getElementById('rnName');
@@ -191,7 +228,9 @@ function rnShowIdeas(){
   const p = rnKey(inp.value);
   if(!p || !rnLoaded || typeof RN_IDEAS === 'undefined' || !['type', 'taken', 'raced', 'invalid'].includes(rnState.step)){ box.innerHTML = ''; return; }
   if(p !== rnIdeaFor){ rnIdeaFor = p; rnIdeaShift = 0; }
-  const all = rnIdeaList(p), n = all.length;
+  const all = rnIdeaList(p);
+  rnIdeaFill(p, rnIdeaShift * 3 + 6);
+  const n = all.length;
   if(!n){ box.innerHTML = p.length <= 2 ? '<span class="rn-ideas-none">No ideas start with “' + rnEsc(rnClean(inp.value)) + '”. Type your own name.</span>' : ''; return; }
   const start = (rnIdeaShift * 3) % n, pick = [];
   for(let i = 0; i < Math.min(3, n); i++) pick.push(all[(start + i) % n]);
