@@ -3175,12 +3175,12 @@ function salesApplyFreeze(){
   html.classList.remove('sales-frozen');
   wrap.style.maxHeight = '';
   const sticky = wrap.closest('.dash').querySelector('.dash-sticky');
-  // the register goes up to its search row, and its paging bar stays on screen under the table
-  const sec = wrap.closest('section'), top = sec.querySelector('.rn-tools') || sec, foot = sec.querySelector('.rn-foot');
+  // the register keeps its Check name availability box on screen above it (user, 22-Dec-2026; on a phone it would fill the screen, so there it goes up to its search row), and its paging bar under the table
+  const sec = wrap.closest('section'), top = (innerWidth > 760 && sec.parentNode.querySelector('.rn-checkcard')) || sec.querySelector('.rn-tools') || sec, foot = sec.querySelector('.rn-foot');
   window.scrollTo({ top: window.scrollY + top.getBoundingClientRect().top - (sticky ? 56 + sticky.offsetHeight + 8 : 64), behavior: 'instant' });   // the page scrolls smoothly otherwise
   html.classList.add('sales-frozen');
   if(typeof syncTopbarWidth === 'function') syncTopbarWidth();
-  wrap.style.maxHeight = Math.max(240, window.innerHeight - wrap.getBoundingClientRect().top - 14 - (foot ? foot.offsetHeight : 0)) + 'px';
+  wrap.style.maxHeight = Math.max(top.classList.contains('rn-checkcard') ? 100 : 240, window.innerHeight - wrap.getBoundingClientRect().top - 14 - (foot ? foot.offsetHeight : 0)) + 'px';
 }
 window.addEventListener('hashchange', salesApplyFreeze);
 window.addEventListener('resize', salesApplyFreeze);

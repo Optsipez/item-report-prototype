@@ -168,7 +168,15 @@ function rnRender(){
   if(fe && !fe.disabled){ fe.focus(); if(fe.type === 'text' || fe.type === 'search') fe.setSelectionRange(fe.value.length, fe.value.length); }
   rnWire();
   rnSyncAdd();
-  if(rnFrozen){ salesApplyFreeze(); const w = root.querySelector('.rn-table-wrap'); if(w) w.scrollTop = at; }
+  rnRefit(at);
+}
+
+// frozen: the table is resized to the room left under the check box, which grows with ideas and results; keeps its place
+function rnRefit(at){
+  const w = rnFrozen && document.querySelector('#rangeRoot .rn-table-wrap');
+  if(!w) return;
+  if(at == null) at = w.scrollTop;
+  salesApplyFreeze(); w.scrollTop = at;
 }
 
 // ---- name ideas ----
@@ -222,7 +230,8 @@ function rnIdeaFill(p, n){
     if(!rnArabic(x) && !rnFind(x) && !rnSimilar(x).length) c.list.push(x);
   }
 }
-function rnShowIdeas(){
+function rnShowIdeas(){ rnIdeasDraw(); rnRefit(); }
+function rnIdeasDraw(){
   const box = document.getElementById('rnIdeas'), inp = document.getElementById('rnName');
   if(!box || !inp) return;
   const p = rnKey(inp.value);

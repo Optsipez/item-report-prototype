@@ -4116,6 +4116,9 @@ button.rn-metric{font:inherit;text-align:left;cursor:pointer;transition:backgrou
 /* Freeze ticked: the table scrolls in its own box, so its header holds to the box's top */
 html.sales-frozen .rn-table-wrap{overflow:auto}
 html.sales-frozen .rn-table th{position:sticky;top:0}
+/* frozen: the check box stays above the table, without How it works so the table keeps more room (user, 22-Dec-2026) */
+html.sales-frozen .rn-checkcard{grid-template-columns:minmax(0,1fr)}
+html.sales-frozen .rn-info{display:none}
 .rn-freeze{margin-left:0}
 .rn-table{width:100%;border-collapse:separate;border-spacing:0;font-size:14px}
 .rn-table th{position:sticky;top:56px;z-index:1;background:#f1f5f9;border-bottom:1px solid var(--rn-line);padding:0;text-align:left;font-size:12px;font-weight:600;color:#334155}
