@@ -772,6 +772,10 @@ table.grid td.img-cell .item-thumb, table.grid td.img-cell .trip-photo-ph{width:
 .dash-seg button + button{border-left:1px solid var(--line-strong);}
 .dash-seg button.on{background:var(--primary);color:var(--on-primary);}
 .dash-note{margin:0 0 var(--sp-4);font-size:var(--fs-sm);color:var(--ink-soft);}
+/* Reorder now, Repeat order view (user, 22-Dec-2026): why the others are left out, and the on-order mark */
+.dash-note.dash-reorder-out{display:flex;flex-wrap:wrap;align-items:center;gap:6px;color:var(--ink-soft);font-weight:500;}
+.dash-reorder-out .dash-btn{height:28px;padding:0 10px;font-size:12px;}
+.dash-onorder{margin-left:6px;padding:1px 7px;border-radius:999px;background:#FEF3C7;color:#92400E;font-size:11px;font-weight:600;white-space:nowrap;}
 .dash-table tr.dash-pick{cursor:pointer;}
 /* Discount bands: % cells carry a thin share bar (sales brass, stock teal). */
 .dash-bands .dash-table-scroll{max-height:none;}
