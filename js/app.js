@@ -1857,7 +1857,6 @@ function itemThumb(code){
    18-Dec-2026 (user): Category and Department on top of each card; a Cost (L-Cost) line; Cost, FOB and
    Margin (MRG) can each be switched off by anyone with the switches above the cards. */
 // what is switched off is remembered in this browser
-const galHide = new Set((() => { try { return JSON.parse(localStorage.getItem('galHide')) || []; } catch(e){ return []; } })());
 let galWatch = null; let galSize = null;
 function renderGallery(){
   const items = sortGridItems(getFilteredItems());
@@ -1883,12 +1882,9 @@ function renderGallery(){
   shown.forEach(it => { nOf[vend(it)] = (nOf[vend(it)] || 0) + 1; });
   const coll = new Intl.Collator('en', { numeric: true }), ks = new Map(shown.map(it => [it, ['Vendor Code', 'Range Name', 'PUDA Desc'].map(f => key(it, f))]));
   shown.sort((a, b) => { const x = ks.get(a), y = ks.get(b); return coll.compare(x[0], y[0]) || coll.compare(x[1], y[1]) || coll.compare(x[2], y[2]); });
-  // Cost (L-Cost), FOB and Margin (MRG): each needs its access and its switch above the cards on
-  const seeCost = canSeeLCost() && canSeeAcc('gallery.f.cost'), seeFob = canSeeFob() && canSeeAcc('gallery.f.fob'), seeMrg = canSeeAcc('gallery.f.disc');
-  const sw = { cost: seeCost, fob: seeFob, mrg: seeMrg };
-  document.querySelectorAll('#galShow [data-gal]').forEach(cb => { cb.parentElement.hidden = !sw[cb.dataset.gal]; });
-  document.getElementById('galShow').hidden = !seeCost && !seeFob && !seeMrg;
-  const on = k => sw[k] && !galHide.has(k);
+  // Cost (L-Cost), FOB, Disc and Margin (MRG): Page Access only, no switches on the page (user, 22-Dec-2026)
+  const sw = { cost: canSeeLCost() && canSeeAcc('gallery.f.cost'), fob: canSeeFob() && canSeeAcc('gallery.f.fob'), disc: canSeeAcc('gallery.f.disc'), mrg: canSeeAcc('gallery.f.mrg') };
+  const on = k => sw[k];
   // Each vendor: its header, then its cards with the vendor written down the left side too
   // (like the Sales Dashboard's side titles).
   const cards = shown.map((it, i) => {
@@ -1909,7 +1905,7 @@ function renderGallery(){
       '<div class="gal-qty" data-acc="gallery.f.stock"' + (soh <= 0 && po <= 0 ? ' title="No stock and nothing on order"' : '') + '>SOH <b>' + fmtInt(soh) + '</b> - PO <b>' + fmtInt(po) + '</b></div>' +
       '<div class="gal-qty" data-acc="gallery.f.prices" title="Prices in AED">Was <b>' + (Number(it['Was (Aed)']) ? fmtMoney(it['Was (Aed)'], 0) : '—') + '</b> - Now <b>' + (Number(it['Now (Aed)']) ? fmtMoney(it['Now (Aed)'], 0) : '—') + '</b></div>' +
       (on('cost') ? '<div class="gal-qty" title="L-Cost, in AED">Cost <b>' + (Number(it['L-Cost (Aed)']) ? fmtMoney(it['L-Cost (Aed)']) : '—') + '</b></div>' : '') +
-      '<div class="gal-qty" data-acc="gallery.f.disc">Disc <b>' + fmtPct(it['Disct%']) + '</b>' + (on('mrg') ? ' - MRG <b>' + (Number(it['MRG Factor']) ? Number(it['MRG Factor']).toFixed(2) + 'x' : '—') + '</b>' : '') + '</div>' +
+      (on('disc') || on('mrg') ? '<div class="gal-qty">' + [on('disc') ? 'Disc <b>' + fmtPct(it['Disct%']) + '</b>' : '', on('mrg') ? 'MRG <b>' + (Number(it['MRG Factor']) ? Number(it['MRG Factor']).toFixed(2) + 'x' : '—') + '</b>' : ''].filter(Boolean).join(' - ') + '</div>' : '') +
       // Latest FOB only, a dash when it's 0 (user, 30-Nov-2026: no fallback to Previous / First)
       (on('fob') ? '<div class="gal-qty" data-acc="gallery.f.fob" title="Latest FOB Cost, in the item\'s currency">FOB <b>' + (Number(it['Latest FOB Cost']) ? escHtml(it['Currency Code'] || '') + ' ' + fmtMoney(it['Latest FOB Cost']) : '—') + '</b></div>' : '') + '</figcaption>' +
     '</figure>' + (last ? '</div></div></section>' : '');
@@ -1937,11 +1933,6 @@ function renderGallery(){
   galSize.observe(grid);
 }
 document.getElementById('galMissing').addEventListener('change', renderGallery);
-// the Cost / FOB / Margin switches above the cards
-document.querySelectorAll('#galShow [data-gal]').forEach(cb => {
-  cb.checked = !galHide.has(cb.dataset.gal);
-  cb.addEventListener('change', () => { galHide[cb.checked ? 'delete' : 'add'](cb.dataset.gal); localStorage.setItem('galHide', JSON.stringify([...galHide])); renderGallery(); });
-});
 
 /* Admin > Missing Pictures: every item in ITEMS with no entry in IMG_VER,
    worked out live, so the list empties by itself as pictures are added

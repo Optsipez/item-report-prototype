@@ -2405,7 +2405,7 @@ function salesStoresHtml(){
     '<div class="dash-kpis">' + salesKpi((pick ? pick.name : 'All Stores') + ' Net Sales', dashCompact(T.cur.net), salesPerLabel(P), '', 'AED ' + dashInt(T.cur.net)) + salesGrowthKpi('L-4-L Growth', T.cur.net, T.prev.net, 'on the same months last year') +
       salesKpi('Margin', salesPct(an - (T.cur.cost - T.cur.cCost), an, 1), 'without consignment sales') + (pick ? salesKpi('Share of all stores', salesPct(T.cur.net, all.T.cur.net, 1), 'No. ' + (ranked.indexOf(pick) + 1) + ' of ' + ranked.length + ' stores by Net Sales')
         : salesKpi('Top store', top.name, dashCompact(top.T.cur.net) + ' Net · ' + up.length + ' of ' + traded.length + ' stores growing')) + '</div>' + charts +
-    '<section class="dash-card wide tone-pos dash-bands"><h3>' + (salesStoreShow ? '<b class="sales-pick">' + dashEsc((byCode[salesStoreShow] || {}).name || '') + '</b> by month' : 'All stores, then each store') + ' <span>Jan to Dec, every category</span></h3><div class="band-wrap"><table class="dash-table band-table sales-table"><thead><tr class="band-grp"><th></th>' + H.grp + '</tr><tr><th class="l">Month</th>' + H.cols + '</tr></thead><tbody>' +
+    '<section class="dash-card wide tone-pos dash-bands"><h3>' + (salesStoreShow ? '<b class="sales-pick">' + dashEsc((byCode[salesStoreShow] || {}).name || '') + '</b> by month' : 'All stores, then each store') + ' <span>Jan to Dec, every category</span></h3><div class="band-wrap"><table class="dash-table band-table sales-table" data-hide-cols="sales"><thead><tr class="band-grp"><th></th>' + H.grp + '</tr><tr><th class="l">Month</th>' + H.cols + '</tr></thead><tbody>' +
     (salesStoreShow ? shown : section(all, all.T) + stores.map((s, i) => section(s, all.T, i + 1)).join('')) + '</tbody></table></div>' +
     '<p class="band-period-note sales-foot">' + 'Margin leaves consignment sales out, all values keep them in · ' + 'Months: Cont % and Rank within the store · Store totals: Cont % of all stores · YTD Growth: this year so far against all of last year, so months not reached show -100%.</p></section>';
 }
@@ -2510,22 +2510,24 @@ function ssumChart(D){
 }
 function salesSummaryMonthsHtml(){
   const D = ssumData(), cy = D.cy, ly = D.ly;
+  const gp = canSeeAcc('salessum.gp'), col = (k, h) => gp || !/^gp/.test(k) ? h : '';   // GP% off: its card, graph button and columns go
+  if(!gp) ssumView = 'net';
   const vr = v => v == null ? '<td class="sales-g">—</td>' : isNaN(v) ? '<td class="sales-g">x</td>' : '<td class="sales-g ' + (v < 0 ? 'neg' : 'pos') + '">' + ssumVarText(v) + '</td>';
   const rows = D.months.map(r => '<tr data-m="' + r.m + '"' + (r.m === ssumMonth ? ' class="ssum-sel"' : '') + '><td class="l">' + dashEsc(r.name) + (r.partial ? ' <span class="band-period-note">till ' + dashEsc(dashDate(SALES_AS_OF)) + '</span>' : '') + '</td>' +
     '<td><b>' + (r.cur == null ? '—' : salesMoney(r.cur)) + '</b></td><td>' + salesMoney(r.prev) + '</td>' + vr(ssumVar(r.cur, r.prev)) +
-    '<td class="band-split">' + ssumPct(r.gpCur) + '</td><td>' + ssumPct(r.gpPrev) + '</td></tr>').join('');
+    col('gpcy', '<td class="band-split">' + ssumPct(r.gpCur) + '</td>') + col('gply', '<td>' + ssumPct(r.gpPrev) + '</td>') + '</tr>').join('');
   const diff = D.tc - D.tl;
-  return '<div class="dash-kpis ssum-kpis">' + salesKpi(D.store + ' · Net Sales ' + cy, 'AED ' + dashCompact(D.tc), 'AED ' + dashInt(D.tc) + ' · Jan to ' + dashDate(SALES_AS_OF)) +
+  return (canSeeAcc('salessum.cards') ? '<div class="dash-kpis ssum-kpis">' + salesKpi(D.store + ' · Net Sales ' + cy, 'AED ' + dashCompact(D.tc), 'AED ' + dashInt(D.tc) + ' · Jan to ' + dashDate(SALES_AS_OF)) +
       salesKpi(D.store + ' · Net Sales ' + ly, 'AED ' + dashCompact(D.tl), 'AED ' + dashInt(D.tl) + ' · full year') +
       salesGrowthKpi('Var % ' + cy + ' vs ' + ly, D.tc, D.tl, (diff < 0 ? '−' : '+') + 'AED ' + dashInt(Math.abs(diff)) + ' · so far against all of ' + ly) +
-      salesKpi('GP% ' + cy + ' · company', ssumPct(D.gpC), ly + ': ' + ssumPct(D.gpL) + ' · ' + (D.gpC != null && D.gpL != null ? ((D.gpC - D.gpL) * 100 >= 0 ? '+' : '−') + Math.abs((D.gpC - D.gpL) * 100).toFixed(2) + ' pts' : '')) + '</div>' +
-    '<section class="dash-card wide ssum-perf"><h3>Monthly Performance <span>' + dashEsc(D.store) + (ssumView === 'gp' ? ' · GP% is the company\'s, whichever store is picked' : ' · Net Sales by month') + '</span></h3>' +
-      '<div class="dash-seg ssum-seg" id="ssumViewSeg" role="group" aria-label="Graph">' + [['net', 'Net Sales'], ['gp', 'Gross Profit %']].map(([k, l]) => '<button type="button" data-v="' + k + '" class="' + (ssumView === k ? 'on' : '') + '">' + l + '</button>').join('') + '</div>' +
-      ssumChart(D) + '</section>' +
-    '<section class="dash-card wide tone-pos dash-bands"><h3>' + (IS_OC ? 'OC Home' : '2XL Home') + ': monthly store sales summary, ' + cy + ' <span>' + dashEsc(D.store) + ' · Net Sales by month · click a month to mark it in the graph</span></h3>' +
-    '<div class="band-wrap"><table class="dash-table band-table sales-table sales-msum"><thead><tr><th class="l">Monthly sales</th><th><i class="ssum-key" style="background:' + SSUM_CUR + '"></i>' + cy + '</th><th><i class="ssum-key" style="background:' + SSUM_PREV + '"></i>' + ly + '</th><th>Var %</th><th class="band-split"><i class="ssum-key" style="background:' + SSUM_CUR + '"></i>GP% : ' + cy + '</th><th><i class="ssum-key" style="background:' + SSUM_PREV + '"></i>GP% : ' + ly + '</th></tr></thead><tbody>' +
+      (gp ? salesKpi('GP% ' + cy + ' · company', ssumPct(D.gpC), ly + ': ' + ssumPct(D.gpL) + ' · ' + (D.gpC != null && D.gpL != null ? ((D.gpC - D.gpL) * 100 >= 0 ? '+' : '−') + Math.abs((D.gpC - D.gpL) * 100).toFixed(2) + ' pts' : '')) : '') + '</div>' : '') +
+    (canSeeAcc('salessum.graph') ? '<section class="dash-card wide ssum-perf"><h3>Monthly Performance <span>' + dashEsc(D.store) + (ssumView === 'gp' ? ' · GP% is the company\'s, whichever store is picked' : ' · Net Sales by month') + '</span></h3>' +
+      '<div class="dash-seg ssum-seg" id="ssumViewSeg" role="group" aria-label="Graph">' + [['net', 'Net Sales'], ['gp', 'Gross Profit %']].filter(([k]) => gp || k === 'net').map(([k, l]) => '<button type="button" data-v="' + k + '" class="' + (ssumView === k ? 'on' : '') + '">' + l + '</button>').join('') + '</div>' +
+      ssumChart(D) + '</section>' : '') +
+    (canSeeAcc('salessum.table') ? '<section class="dash-card wide tone-pos dash-bands"><h3>' + (IS_OC ? 'OC Home' : '2XL Home') + ': monthly store sales summary, ' + cy + ' <span>' + dashEsc(D.store) + ' · Net Sales by month · click a month to mark it in the graph</span></h3>' +
+    '<div class="band-wrap"><table class="dash-table band-table sales-table sales-msum" data-hide-cols="salessum"><thead><tr><th class="l">Monthly sales</th><th data-k="cy"><i class="ssum-key" style="background:' + SSUM_CUR + '"></i>' + cy + '</th><th data-k="ly"><i class="ssum-key" style="background:' + SSUM_PREV + '"></i>' + ly + '</th><th data-k="var">Var %</th>' + col('gpcy', '<th class="band-split" data-k="gpcy"><i class="ssum-key" style="background:' + SSUM_CUR + '"></i>GP% : ' + cy + '</th>') + col('gply', '<th data-k="gply"><i class="ssum-key" style="background:' + SSUM_PREV + '"></i>GP% : ' + ly + '</th>') + '</tr></thead><tbody>' +
       rows + '<tr class="band-total sales-grand"><td class="l"><b>Total</b></td><td><b>' + salesMoney(D.tc) + '</b></td><td><b>' + salesMoney(D.tl) + '</b></td>' + vr(ssumVar(D.tc, D.tl)) +
-      '<td class="band-split"><b>' + ssumPct(D.gpC) + '</b></td><td><b>' + ssumPct(D.gpL) + '</b></td></tr></tbody></table></div></section>';
+      col('gpcy', '<td class="band-split"><b>' + ssumPct(D.gpC) + '</b></td>') + col('gply', '<td><b>' + ssumPct(D.gpL) + '</b></td>') + '</tr></tbody></table></div></section>' : '');
 }
 
 function renderSalesSum(){
@@ -2540,10 +2542,11 @@ function renderSalesSum(){
   root.querySelectorAll('#ssumViewSeg button').forEach(b => b.addEventListener('click', () => { ssumView = b.dataset.v; renderSalesSum(); }));
   // the same month picked in the graph or the table, again to clear; kept across store and graph switches
   const pick = m => { ssumMonth = ssumMonth === m ? null : m; renderSalesSum(); };
+  accHideCols(root);   // Page Access columns
   const box = root.querySelector('.ssum-chart-box');
-  box.addEventListener('click', e => { const h = e.target.closest('.hit'); if(h) pick(Number(h.dataset.m)); });
+  if(box) box.addEventListener('click', e => { const h = e.target.closest('.hit'); if(h) pick(Number(h.dataset.m)); });
   // zoom, window size, side menu: redraw the graph alone at its new width
-  fitWatch(box, ssumW, w => {
+  if(box) fitWatch(box, ssumW, w => {
     ssumW = w;
     const t = document.createElement('div');
     t.innerHTML = ssumChart(ssumData());
