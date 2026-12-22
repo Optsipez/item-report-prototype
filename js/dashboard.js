@@ -130,7 +130,7 @@ const DASH_ACC_COLS = [
   ['oos', 'Out of stock, no PO table', [['cpc', 'CPC'], ['vendor', 'Vendor'], ['soldmo', 'Sold / mo'], ['sold3mo', 'Sold (3 mo)'], ['leadtime', 'Lead time']]],
   ['late', 'Late POs table', [['vendorcode', 'Vendor code'], ['vendor', 'Vendor'], ['lines', 'Lines'], ['units', 'Units'], ['eta', 'ETA'], ['lateby', 'Late by']]],
   ['over', 'Overstock / slow table', [['stock', 'Stock'], ['cover', 'Cover'], ['age', 'Age'], ['tiedupaed', 'Tied up (AED)'], ['price', 'Price'], ['margin', 'Margin']]],
-  ['movers', 'Rising and Falling tables (and their Excel)', [['desc', 'Desc'], ['vendor', 'Vendor (Excel only)'], ['soh', 'SOH'], ['po', 'PO'], ['lastgrn', 'Last GRN'], ['crntst3m', 'Crnt S/T 3M'], ['prvgrn', 'Prv GRN'], ['prvst3m', 'Prv S/T 3M'], ['mrghis', 'Mrg HIS']]],
+  ['movers', 'Rising and Falling tables (and their Excel)', [['desc', 'Desc'], ['vendorcode', 'Vendor Code'], ['vendorname', 'Vendor Name'], ['soh', 'SOH'], ['po', 'PO'], ['lastgrn', 'Last GRN'], ['crntst3m', 'Crnt S/T 3M'], ['prvgrn', 'Prv GRN'], ['prvst3m', 'Prv S/T 3M'], ['mrghis', 'Mrg HIS']]],
   ['landing', 'Landing soon table (and its Excel)', [['vendor', 'Vendor'], ['units', 'Units'], ['status', 'Status'], ['eta', 'ETA']]],
   ['expired', 'POs Expired table (and its Excel)', [['vendor', 'Vendor'], ['status', 'Status'], ['etd', 'ETD'], ['days', 'Days'], ['units', 'Units']]],
 ];
@@ -689,21 +689,23 @@ function dashActions(R){
 
 const dashVendorsOf = list => [...new Set(list.map(x => x.it['Vendor Code']))];
 const dashPOCodes = pos => { const s = new Set(); pos.forEach(p => p.codes.forEach(c => s.add(c))); return s; };
-function dashMoverTable(rows, up, total){
+function dashMoverTable(rows, up, total, names){   // names: vendor code -> name, null for someone who can't see vendor names
   if(!rows.length) return '<p class="dash-empty">No items meet these rules.</p>';
-  // the buyers' layout (2026-11-16): SKU · Desc · SOH · PO · Last GRN · Crnt S/T 3M · Prv GRN · Prv S/T 3M · Mrg HIS
+  // the buyers' layout (2026-11-16): SKU · Desc · SOH · PO · Last GRN · Crnt S/T 3M · Prv GRN · Prv S/T 3M · Mrg HIS;
+  // Vendor Code and Vendor Name after Desc (user, 22-Dec-2026), the name only under the vendor name rule
   const pct = v => v == null ? '—' : dashInt(v) + '%', grn = (when, qty) => '<span style="white-space:nowrap">' + dashEsc(when) + ' <small class="muted">· ' + dashInt(qty) + '</small></span>';
   // previous GRN: the last GRN day of its month (gday from the import), else just the month
   const prevWhen = p => (p.day ? String(p.day).padStart(2, '0') + '-' : '') + MONTH_ABBR[p.mon.m] + '-' + String(p.mon.year).slice(2);
   const th = (t, tip, cls) => '<th' + (cls ? ' class="' + cls + '"' : '') + ' title="' + dashEsc(tip) + '">' + t + '</th>';
   return '<div class="dash-table-scroll"><table class="dash-table dash-movers" data-cols="dashboard.movers"><thead><tr>' +
-    th('SKU', 'Item code', 'l') + th('Desc', 'Description', 'l') + th('SOH', 'Stock on hand') + th('PO', 'On order: open PO qty') +
+    th('SKU', 'Item code', 'l') + th('Desc', 'Description', 'l') + th('Vendor Code', 'Vendor code', 'l') + (names ? th('Vendor Name', 'Vendor name', 'l') : '') + th('SOH', 'Stock on hand') + th('PO', 'On order: open PO qty') +
     th('Last GRN<br><small>date · qty</small>', 'The latest GRN: date and qty received') + th('Crnt S/T 3M', 'Sold in the 3 months from the latest GRN ÷ its qty') +
     th('Prv GRN<br><small>date · qty</small>', 'The GRN before it: its date and the qty received that month') + th('Prv S/T 3M', 'Sold in the 3 months from the previous GRN ÷ its qty') +
     th('Mrg HIS<br><small>this yr, last yr</small>', 'Margin factor (net sales ÷ COGS): this year, last year. — = no sales that year. Rising checks this year only.') + '</tr></thead><tbody>' +
     lazyRows(rows.map(x => { const it = x.it, code = dashEsc(it['Item Code']);
       return '<tr><td class="l">' + (it._salesOnly ? '<b>' + code + '</b>' : '<a ' + dashLink(it['Item Code']) + '><b>' + code + '</b></a>') + '</td>' +
-      '<td class="l">' + dashEsc(it['Description'] || '') + '</td><td>' + dashInt(Math.max(0, Number(it['SOH']) || 0)) + '</td><td>' + dashInt(Number(it['PO-Qty']) || 0) + '</td>' +
+      '<td class="l">' + dashEsc(it['Description'] || '') + '</td><td class="l mono">' + dashEsc(it['Vendor Code'] || '') + '</td>' +
+      (names ? '<td class="l muted">' + dashEsc(names[it['Vendor Code']] || '') + '</td>' : '') + '<td>' + dashInt(Math.max(0, Number(it['SOH']) || 0)) + '</td><td>' + dashInt(Number(it['PO-Qty']) || 0) + '</td>' +
       '<td>' + grn(fmtLrcvDate(x.cur.date), x.cur.qty) + '</td><td class="' + (up ? 'good' : 'bad') + '"><b>' + pct(x.cur.st) + '</b></td>' +
       '<td>' + grn(prevWhen(x.prev), x.prev.qty) + '</td><td>' + pct(x.prev.st) + '</td>' +
       '<td style="white-space:nowrap">' + [x.mrg, x.mrgPrev].map(m => m == null ? '—' : m.toFixed(2)).join(', ') + '</td></tr>'; })) + '</tbody></table></div>' +
@@ -721,14 +723,14 @@ function dashExportList(kind, R, landing, scopeLine, vcodeName){
   if(kind === 'up' || kind === 'down'){
     const up = kind === 'up', list = up ? R.risersAll : R.fallersAll;
     const prevWhen = p => (p.day ? String(p.day).padStart(2, '0') + '-' : '') + MONTH_ABBR[p.mon.m] + '-' + String(p.mon.year).slice(2);
-    const r2 = m => m == null ? null : Math.round(m * 100) / 100;
+    const r2 = m => m == null ? null : Math.round(m * 100) / 100, vn = canSeeVendorName(), nm = vn ? [x => R.vendorName[x] || ''] : [];
     return downloadXlsx((up ? 'Rising' : 'Falling') + '.xlsx', up ? 'Rising' : 'Falling', dashFilterExport('dashboard.movers', {
       title: up ? 'Rising' : 'Falling',
       subtitle: sub(dashInt(list.length) + ' items   ·   Recovery ' + (up ? 'over ' + dashMoverCut.up : 'under ' + dashMoverCut.down) + '%'),
-      header: ['SKU', 'Description', 'Vendor', 'SOH', 'PO Qty', 'Last GRN', 'Last GRN Qty', 'Crnt S/T 3M', 'Prv GRN', 'Prv GRN Qty', 'Prv S/T 3M', 'Margin This Yr', 'Margin Last Yr'],
-      types: ['center', 'text', 'text', 'int', 'int', 'center', 'int', 'pct', 'center', 'int', 'pct', 'x', 'x'],
-      widths: [10, 42, 26, 9, 9, 12, 11, 11, 12, 11, 11, 13, 13],
-      rows: list.map(x => { const it = x.it; return [it['Item Code'], it['Description'] || '', vcodeName(it['Vendor Code']), Math.max(0, Number(it['SOH']) || 0), Number(it['PO-Qty']) || 0,
+      header: ['SKU', 'Description', 'Vendor Code', ...(vn ? ['Vendor Name'] : []), 'SOH', 'PO Qty', 'Last GRN', 'Last GRN Qty', 'Crnt S/T 3M', 'Prv GRN', 'Prv GRN Qty', 'Prv S/T 3M', 'Margin This Yr', 'Margin Last Yr'],
+      types: ['center', 'text', 'text', ...(vn ? ['text'] : []), 'int', 'int', 'center', 'int', 'pct', 'center', 'int', 'pct', 'x', 'x'],
+      widths: [10, 42, 12, ...(vn ? [26] : []), 9, 9, 12, 11, 11, 12, 11, 11, 13, 13],
+      rows: list.map(x => { const it = x.it; return [it['Item Code'], it['Description'] || '', it['Vendor Code'] || '', ...nm.map(f => f(it['Vendor Code'])), Math.max(0, Number(it['SOH']) || 0), Number(it['PO-Qty']) || 0,
         fmtLrcvDate(x.cur.date), x.cur.qty, x.cur.st == null ? null : Math.round(x.cur.st), prevWhen(x.prev), x.prev.qty, x.prev.st == null ? null : Math.round(x.prev.st), r2(x.mrg), r2(x.mrgPrev)]; })
     }, { SKU: '', Description: 'desc', 'PO Qty': 'po', 'Last GRN Qty': 'lastgrn', 'Prv GRN Qty': 'prvgrn', 'Margin This Yr': 'mrghis', 'Margin Last Yr': 'mrghis' }));
   }
@@ -3349,10 +3351,10 @@ function renderDashboard(){
     '<div class="dash-grid">' +
       '<section class="dash-card wide tone-pos" data-acc="dashboard.rising"><h3>Rising <span>' + moverCut('up', 'Rising needs Recovery over this. Default is 70.') + '</span></h3>' +
         '<p class="dash-note">Recovery over ' + dashMoverCut.up + '%, the latest GRN selling through faster in its first 3 months than the GRN before it, and this year’s margin 1.95 or more (not checked when there’s no margin this year). Only items with two GRNs at least 3 months apart and 3 complete months since the latest.</p>' +
-        dashMoverTable(R.risersAll, true, R.risersAll.length) + '</section>' +
+        dashMoverTable(R.risersAll, true, R.risersAll.length, showVendor ? R.vendorName : null) + '</section>' +
       '<section class="dash-card wide tone-neg" data-acc="dashboard.falling"><h3>Falling <span>' + moverCut('down', 'Falling needs Recovery under this. Default is 50.') + '</span></h3>' +
         '<p class="dash-note">Recovery under ' + dashMoverCut.down + '% and the latest GRN selling through slower in its first 3 months than the GRN before it.</p>' +
-        dashMoverTable(R.fallersAll, false, R.fallersAll.length) + '</section>' +
+        dashMoverTable(R.fallersAll, false, R.fallersAll.length, showVendor ? R.vendorName : null) + '</section>' +
       '<section class="dash-card tone-stock" data-acc="dashboard.landing"><h3>Landing soon <span>' + dashInt(landing.reduce((a, p) => a + p.units, 0)) + ' units on ' + dashInt(landing.length) + (landing.length === 1 ? ' PO' : ' POs') + '</span></h3>' +
         '<div class="dash-ticks">' + dashTickPick('st', 'Status', landStOpts, dashLandSt, 'All statuses') +
           dashTickPick('vend', 'Vendor', Object.keys(landVCount).sort().map(v => [v, vcodeName(v), landVCount[v]]), dashLandVend, 'All vendors') + '</div>' +
