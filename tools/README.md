@@ -13,19 +13,27 @@ Reads IT's Purchase_Planning folder through its share link, kept only in `../one
 
 ## Scheduled refresh, `auto_refresh.py`
 
-Windows Task Scheduler task **2XL Data Refresh** on the PC runs it every 15 min from 07:30 to 09:00 and from 13:00 to 14:00. Each run asks SharePoint whether the workbook or PO Logistic Status was saved since the last import. If so, it runs `onedrive_import.py`. Either way, it runs `images_import.py --upload`. If `js/` changed, it commits `js/` and pushes to GitHub and cPanel. A failed check publishes nothing, and the same file is not retried. It skips the run if `js/` has uncommitted changes. The log is in `onedrive-cache/auto-refresh.log`, and a line starting `LIVE` means the update was published. The PC must be on (it is woken from sleep) and the user signed in.
+Runs on the server since 23-Dec-2026, from cron every 15 min (UAE time), with the server's own Python 3.6 and nothing installed:
 
-Signed-in users see a popup at the top right. "New data being refreshed" appears while a new file is imported. "Data refreshed, please press Ctrl + R" appears once cPanel has copied the new files. The app reads this from `refresh-status.json` in the web folder. The script writes that file over ssh, and it is not in git. Each refresh also stamps a new `?v=` on the data scripts in `index.html`, so Ctrl+R can't load a cached copy. A refresh pushes the whole `main` branch to cPanel, so anything committed to main goes live with it.
+```
+*/15 * * * * TZ=Asia/Dubai ONEDRIVE_LINK=$HOME/2xlpurchase-data/onedrive-link.txt SITE_2XL=$HOME/public_html/2xlpurchase SITE_OC=$HOME/public_html/ocpurchase LANG=en_US.UTF-8 PYTHONIOENCODING=utf8 PYTHONDONTWRITEBYTECODE=1 nice -n 19 python3 $HOME/2xlpurchase/tools/auto_refresh.py
+```
+
+It runs the code in `~/2xlpurchase`, the 2XL deploy's copy of `main`. It refreshes from 07:30 to 09:00 and from 13:00 to 14:00, and at other times only when the admin presses Refresh Data. Each run asks SharePoint whether the workbook or PO Logistic Status was saved since the last import. If so, it runs `onedrive_import.py`, which writes straight into the live site's `js/` (OC Home's: `ocpurchase/oc/js/`) once its checks pass. Either way, it runs `images_import.py`. A failed check publishes nothing, and the same file is not retried. The log is in `~/onedrive-cache/auto-refresh.log`, and a line starting `LIVE` means the update was published. The excel files are read by `xlsx.py`, a stand-in for openpyxl that uses only Python's own modules; `test_xlsx.py` compares the two on a PC that has openpyxl.
+
+**The data files are not in git** (from 23-Dec-2026; `.gitignore`), so a code push never puts old data back, and GitHub holds code only. `oc/js/keep.js` must stay: the OC deploy deletes `js/<name>` for every `oc/js/*.js`, and with no file there that pattern would delete all of the OC site's `js/`. To work on a PC with real data, copy the files down from the server.
+
+Signed-in users see a popup at the top right. "New data being refreshed" appears while a new file is imported. "Data refreshed" appears when it's live. The app reads this from `refresh-status.json` in each web folder. Each refresh also stamps a new `?v=` on the data scripts in both sites' `index.html`, so Ctrl+R can't load a cached copy.
 
 ## Product images, `images_import.py`
 
 ```
-python tools/images_import.py --upload   # new/changed pictures from OneDrive 2XL_Pics -> server img/, rebuilds js/img-index.js
+python3 tools/images_import.py   # new/changed pictures from OneDrive 2XL_Pics -> the site's img/ and js/img-index.js (on the server)
 ```
 
 The pictures are named by item code. Each becomes `img/t/<code>.jpg` (96 px, used in the All Products Photo column and Trip Requirement) and `img/m/<code>.jpg` (480 px, used in Item Lookup; clicking any picture opens this one).
 
-The pictures go to the server over ssh, not through git, and `img/` is in `.gitignore`. The cPanel deploy only copies files, so it never deletes them. `js/img-index.js` lists which codes have a picture; commit it and push it as usual. Only new or changed pictures are downloaded, tracked in `onedrive-cache/img-manifest.json`. `--upload-all` re-sends every picture, for example if the server folder is lost.
+The pictures are made by ImageMagick (`convert`) on the server, straight into the site's `img/`, which is in `.gitignore`. The cPanel deploy only copies files, so it never deletes them. `js/img-index.js` lists which codes have a picture, also written on the server. Only new or changed pictures are downloaded, tracked in `onedrive-cache/img-manifest.json`; delete that file to make every picture again.
 
 ## Import checks
 
@@ -142,7 +150,7 @@ It prints the counts: kept, dropped, sales-only, and the Action-3 breakdown. Com
 
 ## Refresh
 
-Needs Python 3 with `openpyxl`. Run from the project root, and keep the `.pkl` files outside the project (they're large).
+Needs Python 3 with `openpyxl` (`dump.py` only). Run from the project root, and keep the `.pkl` files outside the project (they're large).
 
 ```sh
 # 1. cache the new workbook (and the workbook the stock comes from, if it isn't cached already)

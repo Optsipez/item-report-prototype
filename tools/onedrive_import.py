@@ -34,16 +34,19 @@ Reshaping (the only differences from the old "2XL Data" workbook):
 Stops before building anything if a month is missing for UAE or Oman."""
 import sys, os, json, re, shutil, pickle, zipfile, subprocess, datetime, time, collections
 import urllib.request, urllib.parse, http.cookiejar
-import openpyxl
 BIZ = '2xl' if '--biz' not in sys.argv else (sys.argv[sys.argv.index('--biz') + 1:] + [''])[0]
 if BIZ not in ('2xl', 'oc'): sys.exit('--biz takes 2xl or oc')
 os.environ['BIZ'] = BIZ   # read by stocklogic (and every step run from here) to pick the business's stores
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from derive import SALES_COLUMNS, Lines, LinesWriter
+from xlsx import load_workbook   # stdlib reader, same values as openpyxl (the server's Python 3.6 has none)
 
 TOOLS = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(TOOLS)
-LINK_FILE = os.path.join(REPO, '..', 'onedrive-link.txt')
+LINK_FILE = os.environ.get('ONEDRIVE_LINK') or os.path.join(REPO, '..', 'onedrive-link.txt')
+# the web folders the data goes into: on the server the live sites (set by the cron line,
+# 23-Dec-2026), elsewhere this repo. 2XL data -> SITE_2XL/js, OC Home's -> SITE_OC/oc/js
+SITE, OC_SITE = os.environ.get('SITE_2XL') or REPO, os.environ.get('SITE_OC') or REPO
 CACHE = os.path.join(REPO, '..', 'onedrive-cache')
 WEB = 'https://2xlhome3333-my.sharepoint.com/personal/it_2xlme_com'
 FOLDER = '/personal/it_2xlme_com/Documents/Purchase_Planning'
@@ -63,14 +66,14 @@ OLD_SALES_SHEETS = {'2XL AE Sales 24-25': 'UAE', '2XL AE-Sales Report - Live': '
                     '2XL OM Sales 24-25': 'Oman', '2XL OM-Sales Report - Live': 'Oman'}
 HISTORY_AGE = {'PRIOR': 2, 'PREVIOUS': 1}   # years before this one
 SHEETS = {'stock': '2XL-Stock Report', 'grn': '2XL -GRN Report', 'po': '2XL -PO Data'}
-WORK, JS = CACHE, os.path.join(REPO, 'js')   # this business's work files and the app folder its data goes to
+WORK, JS = CACHE, os.path.join(SITE, 'js')   # this business's work files and the app folder its data goes to
 PO_RENAME = {}
 if BIZ == 'oc':
     SALES_SHEETS = {'OC HOME Sales PRIOR': 'UAE', 'OC HOME Sales PREVIOUS': 'UAE', 'OC HOME-Sales Report - Live': 'UAE'}
     OLD_SALES_SHEETS = dict(SALES_SHEETS)   # OC never had the old 24-25 layout
     SHEETS = {'stock': 'OC HOME-Stock Report', 'grn': 'OC HOME -GRN Report', 'po': 'OC HOME -PO DATA'}
     CDGSP = 'OC Home-CDGSP.xlsx'
-    WORK, JS, LOGI = OC_WORK, os.path.join(REPO, 'oc', 'js'), OC_LOGI
+    WORK, JS, LOGI = OC_WORK, os.path.join(OC_SITE, 'oc', 'js'), OC_LOGI
     # OC's PO sheet names the item columns differently; the build reads 2XL's names
     PO_RENAME = {'Item Category': 'Category Desc', 'Item Department Code': 'Department Code', 'Item Department': 'Department Desc', 'Item Group Code': 'Group Code',
                  'Item Group': 'Group Desc', 'Item Subgroup Code': 'Subgroup Code', 'Item Subgroup': 'Subgroup Desc', 'PUDA': 'PUDA Code'}
@@ -138,8 +141,7 @@ def cdgsp_js(out):
     by name (within the first 30 rows); no file, or a column missing: skipped, js/cdgsp.js stays as it was."""
     src = os.path.join(WORK if BIZ == 'oc' else CACHE, CDGSP)
     if not os.path.exists(src): return log('note: no %s yet, cdgsp.js not built' % CDGSP)
-    import openpyxl
-    rows = list(openpyxl.load_workbook(src, read_only=True, data_only=True).worksheets[0].iter_rows(values_only=True))
+    rows = list(load_workbook(src, read_only=True, data_only=True).worksheets[0].iter_rows(values_only=True))
     txt = lambda v: '' if v is None else str(v).strip()
     hi = next((i for i, r in enumerate(rows[:30]) if 'PUDA Code' in [txt(v) for v in r]), None)
     h = [txt(v) for v in rows[hi]] if hi is not None else []
@@ -153,7 +155,7 @@ def cdgsp_js(out):
     log('cdgsp.js', len(data), 'PUDAs')
 
 # ---- read ----
-# Memory (the server has ~1.7 GB free): openpyxl hands back a new str object for
+# Memory (the server has ~1.7 GB free): the reader hands back a new str object for
 # every cell, so the same store / category / description is held millions of
 # times. One shared copy per distinct value cuts the sales lines to a fraction.
 _pool = {}
@@ -336,7 +338,7 @@ def main():
     report = '\n'.join(['CHECK ' + n for n in note] + ['ERROR ' + e for e in err])
     open(os.path.join(WORK, 'check-report.txt'), 'w', encoding='utf8').write(report + '\n')
     print(report, flush=True)
-    rel = os.path.relpath(JS, REPO).replace(os.sep, '/') + '/'
+    rel = JS.replace(os.sep, '/') + '/'
     if err: sys.exit('STOP: %d check(s) failed, %s was NOT updated (report in %s)' % (len(err), rel, os.path.relpath(os.path.join(WORK, 'check-report.txt'), os.path.join(REPO, '..')).replace(os.sep, '/')))
     os.makedirs(JS, exist_ok=True)
     for f in os.listdir(out): shutil.copy(os.path.join(out, f), os.path.join(JS, f))
@@ -351,7 +353,7 @@ def read():
 
     zf = zipfile.ZipFile(book)
     wb_xml, rels = zf.read('xl/workbook.xml').decode(), zf.read('xl/_rels/workbook.xml.rels').decode()
-    wb = openpyxl.load_workbook(book, read_only=True, data_only=True)
+    wb = load_workbook(book, read_only=True, data_only=True)
     plan = SALES_SHEETS if all(sheet_named(wb.sheetnames, s) for s in SALES_SHEETS) or not all(sheet_named(wb.sheetnames, s) for s in OLD_SALES_SHEETS) else OLD_SALES_SHEETS
     if plan is OLD_SALES_SHEETS: log('no PREVIOUS / PRIOR sales sheets yet: reading the old 24-25 ones')
     need = list(SHEETS.values()) + list(plan)
@@ -428,7 +430,7 @@ def read():
         json.dump({'asof': asof, 'sales_asof': sales_asof, 'src': 'OneDrive ' + BOOK + ' OC HOME sheets (' + modified.strftime('%d-%b-%y %H:%M') + ')', 'logistics': ''},
                   open(os.path.join(WORK, 'build-info.json'), 'w'))
         return log('no %s: every OC PO is Pending | sales to' % LOGI, sales_asof)
-    lg = rows_of(openpyxl.load_workbook(os.path.join(WORK, LOGI), read_only=True, data_only=True).active)
+    lg = rows_of(load_workbook(os.path.join(WORK, LOGI), read_only=True, data_only=True).active)
     h = [re.sub(r'-FNL$', '', '' if v is None else str(v).strip()) for v in lg[3]]   # 24-Nov-26 logistics renamed them "PO No-FNL" etc., same columns
     if h[1:5] != ['PO No', 'Sataus', 'New ETD', 'New ETA']: sys.exit('STOP: ' + LOGI + ' row 4 should read PO No, Sataus, New ETD, New ETA in B:E, found %s' % h[1:5])
     # old layout for pologic.logistics: header in row 2, A:D, Correction (H) blank

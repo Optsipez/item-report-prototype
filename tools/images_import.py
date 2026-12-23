@@ -8,31 +8,29 @@ and js/img-index.js lists which codes have one, with a version so a changed
 picture isn't served stale from the browser cache.
 
 Only new or changed images are downloaded (tracked in onedrive-cache/img-
-manifest.json). The images go to the server by ssh, NOT through git: they
-are ~250 MB, and the git deploy only copies files, so img/ survives deploys.
-js/img-index.js does go through git, with the normal commit + cPanel push.
+manifest.json). Runs on the server since 23-Dec-2026: the JPEGs are made with
+ImageMagick (`convert`, already there; no Pillow on Python 3.6) straight into
+the site's img/ (SITE_2XL, see onedrive_import.py), and js/img-index.js is
+written there too. Neither is in git; the git deploy only copies files, so
+img/ survives deploys.
 
 OC Home (user, 11-Dec-2026): --biz oc does the same from OC_Pics into the
-server's img/oc/ and oc/js/img-index.js, with its own manifest, so the two
+site's img/oc/ and oc/js/img-index.js, with its own manifest, so the two
 never touch each other's pictures.
 
-usage: python tools/images_import.py [--upload] [--upload-all] [--biz oc]
-  --upload      also send the new/changed images to the server
-  --upload-all  send every image again (e.g. after the server folder was lost)"""
-import sys, os, io, re, json, hashlib, tarfile, subprocess, urllib.request, urllib.parse, http.cookiejar, collections
+usage: python tools/images_import.py [--biz oc]"""
+import sys, os, re, json, hashlib, subprocess, urllib.request, urllib.parse, http.cookiejar
 from concurrent.futures import ThreadPoolExecutor
-from PIL import Image, ImageOps
 sys.argv, _args = sys.argv[:1], sys.argv[1:]
 import onedrive_import as O
 
 OC = '--biz' in _args and (_args[_args.index('--biz') + 1:] + [''])[0] == 'oc'
 WORK = os.path.join(O.CACHE, 'oc') if OC else O.CACHE
 PICS = O.FOLDER + ('/OC_Pics' if OC else '/2XL_Pics')
-OUT = os.path.join(WORK, 'img')
+OUT = os.path.join(O.OC_SITE, 'img', 'oc') if OC else os.path.join(O.SITE, 'img')   # OC Home's own site since 19-Dec-2026
 MANIFEST = os.path.join(WORK, 'img-manifest.json')
-INDEX = os.path.join(O.REPO, 'oc', 'js', 'img-index.js') if OC else os.path.join(O.REPO, 'js', 'img-index.js')
+INDEX = os.path.join(O.OC_SITE, 'oc', 'js', 'img-index.js') if OC else os.path.join(O.SITE, 'js', 'img-index.js')
 SIZES = {'t': 96, 'm': 480}
-SERVER, SERVER_DIR = 'cpanel-2xl', 'public_html/ocpurchase/img/oc' if OC else 'public_html/2xlpurchase/img'   # OC Home's own site since 19-Dec-2026
 
 def session():
     op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
@@ -77,10 +75,12 @@ def code_of(name):
     return m.group(1).upper() if m else None
 
 def shrink(data, code):
-    im = ImageOps.exif_transpose(Image.open(io.BytesIO(data))).convert('RGB')
-    for d, px in SIZES.items():
-        c = im.copy(); c.thumbnail((px, px), Image.LANCZOS)
-        c.save(os.path.join(OUT, d, code + '.jpg'), 'JPEG', quality=82, optimize=True, progressive=px > 200)
+    """Both sizes in one ImageMagick run: turned upright, RGB on white, shrunk to fit (never enlarged), JPEG 82, the big one progressive."""
+    out = lambda d: os.path.join(OUT, d, code + '.jpg')
+    r = subprocess.run(['convert', '-[0]', '-auto-orient', '-strip', '-colorspace', 'sRGB', '-background', 'white', '-flatten',
+                        '(', '+clone', '-resize', '480x480>', '-quality', '82', '-interlace', 'Plane', '-write', out('m'), '+delete', ')',
+                        '-resize', '96x96>', '-quality', '82', out('t')], input=data, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if r.returncode: raise ValueError(r.stderr.decode('utf8', 'replace').strip()[:120] or 'convert failed')
 
 def main():
     for d in SIZES: os.makedirs(os.path.join(OUT, d), exist_ok=True)
@@ -107,10 +107,10 @@ def main():
             shrink(op.open(pick[c].get('url') or O.WEB + '/_layouts/15/download.aspx?UniqueId=' + pick[c]['UniqueId'].strip('{}'), timeout=120).read(), c)
             return c, None
         except Exception as e: return c, str(e)[:120]
-    with ThreadPoolExecutor(8) as ex:
+    with ThreadPoolExecutor(4) as ex:   # downloads wait on the network; convert shares the server's 2 CPUs
         for i, (c, err) in enumerate(ex.map(fetch, todo), 1):
             if err: bad.append((c, err))
-            else: man[c] = {'ver': pick[c]['ver'], 'up': False}
+            else: man[c] = {'ver': pick[c]['ver']}
             if i % 500 == 0: O.log(i, 'done'); json.dump(man, open(MANIFEST, 'w'))
     for c in [c for c in man if c not in pick]: del man[c]   # ponytail: removed pictures just drop out of the index; their files stay on the server
     json.dump(man, open(MANIFEST, 'w'))
@@ -122,19 +122,6 @@ def main():
                 '   img/m = 480 px), each with a version for cache-busting. From IT\'s OneDrive\n'
                 '   %s folder; built by tools/images_import.py. */\n'
                 % PICS.rsplit('/', 1)[1] + 'const IMG_VER = ' + json.dumps(idx, separators=(',', ':')) + ';\n')
-    O.log('%s: %d items with a picture' % (os.path.relpath(INDEX, O.REPO), len(idx)))
-
-    if '--upload' in _args or '--upload-all' in _args:
-        up = sorted(idx) if '--upload-all' in _args else [c for c in idx if not man[c].get('up')]
-        for k in range(0, len(up), 1500):          # batches, so a dropped connection loses little
-            batch = up[k:k + 1500]
-            buf = io.BytesIO()
-            with tarfile.open(fileobj=buf, mode='w') as tar:
-                for c in batch:
-                    for d in SIZES: tar.add(os.path.join(OUT, d, c + '.jpg'), arcname=d + '/' + c + '.jpg')
-            subprocess.run(['ssh', SERVER, 'mkdir -p %s && tar -xf - -C %s' % (SERVER_DIR, SERVER_DIR)], input=buf.getvalue(), check=True)
-            for c in batch: man[c]['up'] = True
-            json.dump(man, open(MANIFEST, 'w'))
-            O.log('uploaded', k + len(batch), 'of', len(up))
+    O.log('%s: %d items with a picture' % (INDEX, len(idx)))
 
 if __name__ == '__main__': main()

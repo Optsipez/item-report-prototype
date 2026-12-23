@@ -291,7 +291,7 @@ for c in sorted(only_codes):
     sales_only.append(a)
 # Compare's like for like on a running month: the same month last year, to the same day.
 # Only while the latest month is still running (sales not yet to its last day).
-_a = datetime.date.fromisoformat(SALES_ASOF)
+_a = datetime.datetime.strptime(SALES_ASOF, '%Y-%m-%d').date()   # fromisoformat is 3.7+, the server has 3.6
 _m = (_a.year - 2024) * 12 + _a.month - 1
 _next = datetime.date(_a.year + (_a.month == 12), _a.month % 12 + 1, 1)
 LY = (_m - 12, _a.day) if _m >= 12 and (_next - _a).days > 1 else None

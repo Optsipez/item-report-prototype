@@ -62,17 +62,17 @@ GitHub (main)  ──git push cpanel main:master──────►  cPanel  �
   import. `tools/README.md` explains every step and every check.
 - **The refresh** (`tools/auto_refresh.py`) runs every 15 minutes from 07:30 to
   09:00 and from 13:00 to 14:00 (UAE time). It runs only when IT has saved a new
-  file. When the checks pass, it commits the data and pushes `main` to GitHub
-  **and** cPanel. The admin can also start one with **Refresh Data**.
-  It currently runs from a Windows PC (Task Scheduler). Moving it to the server
-  is waiting on approval.
-- **Don't edit code during those windows.** A refresh commits whatever is in
-  `js/` and `index.html` and pushes the whole `main` branch live.
+  file. When the checks pass, it writes the data straight into both live sites.
+  The admin can also start one with **Refresh Data**. It runs on the server
+  (cron, since 23-Dec-2026); `tools/README.md` has the cron line.
+- **The data files are not in git.** They exist only on the server (and on a PC
+  only if you copy them down). Code pushes never touch them.
 - **Which business:** the sign-in stores `biz` in `sessionStorage`
   (`empSession`). `index.html` then loads `js/` for 2XL or `oc/js/` for OC Home,
   and `app.js` reads `BIZ` / `IS_OC`.
 - **Kept on the server only, never in git:**
-  - product pictures (`img/`, uploaded by `tools/images_import.py`)
+  - product pictures (`img/`, made by `tools/images_import.py`)
+  - the data files (`js/data.js` and the rest, `oc/js/*.js` except `keep.js`) and `refresh-log.json`
   - everything under `~/2xlpurchase-data/`: PO and CDGSP uploads, range names,
     user access, the activity log, and the admin password hash
 

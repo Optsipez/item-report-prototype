@@ -249,7 +249,7 @@ function adminOverviewHtml(st){
     row('Option CDGSP', opt.live ? admEsc(opt.live.name) + ' · ' + admN(opt.live.rows) + ' PUDAs · uploaded ' + admWhen(opt.live.at) : st.opt ? 'Not uploaded yet: Option Count has no benchmark' : 'Server not reached', opt.live ? 'good' : st.opt ? 'bad' : 'off', '', 'cdgsp', opt.live ? 'In place' : st.opt ? 'Missing' : '')) +
     (() => { const rs = st.rs || {}, seen = [st.req && st.req.pc, rs.pc].filter(Boolean).sort().pop(), on = seen && Date.now() - Date.parse(seen) < 20 * 6e4, last = rs.last;
       const t = !st.req ? 'off' : on && (!last || last.ok) ? 'good' : 'bad';
-      return row('Refresh PC', (seen ? (on ? 'Online · ' : 'Offline · ') + 'last checked in ' + admWhen(seen) : 'Not seen yet') + (last ? ' · last refresh ' + (last.ok ? 'OK' : 'FAILED') + ' ' + admAgo(last.at) : ''), t, seen ? admAgo(seen) : '', 'refresh',
+      return row('Refresh server', (seen ? (on ? 'Online · ' : 'Offline · ') + 'last checked in ' + admWhen(seen) : 'Not seen yet') + (last ? ' · last refresh ' + (last.ok ? 'OK' : 'FAILED') + ' ' + admAgo(last.at) : ''), t, seen ? admAgo(seen) : '', 'refresh',
         !st.req ? '' : !on ? 'Offline' : last && !last.ok ? 'Last run failed' : 'Working'); })() +
     row('Product pictures', typeof IMG_VER !== 'undefined' ? admN(Object.keys(IMG_VER).length) + ' pictures on the server' +
       (missing ? ' · ' + admN(ITEMS.length - missing.length) + ' match current items · ' + admN(Object.keys(IMG_VER).length - ITEMS.length + missing.length) + ' for items no longer in the list' : '') : 'Loading…', 'good', '', 'pics', 'In place') + '</div>';
@@ -264,7 +264,7 @@ function adminOverviewHtml(st){
   if(dStock != null && dStock > 1) todo.push([dStock > 3 ? 'bad' : 'warn', 'Stock data is ' + ageText(dStock), 'Stock as of ' + admDate(STOCK_AS_OF) + '. Every page shows old stock until the refresh brings new data', 'refresh', '', 'See the refresh']);
   if(dSales != null && dSales > 2) todo.push([dSales > 4 ? 'bad' : 'warn', 'Sales data is ' + ageText(dSales), 'Sales run to ' + admDate(SALES_AS_OF) + '. Sales Dashboard and sell-through figures are behind', 'refresh', '', 'See the refresh']);
   { const rs = st.rs || {}, seen = [st.req && st.req.pc, rs.pc].filter(Boolean).sort().pop();
-    if(st.req && seen && Date.now() - Date.parse(seen) > 20 * 6e4) todo.push(['bad', 'The refresh PC is offline', 'Last checked in ' + admWhen(seen) + '. No refreshes happen until it is back on', 'refresh']);
+    if(st.req && seen && Date.now() - Date.parse(seen) > 20 * 6e4) todo.push(['bad', 'The refresh server has stopped checking in', 'Last checked in ' + admWhen(seen) + '. No refreshes happen until it checks in again', 'refresh']);
     if(rs.last && !rs.last.ok) todo.push(['bad', 'The last data refresh failed', admEsc(rs.last.msg || '') + ' (' + admAgo(rs.last.at) + ')', 'refresh']); }
   if(dPo != null && dPo > 7) todo.push(['warn', 'The PO file is ' + ageText(dPo), 'IT’s workbook hasn’t brought new PO data; check with IT, or upload it by hand', 'po']);
   if(dLog != null && dLog > 7) todo.push(['warn', 'Logistics Status is ' + ageText(dLog), 'Logistics haven’t saved a new PO Logistic Status on SharePoint; ask them, or upload it by hand', 'po']);
@@ -573,7 +573,7 @@ const ADM_REFRESH_WHAT = [['all', 'Everything', 'the IT workbook, both PO Logist
   ['oc-pics', 'OC_Pics folder', 'new or changed OC Home pictures only (a few minutes)']];
 let admRefreshWhat = 'all';
 const admRefreshLabel = k => (ADM_REFRESH_WHAT.find(w => w[0] === k) || ADM_REFRESH_WHAT[0])[1];
-// Monitoring (26-Nov-2026): is the refresh PC there (it checks in every 15 min), what is
+// Monitoring (26-Nov-2026): is the refresh server there (it checks in every 15 min), what is
 // happening now, how far a running refresh is, and the last 30 runs (refresh-status.json).
 function adminRefreshPage(){
   const page = document.getElementById('admPage');
@@ -585,17 +585,17 @@ function adminRefreshPage(){
     const asked = req && req.request, running = st.state === 'running' && Date.now() - Date.parse(st.since) < 3600000;
     const time = t => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
     const mins = t => Math.round((Date.now() - Date.parse(t)) / 60000);
-    // the PC: its last check-in (heartbeat), or the status it last wrote, whichever is newer
+    // the server: its last check-in (heartbeat), or the status it last wrote, whichever is newer
     const seen = [req && req.pc, st.pc, running ? st.since : null].filter(Boolean).sort().pop();
     const pcState = !req ? ['off', 'Unknown', 'Can’t reach the server. This page only works on the live site.']
-      : !seen ? ['bad', 'Not seen yet', 'The refresh PC hasn’t checked in since this monitor was added. It checks in every 15 minutes while it’s on.']
+      : !seen ? ['bad', 'Not seen yet', 'The refresh server hasn’t checked in yet. It checks in every 15 minutes.']
       : mins(seen) <= 20 ? ['good', 'Online', 'Last checked in ' + time(seen) + ' (' + admAgo(seen) + '). It checks every 15 minutes.']
-      : ['bad', 'Offline', 'Last checked in ' + admWhen(seen) + ' (' + admAgo(seen) + '). It checks every 15 minutes, so the PC is probably off or asleep. Refreshes and Refresh now wait until it’s back.'];
+      : ['bad', 'Offline', 'Last checked in ' + admWhen(seen) + ' (' + admAgo(seen) + '). It checks every 15 minutes, so its scheduled job has stopped. Refreshes and Refresh now wait until it runs again.'];
     const stages = st.stages || ['Checking SharePoint', 'Importing the data (download, read, build, checks)', 'Pictures', 'Publishing (GitHub and cPanel)', 'Live on the site'];
     const cur = running ? (st.stage == null ? 1 : st.stage) : -1;
     const steps = '<ol class="adm-steps">' + stages.map((t, i) => '<li class="' + (running ? (i < cur ? 'done' : i === cur ? 'now' : '') : '') + '"><i>' + (running && i < cur ? '✓' : i + 1) + '</i><span>' + admEsc(t) + '</span></li>').join('') + '</ol>';
     const now = running ? ['warn', 'Running', 'Step ' + (cur + 1) + ' of ' + stages.length + ': ' + stages[cur] + '. Started ' + time(st.since) + '; a full refresh takes about 10–15 minutes.']
-      : asked ? ['warn', 'Waiting', 'Refresh now (' + admRefreshLabel(req.what || 'all') + ') was pressed at ' + time(asked) + '. The PC picks it up at its next check (every 15 minutes).']
+      : asked ? ['warn', 'Waiting', 'Refresh now (' + admRefreshLabel(req.what || 'all') + ') was pressed at ' + time(asked) + '. The server picks it up at its next check (every 15 minutes).']
       : ['good', 'Idle', 'Nothing running. Automatic refreshes: 07:30–09:00 and 13:00–14:00.'];
     const last = st.last;
     const lastBox = last ? '<div class="adm-result ' + (last.ok ? 'good' : 'bad') + '"><b>' + (last.ok ? '✓ Last refresh succeeded' : '✕ Last refresh failed') + '</b><span>' + admWhen(last.at) + ' · ' + admEsc(last.how || '') + (last.took != null ? ' · ' + last.took + ' min' : '') + '</span><p>' + admEsc(last.msg || '') + '</p></div>' : '';
@@ -605,7 +605,7 @@ function adminRefreshPage(){
       '</tbody></table></div>' : '<p class="adm-empty">No runs recorded yet. They appear here from the next refresh on.</p>';
     page.innerHTML =
       '<div class="adm-mon">' +
-        '<div class="adm-card adm-mon-box"><h3>Refresh PC</h3><p class="adm-refresh-now"><span class="adm-pill ' + pcState[0] + '">' + pcState[1] + '</span></p><p class="adm-mon-text">' + admEsc(pcState[2]) + '</p></div>' +
+        '<div class="adm-card adm-mon-box"><h3>Refresh server</h3><p class="adm-refresh-now"><span class="adm-pill ' + pcState[0] + '">' + pcState[1] + '</span></p><p class="adm-mon-text">' + admEsc(pcState[2]) + '</p></div>' +
         '<div class="adm-card adm-mon-box"><h3>Right now</h3><p class="adm-refresh-now"><span class="adm-pill ' + now[0] + '">' + now[1] + '</span></p><p class="adm-mon-text">' + admEsc(now[2]) + '</p>' +
           '<label class="adm-refresh-what">What to refresh<select id="admRefreshWhat"' + (!req || asked || running ? ' disabled' : '') + '>' + ADM_REFRESH_WHAT.map(([k, l]) => '<option value="' + k + '"' + (k === admRefreshWhat ? ' selected' : '') + '>' + admEsc(l) + '</option>').join('') + '</select></label>' +
           '<p class="adm-mon-text adm-refresh-what-note" id="admRefreshWhatNote">' + admEsc(ADM_REFRESH_WHAT.find(w => w[0] === admRefreshWhat)[2]) + '</p>' +
@@ -613,15 +613,15 @@ function adminRefreshPage(){
       '</div>' +
       '<div class="adm-card"><div class="adm-card-h"><h3>Progress</h3><span>' + (running ? 'updates every 20 seconds' : 'shown while a refresh runs') + '</span></div>' + steps + lastBox + '</div>' +
       '<div class="adm-card"><div class="adm-card-h"><h3>History</h3><span>the last ' + hist.length + ' runs</span></div>' + histTable + '</div>' +
-      '<p class="adm-note">Refresh now: use it when IT or logistics saved a corrected file on SharePoint, or new pictures were added to 2XL_Pics or OC_Pics, after the automatic windows. Pick just that file to save time: a logistics or CDGSP file alone skips the big workbook download. Save the file on SharePoint first; the refresh PC must be on.</p>';
+      '<p class="adm-note">Refresh now: use it when IT or logistics saved a corrected file on SharePoint, or new pictures were added to 2XL_Pics or OC_Pics, after the automatic windows. Pick just that file to save time: a logistics or CDGSP file alone skips the big workbook download. Save the file on SharePoint first.</p>';
     const btn = document.getElementById('admRefreshNow'), sel = document.getElementById('admRefreshWhat');
     if(sel) sel.onchange = () => { admRefreshWhat = sel.value; document.getElementById('admRefreshWhatNote').textContent = ADM_REFRESH_WHAT.find(w => w[0] === sel.value)[2]; };
     if(btn) btn.onclick = () => {
       const w = ADM_REFRESH_WHAT.find(x => x[0] === admRefreshWhat);
-      uiConfirm(w[0] === 'all' ? 'Ask for a full data refresh now?' : 'Refresh ' + w[1] + ' now?', 'The refresh PC takes ' + (w[0] === 'all' ? 'the latest files and new pictures' : w[1]) + ' from SharePoint within 15 minutes and puts it live.\n' + w[2].charAt(0).toUpperCase() + w[2].slice(1) + '.\nSave the corrected file on SharePoint first.', { ok: 'Refresh now' }).then(yes => { if(!yes) return;
+      uiConfirm(w[0] === 'all' ? 'Ask for a full data refresh now?' : 'Refresh ' + w[1] + ' now?', 'The server takes ' + (w[0] === 'all' ? 'the latest files and new pictures' : w[1]) + ' from SharePoint within 15 minutes and puts it live.\n' + w[2].charAt(0).toUpperCase() + w[2].slice(1) + '.\nSave the corrected file on SharePoint first.', { ok: 'Refresh now' }).then(yes => { if(!yes) return;
       btn.disabled = true; btn.classList.add('is-busy');
       fetch(ACCESS_URL, { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: getAdminPass(), action: 'refreshNow', what: admRefreshWhat }) })
-        .then(r => r.json()).then(j => { if(j.error) throw new Error(j.error); uiToast('Refresh requested. The refresh PC picks it up within 15 minutes.'); adminRefreshPage(); })
+        .then(r => r.json()).then(j => { if(j.error) throw new Error(j.error); uiToast('Refresh requested. The server picks it up within 15 minutes.'); adminRefreshPage(); })
         .catch(e => { btn.disabled = false; btn.classList.remove('is-busy'); uiToast('Not sent: ' + (e.message || 'could not reach the server'), 'bad'); });
       });
     };
