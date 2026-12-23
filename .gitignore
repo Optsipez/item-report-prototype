@@ -11,3 +11,23 @@ __pycache__/
 
 # product images live on the server only (tools/images_import.py --upload)
 img/
+
+# data files: built on the server (tools/auto_refresh.py) straight into the live sites, not in git (23-Dec-2026)
+js/data.js
+js/stock-ledger.js
+js/cpc-fix.js
+js/cdgsp.js
+js/branch-monthly.js
+js/sales-weekly.js
+js/po-data.js
+js/lead-times.js
+js/sales-info.js
+js/sales-values.js
+js/sales-dept.js
+js/sales-only.js
+js/item-attrs.js
+js/img-index.js
+oc/js/*.js
+!oc/js/keep.js
+refresh-log.json
+oc/refresh-log.json
