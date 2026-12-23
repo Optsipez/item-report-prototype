@@ -3673,6 +3673,12 @@ body.nav-collapsed .sn-row > button[id],body.nav-collapsed .sn-row > button[data
 .psearch-list li span{color:var(--ink-faint);font-size:var(--fs-xs);}
 .psearch-list li.on{background:var(--s-100,#f1f5f9);box-shadow:inset 3px 0 0 var(--primary);}
 .psearch-list li.none{cursor:default;color:var(--ink-faint);}
+.psearch-list li.ps-smart{flex-wrap:wrap;justify-content:flex-start;gap:6px 8px;}
+.ps-smart>b{color:var(--primary);}
+.ps-tags{display:flex;flex-wrap:wrap;gap:4px;flex:1;min-width:0;}
+.ps-tags i{font-style:normal;font-size:var(--fs-xs);padding:2px 8px;border-radius:999px;background:var(--s-100,#f1f5f9);border:1px solid var(--line);color:var(--ink);}
+.ps-smart em{flex-basis:100%;font-style:normal;font-size:var(--fs-xs);color:var(--ink-faint);}
+.ps-smart em.bad{color:var(--neg,#b91c1c);}
 @media (max-width:1100px){ .tb-search span{display:none;} }
 /* phones and small tablets: the sidebar is a drawer opened from the top bar's menu button */
 @media (max-width:900px){

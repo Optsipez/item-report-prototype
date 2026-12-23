@@ -2751,9 +2751,13 @@ function applySortableHeader(th, field){
    leave, like Excel. gridColFilters: field -> { col, keep: Set of shown texts }, or on a number
    column { col, range: { from, to } } (21-Dec-2026; null = open end), read off the shown figure. */
 const colfNum = t => Number(String(t).replace(/,/g, '').replace(/[%x]$/, ''));
-const colfInRange = (r, t) => { const n = colfNum(t); return Number.isFinite(n) && (r.from == null || n >= r.from) && (r.to == null || n <= r.to); };
+// fx / tx (smart search, 23-Dec-2026): that end is left out ("more than 50", "under 50")
+const colfInRange = (r, t) => { const n = colfNum(t); return Number.isFinite(n) && (r.from == null || (r.fx ? n > r.from : n >= r.from)) && (r.to == null || (r.tx ? n < r.to : n <= r.to)); };
 const colfHas = (cf, t) => cf.range ? colfInRange(cf.range, t) : cf.keep.has(t);
-const colfText = cf => { const r = cf.range, f = v => v.toLocaleString('en-US'); return r.from == null ? 'up to ' + f(r.to) : r.to == null ? f(r.from) + ' or more' : f(r.from) + ' to ' + f(r.to); };
+const colfText = cf => { const r = cf.range, f = v => v.toLocaleString('en-US');
+  if(r.from != null && r.from === r.to) return f(r.from);
+  const lo = r.from == null ? '' : r.fx ? 'more than ' + f(r.from) : r.to == null ? f(r.from) + ' or more' : f(r.from), hi = r.to == null ? '' : r.tx ? 'under ' + f(r.to) : r.from == null ? 'up to ' + f(r.to) : f(r.to);
+  return lo && hi ? lo + (r.fx || r.tx ? ', ' : ' to ') + hi : lo || hi; };
 const gridColFilters = new Map();
 const COLF_SKIP = new Set(['__sno', '__img', '__spark']);
 function gridCellText(item, col){

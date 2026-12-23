@@ -77,21 +77,32 @@
   pMenu.addEventListener('click', () => menu(false));
   document.addEventListener('click', e => { if(!pMenu.hidden && !e.target.closest('.topbar-user')) menu(false); });
 
-  /* ---- Ctrl+K page search ---- */
+  /* ---- Ctrl+K search: page names, and sentences read by smart-search.js (23-Dec-2026) ---- */
   const ov = document.getElementById('pageSearch'), inp = document.getElementById('pageSearchInput'), list = document.getElementById('pageSearchList');
   let hits = [], cur = 0;
+  const VIEW_BTN = { all: 'navAll', gallery: 'navGallery', dashboard: 'navDash', sales: 'navSales', salessum: 'navSsum', compare: 'navCompare', simpim: 'navSim', options: 'navOpt', podata: 'navPOData', trip: 'navTrip', review: 'navReview', ranges: 'navRanges', cpcfix: 'navCpc' };
+  function smartRow(q, i){
+    const E = smartSearch.esc, b = q.view && document.getElementById(VIEW_BTN[q.view]);
+    const tags = (b ? [nameOf(b)] : []).concat(q.read);
+    return '<li role="option" class="ps-smart' + (i === cur ? ' on' : '') + '" id="psOpt' + i + '" data-i="' + i + '" aria-selected="' + (i === cur) + '"><b>Search</b><div class="ps-tags">' + tags.map(t => '<i>' + E(t) + '</i>').join('') + '</div>' +
+      (q.fixed.length ? '<em>Read ' + E(q.fixed.join(', ')) + '</em>' : '') +
+      (q.skipped.length ? '<em class="bad">Not understood: ' + E(q.skipped.join(', ')) + '</em>' : '') +
+      (q.notes.length ? '<em class="bad">' + E(q.notes.join(' ')) + '</em>' : '') + '</li>';
+  }
   function draw(){
     const words = inp.value.toLowerCase().split(/\s+/).filter(Boolean);
     hits = pageBtns().filter(shown).filter(b => { const t = (nameOf(b) + ' ' + groupOf(b)).toLowerCase(); return words.every(w => t.includes(w)); });
+    const q = words.length && window.smartSearch ? smartSearch.parse(inp.value) : null;
+    if(q && q.useful) words.length === 1 && hits.length ? hits.push({ smart: q }) : hits.unshift({ smart: q });   // one word that names a page: the page first
     cur = Math.min(cur, Math.max(0, hits.length - 1));
-    list.innerHTML = hits.length ? hits.map((b, i) => '<li role="option" id="psOpt' + i + '" data-i="' + i + '" aria-selected="' + (i === cur) + '"' + (i === cur ? ' class="on"' : '') + '><b>' + nameOf(b) + '</b><span>' + groupOf(b) + '</span></li>').join('')
-      : '<li class="none">No page matches “' + inp.value.replace(/[<&]/g, '') + '”</li>';
+    list.innerHTML = hits.length ? hits.map((b, i) => b.smart ? smartRow(b.smart, i) : '<li role="option" id="psOpt' + i + '" data-i="' + i + '" aria-selected="' + (i === cur) + '"' + (i === cur ? ' class="on"' : '') + '><b>' + nameOf(b) + '</b><span>' + groupOf(b) + '</span></li>').join('')
+      : '<li class="none">' + (q && (q.skipped.length || q.notes.length) ? 'Not understood: “' + inp.value.replace(/[<&]/g, '') + '”. Try a vendor code, item code, department, group, colour, or e.g. “SOH under 50”.' : 'No page matches “' + inp.value.replace(/[<&]/g, '') + '”') + '</li>';
     inp.setAttribute('aria-activedescendant', hits.length ? 'psOpt' + cur : '');
     const on = list.querySelector('.on'); if(on) on.scrollIntoView({ block: 'nearest' });
   }
   function openSearch(){ if(!CURRENT_ROLE || CURRENT_ROLE === 'admin') return; ov.hidden = false; inp.value = ''; cur = 0; draw(); inp.focus(); }
   function closeSearch(){ ov.hidden = true; }
-  function pick(i){ const b = hits[i]; if(!b) return; closeSearch(); drawer(false); b.click(); }
+  function pick(i){ const b = hits[i]; if(!b) return; closeSearch(); drawer(false); if(b.smart) smartSearch.run(b.smart); else b.click(); }
   document.getElementById('navSearchBtn').addEventListener('click', openSearch);
   inp.addEventListener('input', () => { cur = 0; draw(); });
   inp.addEventListener('keydown', e => {

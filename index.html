@@ -31,7 +31,7 @@
   </div>
   <div class="spacer"></div>
   <div class="topbar-right">
-    <button id="navSearchBtn" class="tb-search" type="button" aria-label="Search pages (Ctrl+K)"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><span>Search pages</span><kbd>Ctrl K</kbd></button>
+    <button id="navSearchBtn" class="tb-search" type="button" aria-label="Search pages and items (Ctrl+K)"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><span>Search</span><kbd>Ctrl K</kbd></button>
     <div class="env" title="Sample data from Navision_Report_Format.xlsx">Prototype · sample data</div>
     <div class="topbar-user">
       <button id="profileBtn" class="tb-profile" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="profileMenu"><span id="profileAvatar" class="tb-avatar"></span><span id="topbarUserLabel"></span><svg class="tb-caret" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
@@ -98,8 +98,8 @@
 <div id="navBackdrop" class="sn-backdrop" hidden></div>
 
 <div id="pageSearch" class="psearch" hidden>
-  <div class="psearch-box" role="dialog" aria-modal="true" aria-label="Search pages">
-    <div class="psearch-in"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="pageSearchInput" type="text" placeholder="Type a page name…" autocomplete="off" role="combobox" aria-expanded="true" aria-controls="pageSearchList"><kbd>Esc</kbd></div>
+  <div class="psearch-box" role="dialog" aria-modal="true" aria-label="Search">
+    <div class="psearch-in"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="pageSearchInput" type="text" placeholder="A page name, or what you want: sofas V1892 stock under 50" autocomplete="off" role="combobox" aria-expanded="true" aria-controls="pageSearchList"><kbd>Esc</kbd></div>
     <ul id="pageSearchList" class="psearch-list" role="listbox"></ul>
   </div>
 </div>
@@ -592,6 +592,7 @@ document.write('<script src="po-data.php' + (IS_OC ? '?biz=oc' : '') + '"><\/scr
 <script src="js/dashboard.js"></script>
 <script src="js/po-upload.js"></script>
 <script src="js/option-upload.js"></script>
+<script src="js/smart-search.js"></script>
 <script src="js/nav.js"></script>
 
 </body>
