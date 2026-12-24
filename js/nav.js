@@ -81,35 +81,55 @@
   const ov = document.getElementById('pageSearch'), inp = document.getElementById('pageSearchInput'), list = document.getElementById('pageSearchList');
   let hits = [], cur = 0;
   const VIEW_BTN = { all: 'navAll', gallery: 'navGallery', dashboard: 'navDash', sales: 'navSales', salessum: 'navSsum', compare: 'navCompare', simpim: 'navSim', options: 'navOpt', podata: 'navPOData', trip: 'navTrip', review: 'navReview', ranges: 'navRanges', cpcfix: 'navCpc' };
+  // the box (24-Dec-2026): recent searches and examples when empty, names that start with the word being typed
+  // (Tab takes the first), "did you mean" for words it doesn't know
+  const EXAMPLES = ['sofas with stock under 10', 'how many kids items are out of stock', 'best sellers online last month', 'sofas vs beds', 'when will lamps run out'];   // all five read on 2XL and OC Home
+  const sugg = document.createElement('div'); sugg.className = 'ps-sugg'; sugg.hidden = true; inp.parentNode.after(sugg);
+  let sugs = [];
   function smartRow(q, i){
     const E = smartSearch.esc, b = q.view && document.getElementById(VIEW_BTN[q.view]);
-    const tags = (b ? [nameOf(b)] : []).concat(q.read);
+    const read = q.who ? [VENDOR_CODE_TO_NAME[q.who] ? 'Vendor: ' + q.who + ' · ' + VENDOR_CODE_TO_NAME[q.who] : 'No vendor with code ' + q.who] : q.read;   // one exact code: its name for everyone, as the Menu lookup
+    const tags = (b ? [nameOf(b)] : []).concat(read);
+    const dym = q.skipped.map(w => [w, smartSearch.didYouMean(w)]).filter(x => x[1].length);
     return '<li role="option" class="ps-smart' + (i === cur ? ' on' : '') + '" id="psOpt' + i + '" data-i="' + i + '" aria-selected="' + (i === cur) + '"><b>Search</b><div class="ps-tags">' + tags.map(t => '<i>' + E(t) + '</i>').join('') + '</div>' +
       (q.fixed.length ? '<em>Read ' + E(q.fixed.join(', ')) + '</em>' : '') +
       (q.skipped.length ? '<em class="bad">Not understood: ' + E(q.skipped.join(', ')) + '</em>' : '') +
+      (dym.length ? '<em>Did you mean: ' + dym.map(([w, ks]) => ks.map(k => '<a href="#" data-fix="' + E(w) + '" data-to="' + E(k) + '">' + E(k) + '</a>').join(', ')).join(' · ') + '</em>' : '') +
       (q.notes.length ? '<em class="bad">' + E(q.notes.join(' ')) + '</em>' : '') + '</li>';
   }
   function draw(){
-    const words = inp.value.toLowerCase().split(/\s+/).filter(Boolean);
+    const words = inp.value.toLowerCase().split(/\s+/).filter(Boolean), E = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
     hits = pageBtns().filter(shown).filter(b => { const t = (nameOf(b) + ' ' + groupOf(b)).toLowerCase(); return words.every(w => t.includes(w)); });
     const q = words.length && window.smartSearch ? smartSearch.parse(inp.value) : null;
     if(q && q.useful) words.length === 1 && hits.length ? hits.push({ smart: q }) : hits.unshift({ smart: q });   // one word that names a page: the page first
+    if(!words.length && window.smartSearch){ const r = smartSearch.recent().slice(0, 5); hits = r.map(t => ({ again: t, k: 'Recent' })).concat((r.length ? [] : EXAMPLES).map(t => ({ again: t, k: 'Try' }))).concat(hits); }
+    sugs = words.length && window.smartSearch ? smartSearch.suggest(inp.value) : [];
+    sugg.hidden = !sugs.length;
+    sugg.innerHTML = sugs.map((s, i) => '<button type="button" data-s="' + i + '"' + (i ? '' : ' title="Tab"') + '>' + E(s.label) + '</button>').join('') + (sugs.length ? '<span>Tab</span>' : '');
     cur = Math.min(cur, Math.max(0, hits.length - 1));
-    list.innerHTML = hits.length ? hits.map((b, i) => b.smart ? smartRow(b.smart, i) : '<li role="option" id="psOpt' + i + '" data-i="' + i + '" aria-selected="' + (i === cur) + '"' + (i === cur ? ' class="on"' : '') + '><b>' + nameOf(b) + '</b><span>' + groupOf(b) + '</span></li>').join('')
+    list.innerHTML = hits.length ? hits.map((b, i) => b.smart ? smartRow(b.smart, i) : '<li role="option" id="psOpt' + i + '" data-i="' + i + '" aria-selected="' + (i === cur) + '"' + (b.again ? ' class="ps-again' + (i === cur ? ' on' : '') + '"' : i === cur ? ' class="on"' : '') + '><b>' + (b.again ? b.k : nameOf(b)) + '</b><span>' + (b.again ? E(b.again) : groupOf(b)) + '</span></li>').join('')
       : '<li class="none">' + (q && (q.skipped.length || q.notes.length) ? 'Not understood: “' + inp.value.replace(/[<&]/g, '') + '”. Try a vendor code, item code, department, group, colour, or e.g. “SOH under 50”.' : 'No page matches “' + inp.value.replace(/[<&]/g, '') + '”') + '</li>';
     inp.setAttribute('aria-activedescendant', hits.length ? 'psOpt' + cur : '');
     const on = list.querySelector('.on'); if(on) on.scrollIntoView({ block: 'nearest' });
   }
   function openSearch(){ if(!CURRENT_ROLE || CURRENT_ROLE === 'admin') return; ov.hidden = false; inp.value = ''; cur = 0; draw(); inp.focus(); }
   function closeSearch(){ ov.hidden = true; }
-  function pick(i){ const b = hits[i]; if(!b) return; closeSearch(); drawer(false); if(b.smart) smartSearch.run(b.smart); else b.click(); }
+  const fill = t => { inp.value = t; cur = 0; draw(); inp.focus(); };
+  function pick(i){ const b = hits[i]; if(!b) return; if(b.again) return fill(b.again); closeSearch(); drawer(false); if(b.smart) smartSearch.run(b.smart); else b.click(); }
   document.getElementById('navSearchBtn').addEventListener('click', openSearch);
   inp.addEventListener('input', () => { cur = 0; draw(); });
   inp.addEventListener('keydown', e => {
     if(e.key === 'ArrowDown' || e.key === 'ArrowUp'){ e.preventDefault(); if(hits.length){ cur = (cur + (e.key === 'ArrowDown' ? 1 : hits.length - 1)) % hits.length; draw(); } }
     else if(e.key === 'Enter'){ e.preventDefault(); pick(cur); }
+    else if(e.key === 'Tab' && !e.shiftKey && sugs.length){ e.preventDefault(); fill(sugs[0].text); }
   });
-  list.addEventListener('click', e => { const li = e.target.closest('li[data-i]'); if(li) pick(+li.dataset.i); });
+  sugg.addEventListener('mousedown', e => e.preventDefault());   // keep the cursor in the box
+  sugg.addEventListener('click', e => { const s = e.target.closest('[data-s]'); if(s) fill(sugs[+s.dataset.s].text); });
+  list.addEventListener('click', e => {
+    const fx = e.target.closest('[data-fix]');
+    if(fx){ e.preventDefault(); fill(inp.value.replace(new RegExp('(^|[^a-z0-9])' + fx.dataset.fix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![a-z0-9])', 'i'), (m, p) => p + fx.dataset.to)); return; }
+    const li = e.target.closest('li[data-i]'); if(li) pick(+li.dataset.i);
+  });
   ov.addEventListener('mousedown', e => { if(e.target === ov) closeSearch(); });
   document.addEventListener('keydown', e => {
     if((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k'){ e.preventDefault(); ov.hidden ? openSearch() : closeSearch(); }

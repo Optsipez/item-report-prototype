@@ -254,6 +254,7 @@ function uiToast(text, kind = 'good'){
   t.querySelector('button').onclick = gone;
   box.appendChild(t);
   setTimeout(gone, kind === 'bad' ? 9000 : 4500);
+  return t;
 }
 function uiConfirm(title, body, { ok = 'Yes, go ahead', danger = false } = {}){
   return new Promise(done => {

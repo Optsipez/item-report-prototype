@@ -3679,6 +3679,16 @@ body.nav-collapsed .sn-row > button[id],body.nav-collapsed .sn-row > button[data
 .ps-tags i{font-style:normal;font-size:var(--fs-xs);padding:2px 8px;border-radius:999px;background:var(--s-100,#f1f5f9);border:1px solid var(--line);color:var(--ink);}
 .ps-smart em{flex-basis:100%;font-style:normal;font-size:var(--fs-xs);color:var(--ink-faint);}
 .ps-smart em.bad{color:var(--neg,#b91c1c);}
+.ps-smart em a{color:var(--primary);font-weight:600;}
+.psearch-list li.ps-again{justify-content:flex-start;}
+.psearch-list li.ps-again b{min-width:56px;color:var(--ink-faint);font-size:var(--fs-xs);font-weight:600;}
+.psearch-list li.ps-again span{color:var(--ink);font-size:var(--fs-sm);}
+.ps-sugg{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 14px;border-bottom:1px solid var(--line);}
+.ps-sugg[hidden]{display:none;}
+.ps-sugg button{font-size:var(--fs-xs);padding:3px 10px;border-radius:999px;border:1px solid var(--line-strong);background:var(--panel);color:var(--ink);cursor:pointer;}
+.ps-sugg button:first-child{border-color:var(--primary);}
+.ps-sugg button:hover,.ps-sugg button:focus-visible{background:var(--s-100,#f1f5f9);}
+.ps-sugg span{margin-left:auto;font-size:var(--fs-xs);color:var(--ink-faint);}
 /* Search results page (24-Dec-2026) */
 .sr-tags{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 var(--sp-4);}
 .sr-tags i{font-style:normal;font-size:var(--fs-xs);padding:3px 10px;border-radius:999px;background:var(--panel);border:1px solid var(--line-strong);color:var(--ink);}
@@ -3698,6 +3708,10 @@ body.nav-collapsed .sn-row > button[id],body.nav-collapsed .sn-row > button[data
 .sr-table td.sr-pic{width:44px;padding:4px;}
 .sr-table td.sr-pic img,.sr-table td.sr-pic .trip-photo-ph{width:36px;height:36px;object-fit:cover;border-radius:4px;display:block;}
 .sr-more{margin-top:var(--sp-3);}
+.sr-one{display:flex;gap:var(--sp-4,16px);align-items:center;}
+.sr-one>.item-thumb,.sr-one>.trip-photo-ph{width:88px;height:88px;object-fit:cover;border-radius:var(--r-sm,6px);flex:none;}
+.sr-sub{margin:var(--sp-4,16px) 0 var(--sp-2,8px);font-size:var(--fs-sm);font-weight:600;color:var(--ink);}
+.sr-vs{max-width:820px;}
 #resultsRoot .dash-grid{margin-bottom:var(--sp-4);}
 #resultsRoot .sr-table td.l{max-width:none;white-space:normal;overflow:visible;line-height:1.35;}
 #resultsRoot .sr-table td.l:has(> a[href^="#item="]){min-width:200px;}
