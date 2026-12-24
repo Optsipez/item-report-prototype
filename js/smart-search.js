@@ -635,12 +635,14 @@
         if(neg && t.conds.length === 1 && /In stock|On order|Discounted/.test(t.read)){   // "not in stock" etc.
           const [f, r] = t.conds[0]; addCond(f, r.from != null ? { to: 0 } : { from: 0, fx: true }, 'Not ' + t.read.replace(/ \(.*/, '').toLowerCase()); Q.read.push('Not ' + t.read.replace(/ \(.*/, '').toLowerCase());
         } else {
-          t.conds.forEach(([f, r]) => addCond(f, { ...r }, t.read));
+          // "when will lamps run out" is over every selling lamp, as Cover: only the list "lamps running out" keeps to the ones in stock
+          const roAsk = t.runout && Q.ask && Q.ask.kind === 'runout';
+          if(!roAsk) t.conds.forEach(([f, r]) => addCond(f, { ...r }, t.read));
           if(t.sort && !Q.sort){ Q.sort = t.sort.slice(); Q.sortSaid = true; }   // a copy: the word list's own array is shared by every search
           if(t.plans) t.plans.forEach(p => addDim('plan', p));
           if(t.cons) Q.cons = t.cons;
           if(t.runout) Q.runout = true;
-          Q.read.push(t.read);
+          Q.read.push(roAsk ? 'Running out first (lowest SIM first)' : t.read);
         }
         continue;
       }
@@ -721,16 +723,21 @@
       Q.conds.forEach(c => { if(c.f === 'YTD Sold' && (Q.weeks || Q.stores || c !== zero && (c.from > 0 || c.to != null))) retag(c, '__ps'); });
       if(Q.sort && Q.sort[0] === 'YTD Sold') Q.sort[0] = '__ps';
     }
-    if(Q.weeks && !Q.conds.some(c => c.f === '__ps')) Q.conds.push({ f: '__ps', from: 0, fx: true });   // sold in those weeks (the grid's dates are by month)
+    if(Q.weeks && !Q.conds.some(c => c.f === '__ps')) Q.conds.push({ f: '__ps', from: 0, fx: true, auto: true });   // sold in those weeks (the grid's dates are by month)
     if(Q.weeks && Q.conds.concat(Q.sort ? [{ f: Q.sort[0] }] : []).some(c => c.f === '__net' || c.f === '__mrgpct')) Q.notes.push('Net sales and margin are kept by month, not by week: say a month, e.g. “in November”.');
     if(Q.stores){
       const stockSaid = Q.conds.some(c => c.f === 'SOH');
       Q.conds.forEach(c => { if(c.f === 'SOH') retag(c, '__sk'); });
-      if(soldCtx && !Q.conds.some(c => c.f === '__ps') && !stockSaid) Q.conds.push({ f: '__ps', from: 0, fx: true });
-      if(!soldCtx && !Q.conds.some(c => c.f === '__sk')) Q.conds.push({ f: '__sk', from: 0, fx: true });
+      if(soldCtx && !Q.conds.some(c => c.f === '__ps') && !stockSaid) Q.conds.push({ f: '__ps', from: 0, fx: true, auto: true });
+      // a store named alone is what it holds or has sold: over its stock alone "dalma" showed 56,133 sold against the
+      // store's 93,087 (24-Dec-2026). Stock words and "how many" keep to what it holds
+      if(!soldCtx && !Q.conds.some(c => c.f === '__sk')) Q.conds.push({ f: T.some(t => t.k === 'field' && t.f === 'SOH') || (Q.ask && Q.ask.kind === 'count') ? '__sk' : '__ss', from: 0, fx: true, dflt: true });
       if(Q.sort && Q.sort[0] === 'SOH') Q.sort[0] = '__sk';
     }
     if(Q.months && Q.conds.some(c => c.f === '__ps')) Q.dates = null;   // the sold figure over those months says it
+    // a total of what sold ("sales of sofas last month") is over every item, returns too: no "sold in it" filter
+    // (3 sofas with returns in Nov-26 made it 1,124 against 1,120, 24-Dec-2026)
+    if(Q.ask && Q.ask.kind === 'total' && /^(YTD Sold|__ps|__net)$/.test(Q.lastField || '')){ Q.conds = Q.conds.filter(c => !c.auto); if(Q.dates && Q.dates.mode === 'sales' && Q.months) Q.dates = null; }
     if(Q.ask && Q.ask.kind === 'growth'){ Q.dates = null; delete Q.months; delete Q.weeks; Q.conds = Q.conds.filter(c => !(c.f === '__ps' && c.from === 0 && c.fx && c.to == null)); }
     Q.recvSaid = recvCtx;
     // names from different levels with no item in common mean either one ("lighting and kids"): say it at the
@@ -776,8 +783,18 @@
     if(!nB && nA){ B.dims = JSON.parse(JSON.stringify(A.dims)); B.desc = A.desc.slice(); B.tests = A.tests.slice(); if(A.stores) B.stores = A.stores.slice(); }
     if(!nA && nB){ A.dims = JSON.parse(JSON.stringify(B.dims)); A.desc = B.desc.slice(); A.tests = B.tests.slice(); if(B.stores) A.stores = B.stores.slice(); }
     ['window', 'cons', 'grp'].forEach(k => { if(A[k] == null) A[k] = B[k]; if(B[k] == null) B[k] = A[k]; });
-    const cp = q => JSON.parse(JSON.stringify(q.conds.filter(c => c.f !== '__ps' || c.from !== 0 || !c.fx || c.to != null)));
-    if(!A.conds.length) A.conds = cp(B); if(!B.conds.length) B.conds = cp(A);
+    // a store said on one side only is both sides' ("sofas vs beds at dalma" had no sofas, 24-Dec-2026), unless it is all
+    // that tells them apart ("sofas at dalma vs sofas")
+    const bareC = c => c.from === 0 && c.fx && c.to == null, stC = q => q.conds.find(c => /^__(sk|ss|ps)$/.test(c.f) && bareC(c));
+    const rest = q => JSON.stringify([q.dims, q.desc, q.tests]);
+    if(!A.stores !== !B.stores && rest(A) !== rest(B)){ const [s, t] = A.stores ? [A, B] : [B, A]; t.stores = s.stores.slice(); }
+    [[A, B], [B, A]].forEach(([s, t]) => { const c = stC(s); if(c && t.stores && !stC(t)){ t.conds.push({ ...c, dflt: true }); t.read.push(condText(c, t)); } });
+    // figures said on one side only are both sides' (not a bare "sold" or "at the store", see next; a store's only where there is one)
+    const cp = (s, t) => { if(t.conds.some(c => !c.dflt)) return; s.conds.filter(c => !c.dflt && !(bareC(c) && /^__(ps|sk|ss)$/.test(c.f)) && (t.stores || !/^__s[ks]$/.test(c.f))).forEach(c => { t.conds.push(JSON.parse(JSON.stringify(c))); const r = c.read || condText(c, t); if(!t.read.includes(r)) t.read.push(r); }); };
+    cp(B, A); cp(A, B);
+    // "sold at dalma vs barsha": stock or sold said at one store is the other's too, over its own default (in stock or sold there)
+    const sa = A.stores && B.stores && stC(A), sb = sa && stC(B);
+    if(sb && (sa.f === '__ss') !== (sb.f === '__ss')){ const [d, x, q] = sa.f === '__ss' ? [sa, sb, A] : [sb, sa, B], was = condText(d, q); d.f = x.f; q.read = q.read.map(r => r === was ? condText(d, q) : r); }
     const sig = q => JSON.stringify([q.dims, q.desc, q.stores || [], q.tests]), same = sig(A) === sig(B);
     let kind = same && (per(A) || per(B)) ? 'period' : 'names';
     if(same && isLY(B) && isTY(A)) kind = 'growth';
@@ -787,11 +804,19 @@
       const G = A; G.ask = { kind: 'growth' }; G.dates = null; delete G.months; delete G.weeks; G.conds = G.conds.filter(c => c.f !== '__ps'); G.text = Q.text;
       G.read = G.read.filter(r => !/^(Sold|Received) /.test(r)); G.read.unshift('Growth: this year against the same days last year'); G.notes = Q.notes; G.skipped = Q.skipped; G.useful = true; return G;
     }
-    if(kind === 'period'){   // two periods for the same items: their sales, not "received in"; the items are not cut by either period
+    // a period said on one side of two names is both sides' ("sofas vs beds last month" read as beds received in November, 24-Dec-2026)
+    const perN = kind === 'names' && (per(A) || per(B));
+    if(perN && !(per(A) && per(B))){ const [s, t] = per(A) ? [A, B] : [B, A]; t.dates = s.dates && { ...s.dates }; t.months = s.months && s.months.slice(); t.weeks = s.weeks && { ...s.weeks }; t.recvSaid = s.recvSaid; }
+    if(kind === 'period' || perN){   // two periods for the same items, or two names over one: their sales, not "received in"; the items are not cut by the period
       [A, B].forEach(q => {
-        if(q.dates && !q.recvSaid){ const d = q.dates; if(monthAligned(d)) q.months = monthsBetween(d.from || new Date(2024, 0, 1), d.to || new Date()); else q.weeks = weeksOf(d); q.dates = null; }
-        q.conds = q.conds.filter(c => !(c.f === '__ps' && c.from === 0 && c.fx && c.to == null));
-        if(!q.months && !q.weeks && !q.dates) q.months = winMonths();
+        const sold0 = c => c.f === '__ps' && bareC(c) && (kind === 'period' || !q.stores);   // a store's "sold at" stays: it says which items
+        const drop = new Set(q.conds.filter(sold0).map(c => condText(c, q)).concat(q.dates ? [(q.dates.mode === 'sales' ? 'Sold ' : 'Received ') + dateText(q.dates)] : []));
+        const sc = stC(q), was = sc && condText(sc, q);   // a store's "sold at" / "in stock or sold" tag then says the period itself
+        if(q.dates && !q.recvSaid){ const d = q.dates; if(monthAligned(d)) q.months = monthsBetween(d.from || new Date(2024, 0, 1), d.to || new Date()); else { q.weeks = weeksOf(d); if(q.weeks.note && !Q.notes.includes(q.weeks.note)) Q.notes.push(q.weeks.note); } q.dates = null; }
+        q.conds = q.conds.filter(c => !sold0(c));
+        if(kind === 'period'){ if(!q.months && !q.weeks && !q.dates) q.months = winMonths(); }
+        else if(q.dates){ const r = 'Received ' + dateText(q.dates); if(!q.read.includes(r)) q.read.push(r); }
+        else { q.read = q.read.filter(r => !drop.has(r)).map(r => sc && r === was ? condText(sc, q) : r); if(!sc || sc.f === '__sk') q.read.push(fieldLabel('__ps', q)); }
       });
     }
     const side = q => q.read.filter(r => !/^(Sold|Received) /.test(r) || kind !== 'period').join(' · ') || 'everything';
@@ -808,7 +833,7 @@
       if(o.inc.length && !o.either) R.push(DIM_LABEL[d] + ': ' + o.inc.slice(0, 8).map(v => lab(d, v)).join(', ') + (o.inc.length > 8 ? ' +' + (o.inc.length - 8) : ''));
       if(o.exc.length) R.push(DIM_LABEL[d] + ' not ' + o.exc.slice(0, 8).map(v => lab(d, v)).join(', '));
     });
-    const atStore = c => c.f === '__ps' || c.f === '__sk', bare = c => c.from === 0 && c.fx && c.to == null;
+    const atStore = c => c.f === '__ps' || c.f === '__sk' || c.f === '__ss', bare = c => c.from === 0 && c.fx && c.to == null;
     const sortTag = Q.sort && (Q.top || Q.topPct || !Q.sortSaid);
     if(Q.stores && Q.stores.length && !Q.conds.some(c => atStore(c) && !c.read) && !(sortTag && atStore({ f: Q.sort[0] }))) R.push('Store: ' + Q.stores.map(storeName).join(', '));
     if(Q.pos.length) R.push('PO: ' + Q.pos.join(', '));
@@ -830,12 +855,13 @@
     if(m) return (m[1] === 'sold' ? 'Sold ' : 'Received ') + monthColLabel(MONTH_WINDOW[+m[2]]);
     if(f === '__ps') return 'Sold' + (Q.weeks ? ' ' + Q.weeks.text : Q.months && Q.months.length ? ' ' + (Q.months.length === 1 ? monthColLabel(Q.months[0]) : monthColLabel(Q.months[0]) + '–' + monthColLabel(Q.months[Q.months.length - 1])) : '') + (Q.stores ? ' at ' + Q.stores.map(storeName).join(', ') : Q.weeks || Q.months ? '' : ' (' + ytdSoldLabel() + ')');
     if(f === '__sk') return 'Stock at ' + (Q.stores || []).map(storeName).join(', ');
+    if(f === '__ss') return 'In stock or s' + fieldLabel('__ps', Q).slice(1);
     return FLABEL[f] || f;
   }
   const UNIT_OF = { __rec: '%', __mrgpct: '%', __lead: ' days', __age: ' months', __tim: ' months' };
   function condText(c, Q){
     const u = UNIT_OF[c.f] || '', f = v => (c.f === '__net' ? 'AED ' : '') + v.toLocaleString('en-US') + u, L = fieldLabel(c.f, Q);
-    if((c.f === '__ps' || c.f === '__sk') && c.from === 0 && c.fx && c.to == null) return L;
+    if(/^__(ps|sk|ss)$/.test(c.f) && c.from === 0 && c.fx && c.to == null) return L;
     if(c.f === '__ps' && c.to === 0 && c.from == null) return 'No sales' + L.slice(4);
     if(c.from != null && c.to != null) return c.from === c.to ? L + ' = ' + f(c.from) : c.fx || c.tx ? L + (c.fx ? ' more than ' : ' at least ') + f(c.from) + (c.tx ? ', under ' : ', up to ') + f(c.to) : L + ' ' + f(c.from) + ' to ' + f(c.to);
     if(c.from != null) return L + (c.fx ? ' more than ' : ' at least ') + f(c.from);
@@ -859,10 +885,10 @@
     }
     return s;
   }
-  function soldIn(it){   // units sold over the sentence's weeks / months / stores, else the stats window
-    const code = it['Item Code'], stores = cur && cur.stores, wk = cur && cur.weeks;
+  function soldIn(it, abs){   // units sold over the sentence's weeks / months / stores, else the stats window; abs: every sale and return counted
+    const code = it['Item Code'], stores = cur && cur.stores, wk = cur && cur.weeks, f = abs ? Math.abs : x => x;
     if(wk){
-      const sum = flat => { let s = 0; for(let i = 0; i < (flat || []).length; i += 2) if(flat[i] >= wk.from && flat[i] <= wk.to) s += flat[i + 1]; return s; };
+      const sum = flat => { let s = 0; for(let i = 0; i < (flat || []).length; i += 2) if(flat[i] >= wk.from && flat[i] <= wk.to) s += f(flat[i + 1]); return s; };
       if(!stores) return sum(typeof WEEKLY_SOLD_BY_ITEM !== 'undefined' && WEEKLY_SOLD_BY_ITEM[code]);
       const b = (typeof BRANCH_WEEKLY_SOLD_BY_ITEM !== 'undefined' && BRANCH_WEEKLY_SOLD_BY_ITEM[code]) || {};
       return stores.reduce((a, s) => a + sum(b[s]), 0);
@@ -870,7 +896,7 @@
     const ms = cur && cur.months || winMonths();
     if(!stores) return cur && cur.months ? rangeSum(it, ms, 'sales') : Number(it['YTD Sold']) || 0;
     const b = (typeof BRANCH_MONTHLY_SOLD_BY_ITEM !== 'undefined' && BRANCH_MONTHLY_SOLD_BY_ITEM[code]) || {};
-    return stores.reduce((a, s) => a + ms.reduce((x, w) => x + ((((b[s] || {})[String(w.year)]) || [])[w.m] || 0), 0), 0);
+    return stores.reduce((a, s) => a + ms.reduce((x, w) => x + f((((b[s] || {})[String(w.year)]) || [])[w.m] || 0), 0), 0);
   }
   const LOCS = {};   // a store's stock: the store, its display and its clearance stock, as counted in SOH
   const storeLocs = s => LOCS[s] || (LOCS[s] = LEDGER_LOCS.filter(l => l[2] && (l[0] === s || l[0] === s + '-DM' || l[0] === 'CL-' + s)).map(l => l[0]));
@@ -887,8 +913,9 @@
     __tim: it => { const a = Number(it['AVG']) || 0; return a > 0 ? (Math.max(0, Number(it['SOH']) || 0) + (Number(it['PO-Qty']) || 0)) / a : null; },
     __age: ageMonths,
     __lead: it => dashLeadDays(String(it['Vendor Code'] || '').toUpperCase()),
-    __ps: soldIn,
+    __ps: it => soldIn(it),
     __sk: it => stockAt(it),
+    __ss: it => Math.max(stockAt(it), soldIn(it, true)),   // above 0: in stock at the store, or any sale or return there (sold in Feb, back in Mar: its months still count)
   };
   const value = (it, f) => CALC[f] ? CALC[f](it) : null;
   const inRange = (v, c) => v != null && Number.isFinite(v) && (c.from == null || (c.fx ? v > c.from : v >= c.from)) && (c.to == null || (c.tx ? v < c.to : v <= c.to));

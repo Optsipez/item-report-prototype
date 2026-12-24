@@ -65,13 +65,14 @@
     STORES().forEach(s => {
       smartSearch.setCur(Object.assign({}, Q, { stores: [s] }));
       const g = { k: s, n: 0, soh: 0, ns: 0, sold: 0, codes: [] };
-      items.forEach(it => { const k = smartSearch.stockAt(it, [s]), v = smartSearch.value(it, '__ps') || 0; if(k > 0){ g.n++; g.soh += k; } if(v > 0){ g.ns++; g.sold += v; } if(k > 0 || v > 0) g.codes.push(it['Item Code']); });
-      if(g.soh > 0 || g.sold > 0) rows.push(g);
+      // sold is net, returns too (1 sofa at Barsha was −1: 1,651 against 1,650); "items sold" are the ones above 0
+      items.forEach(it => { const k = smartSearch.stockAt(it, [s]), v = smartSearch.value(it, '__ps') || 0; if(k > 0){ g.n++; g.soh += k; } g.sold += v; if(v > 0) g.ns++; if(k > 0 || v > 0) g.codes.push(it['Item Code']); });
+      if(g.soh > 0 || g.ns > 0) rows.push(g);
     });
     smartSearch.setCur(Q);
     return rows;
   }
-  const storeTable = (rows, by, per) => { const t = rows.reduce((a, g) => a + g[by], 0);
+  const storeTable = (rows, by, per, t = rows.reduce((a, g) => a + g[by], 0)) => {   // t: every store's, also when only the top few are listed
     return '<table class="dash-table sr-table"><thead><tr><th class="l">Store</th><th>Items in stock</th><th>Stock</th><th>Items sold</th><th>Sold · ' + E(per) + '</th><th>Share of ' + (by === 'soh' ? 'stock' : 'sold') + '</th></tr></thead><tbody>' +
       rows.map(g => '<tr><td class="l"><a href="#" data-store="' + E(g.k) + '" title="Open these items in All Products">' + E(smartSearch.storeName(g.k)) + '</a></td><td>' + I(g.n) + '</td><td>' + I(g.soh) + '</td><td>' + I(g.ns) + '</td><td>' + I(g.sold) + '</td><td>' + salesPct(g[by], t, 1) + '</td></tr>').join('') + '</tbody></table>'; };
   const poTable = (list, w) => list.length ? '<table class="dash-table sr-table"><thead><tr><th class="l">PO</th><th class="l">Vendor</th><th>Items</th><th>Units</th><th>' + (w === 'late' ? 'Late by' : w === 'soon' ? 'ETA' : 'ETD') + '</th></tr></thead><tbody>' +
@@ -111,7 +112,7 @@
       '<button type="button" id="srExport" data-acc="all.export" class="dash-btn ghost btn-export" title="Download these items as an Excel file">Export to Excel</button>';
     const head = dashHead('Search results', '“' + E(L.text) + '” · ' + I(items.length) + ' item' + pl(items.length), buttons);
     const tags = '<div class="sr-tags">' + Q.read.map(t => '<i>' + E(t) + '</i>').join('') +
-      (Q.skipped.length ? '<em class="bad">Not understood: ' + E(Q.skipped.join(', ')) + '</em>' : '') + (notes.length ? '<em class="bad">' + E(notes.join(' ')) + '</em>' : '') + '</div>';
+      (Q.skipped.length ? '<em class="bad">Not understood: ' + E(Q.skipped.join(', ')) + '</em>' : '') + (notes.length ? '<em class="bad">' + E(notes.join(' ')) + '</em>' : '') + '</div>', tagNotes = notes.length;
     const whoName = Q.who && VENDOR_CODE_TO_NAME[Q.who];
     const whoLine = Q.who ? '<section class="dash-card wide sr-answer"><h3>Answer <span>' + E(L.text) + '</span></h3><div class="sr-big">' + (whoName ? E(Q.who) + ' · ' + E(whoName) : 'No vendor with code ' + E(Q.who)) + '</div></section>' : '';
     if(!items.length){ root.innerHTML = head + tags + whoLine + (Q.who && !whoName ? '' : '<p class="dash-empty">No items match all of that. Remove a tag in All Products, or change the search.</p>'); wire(root); return; }
@@ -127,6 +128,7 @@
     const mrgOf = (n, c) => n > 0 && c > 0 ? (n - c) / n * 100 : null, mrg = mrgOf(tot.nNc, tot.cNc);
     const R = dashCompute(it => codes.has(it['Item Code']), l => codes.has(l[1]));
     const soldHead = byPer ? 'Sold' : ytdSoldLabel();
+    const inStock = Q.stores ? I(tot.sk) + ' pcs in stock at ' + E(Q.stores.join(', ')) : I(tot.soh) + ' pcs in stock';   // a store named: its own stock, not every store's SOH
 
     // breakdowns: the level under the deepest one named, and vendor (CPC for one vendor)
     const H = ['cat', 'dept', 'group', 'sub', 'puda'], named = H.filter(d => Q.dims[d] && Q.dims[d].inc.length && !Q.dims[d].either);
@@ -160,15 +162,16 @@
     const big = (v, line) => '<div class="sr-big">' + v + '</div>' + (line ? '<p class="sr-line">' + line + '</p>' : '');
     const soldSaid = Q.conds.some(c => /^(YTD Sold|__ps|__net)$/.test(c.f) || /^__sold_/.test(c.f)) || (Q.sort && /^(YTD Sold|__ps|__net|__mrgpct)$/.test(Q.sort[0])) || /\b(sold|sell|sells|selling|sale|sales|seller|sellers|bika|bikta|bikti)\b/i.test(Q.text);
     const storeMap = {};
-    if(Q.who) answer = whoLine.replace(/<\/section>$/, '<p class="sr-line">' + I(items.length) + ' items · ' + I(tot.soh) + ' pcs in stock · ' + I(tot.po) + ' on order · ' + I(tot.sold) + ' sold (' + E(P.sold) + ')</p></section>');
+    if(Q.who) answer = whoLine.replace(/<\/section>$/, '<p class="sr-line">' + I(items.length) + ' items · ' + inStock + ' · ' + I(tot.po) + ' on order · ' + I(tot.sold) + ' sold (' + E(P.sold) + ')</p></section>');
     else if(ask){
       let f = Q.lastField || (Q.sort && Q.sort[0]) || null;
+      if(f === 'Mrg 2Y') f = '__mrgpct';   // the Mrg column holds two years' factors ("1.95, 2.10"), not one figure to add up: Margin %
       if(f && !canCol(f)){ notes.push(smartSearch.fieldLabel(f, Q) + ' is not a column you can see.'); f = null; }
       if(f === 'YTD Sold' && byPer) f = '__ps';
       if(f === 'SOH' && Q.stores) f = '__sk';
-      if(ask.kind === 'count') answer = big(I(items.length) + ' item' + pl(items.length), I(tot.soh) + ' pcs in stock · ' + I(tot.po) + ' on order · ' + I(tot.sold) + ' sold (' + E(P.sold) + ')');
+      if(ask.kind === 'count') answer = big(I(items.length) + ' item' + pl(items.length), inStock + ' · ' + I(tot.po) + ' on order · ' + I(tot.sold) + ' sold (' + E(P.sold) + ')');
       else if(ask.kind === 'total'){
-        if(!f) answer = big(I(items.length) + ' items', I(tot.soh) + ' pcs in stock · ' + I(tot.po) + ' on order · ' + I(tot.sold) + ' sold (' + E(P.sold) + ') · AED ' + I(tot.net) + ' net sales');
+        if(!f) answer = big(I(items.length) + ' items', inStock + ' · ' + I(tot.po) + ' on order · ' + I(tot.sold) + ' sold (' + E(P.sold) + ') · AED ' + I(tot.net) + ' net sales');
         else {
           const v = agg(items, f), how = isSum(f) ? 'Total ' : /^(SM|PM|__tim|__mrgpct)$/.test(f) ? '' : 'Average ', lab = E(smartSearch.fieldLabel(f, Q));
           const per = !one && isSum(f) && v != null ? v / items.length : null, oneLine = one ? E(one['Item Code'] + ' · ' + one['Description']) : '';
@@ -201,7 +204,7 @@
         const n = ask.n || 0, w = rows[0], t = rows.reduce((a, g) => a + g[by], 0);
         answer = !rows.length ? big('No store', 'None of these items is in stock or sold at a store.')
           : (ask.kind === 'which' ? big(n ? 'Top ' + Math.min(n, rows.length) + ' stores by ' + (by === 'soh' ? 'stock' : 'units sold') : E(smartSearch.storeName(w.k)), (n ? '1. ' + E(smartSearch.storeName(w.k)) + ': ' : '') + (by === 'soh' ? I(w.soh) + ' pcs in stock' : I(w.sold) + ' sold, ' + E(P.per)) + ' · ' + salesPct(w[by], t, 1) + ' of the stores’ ' + (by === 'soh' ? 'stock' : 'units sold')) : '') +
-            storeTable(n ? rows.slice(0, n) : rows, by, P.per);
+            storeTable(n ? rows.slice(0, n) : rows, by, P.per, t);
       } else if(askDim){
         const fi = f || null, asc = Q.sort && Q.sort[1] === 'asc', rows = groups(askDim, fi);
         if(ask.kind === 'which'){
@@ -284,7 +287,7 @@
 
     // 3. figures, breakdowns, items, problem lists
     const kpis = '<div class="dash-kpis">' + salesKpi('Items', I(items.length), items.length === consItemsFor(gridCons).length ? 'everything' : 'matching the search') +
-      salesKpi('SOH', I(tot.soh), 'pcs in stock') + (Q.stores ? salesKpi('Stock at ' + Q.stores.join(', '), I(tot.sk), 'pcs, with display and clearance') : '') + salesKpi('PO Qty', I(tot.po), 'pcs on order') + salesKpi(soldHead, I(tot.sold), P.sold) +
+      salesKpi('SOH', I(tot.soh), Q.stores ? 'pcs in stock, every store' : 'pcs in stock') + (Q.stores ? salesKpi('Stock at ' + Q.stores.join(', '), I(tot.sk), 'pcs, with display and clearance') : '') + salesKpi('PO Qty', I(tot.po), 'pcs on order') + salesKpi(soldHead, I(tot.sold), P.sold) +
       salesKpi('Net sales', dashCompact(tot.net), P.net, '', 'AED ' + I(tot.net)) + salesKpi('Margin %', mrg == null ? '—' : mrg.toFixed(1) + '%', (cogsOk ? 'AED ' + dashCompact(tot.nNc - tot.cNc) + ' margin, ' : '') + 'no consignment') +
       (lcost ? salesKpi('Stock at cost', dashCompact(tot.cost), 'SOH × L-Cost', '', 'AED ' + I(tot.cost)) : '') + salesKpi('Cover', tot.avg > 0 ? (tot.soh / tot.avg).toFixed(1) + ' mo' : '—', 'SOH ÷ AVG') + '</div>';
     const bds = dims.map(d => '<section class="dash-card wide"><h3>By ' + E(dimName(d).toLowerCase()) + ' <span>sorted by net sales · click a name to open its items</span></h3>' + bdTable(d, sortG(groups(d))) + '</section>').join('');
@@ -305,7 +308,7 @@
       '<div class="dash-grid">' + (ask && ask.kind === 'month' ? '' : chart.replace('dash-card', 'dash-card wide')) + bds + '</div>' +
       '<h2 class="sr-h">Items</h2><div class="dash-grid">' + card('Best sellers', P.sold, best, 'best') + card('Slowest sellers', 'in stock, fewest sold', slow, 'slow') + card('In stock, no sales', P.sold, deadSorted, 'dead') + '</div>' +
       '<h2 class="sr-h">Needs attention</h2>' + problems;
-    if(notes.length > Q.notes.length) root.querySelector('.sr-tags').insertAdjacentHTML('beforeend', '<em class="bad">' + E(notes.slice(Q.notes.length).join(' ')) + '</em>');
+    if(notes.length > tagNotes) root.querySelector('.sr-tags').insertAdjacentHTML('beforeend', '<em class="bad">' + E(notes.slice(tagNotes).join(' ')) + '</em>');   // only the ones added after the tags
     wire(root, L);
     root.querySelectorAll('[data-open]').forEach(a => a.addEventListener('click', e => {
       e.preventDefault();
@@ -330,11 +333,11 @@
     gridFocus = { label: 'Search: ' + L.text, codes: new Set(union) }; gridPage = 0; renderFilterChips();
     const fig = (q, items) => {
       smartSearch.setCur(q);
-      const byPer = !!(q.weeks || q.months || q.stores), f = { n: items.length, soh: 0, po: 0, sold: 0, ns: 0, net: 0, nNc: 0, cNc: 0, cost: 0, avg: 0, by: new Map(), weeks: !!q.weeks };
+      const byPer = !!(q.weeks || q.months || q.stores), f = { n: items.length, soh: 0, sk: q.stores ? 0 : null, po: 0, sold: 0, ns: 0, net: 0, nNc: 0, cNc: 0, cost: 0, avg: 0, by: new Map(), weeks: !!q.weeks };
       items.forEach(it => { const s = smartSearch.salesOf(it), u = byPer ? (smartSearch.value(it, '__ps') || 0) : val(it, 'YTD Sold');
         f.sold += u; if(u > 0) f.ns++; f.net += s.net; f.nNc += s.nNc; f.cNc += s.cNc; f.by.set(it['Item Code'], u);
         if(it._salesOnly) return;   // sales only: no stock figures
-        const soh = Math.max(0, val(it, 'SOH')); f.soh += soh; f.po += val(it, 'PO-Qty'); f.cost += soh * val(it, 'L-Cost (Aed)'); f.avg += val(it, 'AVG'); });
+        const soh = Math.max(0, val(it, 'SOH')); f.soh += soh; f.po += val(it, 'PO-Qty'); f.cost += soh * val(it, 'L-Cost (Aed)'); f.avg += val(it, 'AVG'); if(q.stores) f.sk += Math.max(0, smartSearch.stockAt(it)); });
       f.mrg = f.nNc > 0 && f.cNc > 0 ? (f.nNc - f.cNc) / f.nNc * 100 : null;
       f.P = periods(q);
       return f;
@@ -345,17 +348,19 @@
     const dif = (x, y, pts) => x == null || y == null ? '—' : pts ? (x >= y ? '+' : '−') + Math.abs(x - y).toFixed(1) + ' pts' : y ? (x >= y ? '+' : '−') + Math.abs((x - y) / y * 100).toFixed(1) + '%' : x ? 'new' : '—';
     const T = [], row = (k, x, y, f, pts) => T.push('<tr><td class="l">' + k + '</td><td>' + (x == null ? '—' : E(f(x))) + '</td><td>' + (y == null ? '—' : E(f(y))) + '</td><td>' + dif(x, y, pts) + '</td></tr>');
     const money = v => 'AED ' + I(v), pc = v => v.toFixed(1) + '%', mo = v => v.toFixed(1) + ' mo';
-    if(V.kind === 'names'){ row('Items', fa.n, fb.n, I); row('SOH', fa.soh, fb.soh, I); row('PO Qty', fa.po, fb.po, I); }
+    // a store named: its own stock beside SOH, which is every store's ("dalma vs barsha" showed 762,420 pcs for Dalma, 24-Dec-2026)
+    const atSt = A.stores || B.stores;
+    if(V.kind === 'names'){ row('Items', fa.n, fb.n, I); if(atSt) row('Stock at the store <small class="muted">with display and clearance</small>', fa.sk, fb.sk, I); row('SOH' + (atSt ? ' <small class="muted">every store</small>' : ''), fa.soh, fb.soh, I); row('PO Qty', fa.po, fb.po, I); }
     row('Units sold', fa.sold, fb.sold, I);
     const dA = V.kind === 'period' && daysOf(A), dB = V.kind === 'period' && daysOf(B);
     if(dA && dB && dA !== dB) row('Units a day <small class="muted">' + dA + ' days against ' + dB + '</small>', fa.sold / dA, fb.sold / dB, v => v.toFixed(1));
     row('Items sold', fa.ns, fb.ns, I);
     row('Net sales', fa.weeks ? null : fa.net, fb.weeks ? null : fb.net, money);
     row('Margin % <small class="muted">no consignment</small>', fa.weeks ? null : fa.mrg, fb.weeks ? null : fb.mrg, pc, true);
-    if(V.kind === 'names'){ if(canSeeLCost()) row('Stock at cost', fa.cost, fb.cost, money); row('Cover <small class="muted">SOH ÷ AVG</small>', fa.avg > 0 ? fa.soh / fa.avg : null, fb.avg > 0 ? fb.soh / fb.avg : null, mo); }
+    if(V.kind === 'names'){ if(canSeeLCost()) row('Stock at cost' + (atSt ? ' <small class="muted">every store</small>' : ''), fa.cost, fb.cost, money); row('Cover <small class="muted">SOH ÷ AVG</small>', fa.avg > 0 ? fa.soh / fa.avg : null, fb.avg > 0 ? fb.soh / fb.avg : null, mo); }
     const same = fa.P.sold === fb.P.sold;
     const how = V.kind === 'period' ? 'The same ' + I(a.length) + ' items in both periods, every store unless one is named' + (fa.weeks || fb.weeks ? '; net sales and margin are kept by month, so not for weeks' : '') + '. Change: the first against the second.' + soNote(so)
-      : 'Sold over ' + (same ? fa.P.sold : fa.P.sold + ' (A) and ' + fb.P.sold + ' (B)') + '; net sales over ' + (fa.P.net === fb.P.net ? fa.P.net : fa.P.net + ' and ' + fb.P.net) + '. Change: A against B.';
+      : 'Sold over ' + (same ? fa.P.sold : fa.P.sold + ' (A) and ' + fb.P.sold + ' (B)') + (fa.weeks || fb.weeks ? '; net sales and margin are kept by month, so not for weeks' : '; net sales over ' + (fa.P.net === fb.P.net ? fa.P.net : fa.P.net + ' and ' + fb.P.net)) + '. Change: A against B.';
     // Compare page: both sides one name in the same field
     const cmpPick = q => {
       const ds = Object.entries(q.dims).filter(([, o]) => o.inc.length);
@@ -380,9 +385,9 @@
         ch.map(r => '<tr><td class="sr-pic">' + itemThumb(r.it['Item Code']) + '</td>' + dashItemCell(r.it) + '<td>' + I(r.x) + '</td><td>' + I(r.y) + '</td><td>' + (r.x > r.y ? '+' : '−') + I(Math.abs(r.x - r.y)) + '</td></tr>').join('') + '</tbody></table>' : '<p class="dash-empty">Every item sold the same in both.</p>') + '</section></div>';
     }
     const bestOf = (its, f) => its.filter(it => (f.by.get(it['Item Code']) || 0) > 0).sort((x, y) => f.by.get(y['Item Code']) - f.by.get(x['Item Code']));
-    const list = (title, its, f) => '<section class="dash-card"><h3>Best sellers <span>' + E(short(title)) + '</span></h3>' + (its.length ? '<table class="dash-table sr-table"><thead><tr><th></th><th class="l">Item</th><th>CPC</th><th>SOH</th><th>Sold</th></tr></thead><tbody>' +
-      its.slice(0, 10).map(it => '<tr><td class="sr-pic">' + itemThumb(it['Item Code']) + '</td>' + dashItemCell(it) + dashPlanCell(it) + '<td>' + (it._salesOnly ? '—' : I(val(it, 'SOH'))) + '</td><td>' + I(f.by.get(it['Item Code'])) + '</td></tr>').join('') + '</tbody></table>' : '<p class="dash-empty">Nothing sold.</p>') + '</section>';
-    root.innerHTML = head + tags + card + chart + moves + '<h2 class="sr-h">Items</h2><div class="dash-grid">' + list(la, bestOf(a, fa), fa) + list(lb, bestOf(b, fb), fb) + '</div>';
+    const list = (title, its, f, q) => '<section class="dash-card"><h3>Best sellers <span>' + E(short(title)) + '</span></h3>' + (its.length ? '<table class="dash-table sr-table"><thead><tr><th></th><th class="l">Item</th><th>CPC</th><th>SOH</th>' + (q.stores ? '<th>At ' + E(q.stores.join(', ')) + '</th>' : '') + '<th>Sold</th></tr></thead><tbody>' +
+      its.slice(0, 10).map(it => '<tr><td class="sr-pic">' + itemThumb(it['Item Code']) + '</td>' + dashItemCell(it) + dashPlanCell(it) + '<td>' + (it._salesOnly ? '—' : I(val(it, 'SOH'))) + '</td>' + (q.stores ? '<td>' + (it._salesOnly ? '—' : I(Math.max(0, smartSearch.stockAt(it, q.stores)))) + '</td>' : '') + '<td>' + I(f.by.get(it['Item Code'])) + '</td></tr>').join('') + '</tbody></table>' : '<p class="dash-empty">Nothing sold.</p>') + '</section>';
+    root.innerHTML = head + tags + card + chart + moves + '<h2 class="sr-h">Items</h2><div class="dash-grid">' + list(la, bestOf(a, fa), fa, A) + list(lb, bestOf(b, fb), fb, B) + '</div>';
     wire(root, L);
     const c = root.querySelector('#srCmp');
     if(c) c.addEventListener('click', () => { cmp.dim = pa.d; cmp.picks = [{ v: pa.v, slot: 0 }, { v: pb.v, slot: 1 }]; cmp.auto = false; cmp.scope = { ...DASH_SCOPE_DEFAULTS }; navigate('compare'); });
