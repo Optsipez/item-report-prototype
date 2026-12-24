@@ -27,12 +27,15 @@
   const fmtF = (f, v) => v == null || !Number.isFinite(v) ? '—' : PCT.has(f) ? v.toFixed(1) + '%' : f === 'Mrg 2Y' ? v.toFixed(2) : /^(SM|PM|__tim)$/.test(f) ? v.toFixed(1) + ' mo'
     : f === '__age' ? I(v) + ' mo' : f === '__lead' ? I(v) + ' days' : /FOB/.test(f) ? v.toFixed(2) : f === '__net' || (/Aed/.test(f) && !isSum(f)) ? 'AED ' + I(v) : I(v);
   const fmtU = (f, v) => fmtF(f, v) + (isSum(f) && f !== '__net' && v != null ? ' pcs' : '');
+  // a 0 price or cost is no price (127 of 410 sofas, 24-Dec-2026), and discounts average over priced items, as the findings
+  const priceF = f => /Aed|FOB/.test(f) && !isSum(f);
+  const usable = (it, f) => { const v = val(it, f); return v != null && Number.isFinite(v) && !(priceF(f) && v <= 0) && !(f === 'Disct%' && !(val(it, 'Now (Aed)') > 0)); };
   // a figure over a set of items: totals add up, prices and percentages average, SIM / PIM / TIM are stock or PO over AVG
   function agg(items, f){
     if(!items.length) return null;
     if(f === 'SM' || f === 'PM' || f === '__tim'){ const a = items.reduce((s, it) => s + val(it, 'AVG'), 0); return a > 0 ? items.reduce((s, it) => s + (f === 'PM' ? 0 : Math.max(0, val(it, 'SOH'))) + (f === 'SM' ? 0 : val(it, 'PO-Qty')), 0) / a : null; }
     if(f === '__mrgpct'){ let n = 0, c = 0; items.forEach(it => { const s = smartSearch.salesOf(it); n += s.nNc; c += s.cNc; }); return n > 0 && c > 0 ? (n - c) / n * 100 : null; }
-    const vs = items.map(it => val(it, f)).filter(v => v != null && Number.isFinite(v));
+    const vs = items.filter(it => usable(it, f)).map(it => val(it, f));
     if(!vs.length) return null;
     const t = vs.reduce((a, b) => a + b, 0);
     return isSum(f) ? t : t / vs.length;
@@ -166,9 +169,19 @@
       if(ask.kind === 'count') answer = big(I(items.length) + ' item' + pl(items.length), I(tot.soh) + ' pcs in stock · ' + I(tot.po) + ' on order · ' + I(tot.sold) + ' sold (' + E(P.sold) + ')');
       else if(ask.kind === 'total'){
         if(!f) answer = big(I(items.length) + ' items', I(tot.soh) + ' pcs in stock · ' + I(tot.po) + ' on order · ' + I(tot.sold) + ' sold (' + E(P.sold) + ') · AED ' + I(tot.net) + ' net sales');
-        else { const v = agg(items, f), how = isSum(f) ? 'Total ' : /^(SM|PM|__tim|__mrgpct)$/.test(f) ? '' : 'Average '; answer = big((one ? '' : how) + E(smartSearch.fieldLabel(f, Q)) + ': ' + E(fmtU(f, v)), one ? E(one['Item Code'] + ' · ' + one['Description']) : 'over ' + I(items.length) + ' items'); }
+        else {
+          const v = agg(items, f), how = isSum(f) ? 'Total ' : /^(SM|PM|__tim|__mrgpct)$/.test(f) ? '' : 'Average ', lab = E(smartSearch.fieldLabel(f, Q));
+          const per = !one && isSum(f) && v != null ? v / items.length : null, oneLine = one ? E(one['Item Code'] + ' · ' + one['Description']) : '';
+          // AVG is sales a month: the items' AVGs add up to the set's, and per item is shown beside it
+          if(f === 'AVG') answer = big('AVG: ' + I(v) + ' a month', oneLine || 'average monthly sales of the ' + I(items.length) + ' items together · ' + per.toFixed(1) + ' a month per item');
+          else if(ask.mean && per != null) answer = big('Average ' + lab + ': ' + (f === '__net' ? 'AED ' + I(per) : per.toFixed(1) + ' pcs') + ' per item', 'total ' + E(fmtU(f, v)) + ' over ' + I(items.length) + ' items');
+          else {
+            const n = isSum(f) || /^(SM|PM|__tim|__mrgpct)$/.test(f) ? items.length : items.filter(it => usable(it, f)).length;
+            answer = big((one ? '' : how) + lab + ': ' + E(fmtU(f, v)), oneLine || 'over ' + I(n) + (n < items.length ? ' of the ' + I(items.length) + ' items (' + (priceF(f) || f === 'Disct%' ? 'those with a price' : 'those with a figure') + ')' : ' items'));
+          }
+        }
       } else if(ask.kind === 'which' && ask.dim === 'item'){
-        const fi = f || (byPer ? '__ps' : 'YTD Sold'), asc = Q.sort && Q.sort[1] === 'asc', has = items.filter(it => val(it, fi) != null);
+        const fi = f || (byPer ? '__ps' : 'YTD Sold'), asc = Q.sort && Q.sort[1] === 'asc', has = items.filter(it => usable(it, fi));
         const best = has.sort((a, b) => asc ? val(a, fi) - val(b, fi) : val(b, fi) - val(a, fi))[0];
         answer = best ? big('<a ' + dashLink(best['Item Code']) + '>' + E(best['Item Code']) + '</a> · ' + E(best['Description']), E(smartSearch.fieldLabel(fi, Q)) + ': ' + E(fmtU(fi, val(best, fi)))) : big('None', 'No item has ' + E(smartSearch.fieldLabel(fi, Q)) + '.');
       } else if(ask.kind === 'distinct'){

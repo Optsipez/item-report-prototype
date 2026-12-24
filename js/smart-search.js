@@ -424,6 +424,11 @@
       else if(t.k === 'qtr'){ let y = null; if(/^20\d{2}$/.test(raw[i] || '')){ y = +raw[i]; i++; } const r = qtrSpan(t.w, y); Object.assign(t, { k: 'span', from: r[0], to: r[1], raw: t.w.toUpperCase() + ' ' + r[0].getFullYear() }); }
       if(t.k === 'store' && T.length > 1 && T[T.length - 2].k === 'recv' && T[T.length - 2].raw === 'stock in') T[T.length - 2] = { k: 'field', f: 'SOH', raw: 'stock' };   // "stock in Dalma"
     }
+    // "average stock", "avg price": that figure averaged over the items, not the AVG column ("average sales" stays AVG)
+    let mean = false;
+    for(let j = T.length - 2; j >= 0; j--) if(T[j].k === 'field' && T[j].f === 'AVG' && /^(average|avg)$/.test(T[j].raw) && T[j + 1].k === 'field' && T[j + 1].f !== 'AVG'){ T.splice(j, 1); mean = true; }
+    // a sentence that opens with a figure and "for" / "of" asks for it: "average sales for sofas", "stock of lighting"
+    const lead = T.findIndex(t => t.k !== 'fill'), askLead = !!T[lead] && T[lead].k === 'field' && /^(for|of)$/.test((T[lead + 1] || {}).raw || '');
     const at = j => T[j] || {};
     const use = (...js) => js.forEach(j => { if(T[j]) T[j].used = true; });
     const skipSoft = (j, dir) => { while(T[j] && !T[j].used && (T[j].k === 'fill' || (T[j].k === 'unit' && T[j].u === 'pcs'))) j += dir; return j; };
@@ -451,13 +456,15 @@
       if(WHICH.test(pv.raw || '') && !(nx.k === 'vendor' || nx.k === 'num')){ Q.ask = { kind: 'which', dim: t.d, plural: /s$/.test(t.raw || '') && t.raw !== t.d, asc: pv.k === 'sort' && pv.dir === 'asc' }; use(j); }
       else if(nx.raw === 'wise' || pv.k === 'by' || pv.raw === 'per' || /^(breakdown|split)$/.test(pv.raw || '')){ Q.ask = { kind: 'by', dim: t.d }; use(j); if(nx.raw === 'wise') use(j + 1); if(pv.k === 'by' || pv.raw === 'per') use(j - 1); }
     });
+    if(!Q.ask && /^ (which|what|whats|kaunsa|konsa) /.test(low) && T.some(t => t.k === 'state' && t.sort) && !T.some(t => t.k === 'cue')) Q.ask = { kind: 'which', dim: 'item' };   // "which sofa is the cheapest"
     if(!Q.ask && / (when|kab|how long|kitne din|kitne mahine|till when|by when) /.test(low) && / (run out|runs out|running out|will last|stock last|it last|they last|lasts|khatam|finish|finishes|will finish|be over) |\blast $/.test(low)) Q.ask = { kind: 'runout' };
     if(!Q.ask && / (run out date|runout date|stock out date) /.test(low)) Q.ask = { kind: 'runout' };
     if(!Q.ask && / (growth|grew|grow|yoy|y o y|year on year|like for like|lfl|than last year|last year se|vs ly|versus ly) /.test(low)) Q.ask = { kind: 'growth' };
     if(!Q.ask && / (by month|monthly|month wise|month on month|monthwise|per month|trend|mahine wise|mahina wise|over time) /.test(low)) Q.ask = { kind: 'month' };
     if(!Q.ask && / (how many|kitne|kitni|number of|count of|count|no of) /.test(low)) Q.ask = { kind: 'count' };
     if(!Q.ask && / (how much|total|sum of|sum|kitna|overall|what is|whats|what s|batao|tell me) /.test(low)) Q.ask = { kind: 'total' };
-    if(!Q.ask && /\?\s*$/.test(String(text))) Q.ask = { kind: 'total' };
+    if(!Q.ask && (/\?\s*$/.test(String(text)) || mean || askLead)) Q.ask = { kind: 'total' };
+    if(mean && Q.ask.kind === 'total') Q.ask.mean = true;
     T.forEach((t, j) => { if(t.k === 'fill' && t.raw === 'wise') use(j); });
     // 3. pages, groups, consignment, fixed meanings
     T.forEach((t, j) => {
