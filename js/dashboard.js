@@ -513,7 +513,8 @@ function dashGrnMove(it){
     mrg: yearSaleMargin(it['Item Code'], REPORT_MONTH.year), mrgPrev: yearSaleMargin(it['Item Code'], REPORT_MONTH.year - 1),
   };
 }
-function dashCompute(){
+// inItem / inLine (smart search's results page, 24-Dec-2026): its own item set instead of the dashboard's filters
+function dashCompute(inItem = it => dashItemInScope(it), inLine = l => dashLineInScope(l)){
   const W = dashWindows();
   const vendorName = {};
   ITEMS.forEach(it => { vendorName[it['Vendor Code']] = it['Vendor Name']; });
@@ -523,7 +524,7 @@ function dashCompute(){
     monthTotals: MONTH_WINDOW.map(() => 0),
   };
   ITEMS.forEach(it => {
-    if(!dashItemInScope(it)) return;
+    if(!inItem(it)) return;
     R.items++;
     const sohRaw = Number(it['SOH']) || 0, soh = Math.max(0, sohRaw), po = Number(it['PO-Qty']) || 0;
     const cost = Number(it['L-Cost (Aed)']) || 0;
@@ -574,7 +575,7 @@ function dashCompute(){
   });
   // Sales of items not in ITEMS (dropped by the stock logic): sales only.
   SALES_ONLY_ITEMS.forEach(it => {
-    if(!dashItemInScope(it)) return;
+    if(!inItem(it)) return;
     const s3 = unitsIn(it, W.rate), p3 = unitsIn(it, W.prior);
     R.sold3 += s3; R.prior3 += p3;
     MONTH_WINDOW.forEach((w, i) => { R.monthTotals[i] += unitsIn(it, [w]); });
@@ -610,7 +611,7 @@ function dashCompute(){
 
   // open purchase orders in scope, grouped by PO
   const asOf = DATA_AS_OF, groups = {};
-  PO_LINES.filter(l => !poCancelled(l[0]) && dashLineInScope(l)).forEach(l => {
+  PO_LINES.filter(l => !poCancelled(l[0]) && inLine(l)).forEach(l => {
     const g = groups[l[0]] = groups[l[0]] || { po: l[0], vendor: l[5], eta: l[4], units: 0, lines: 0, codes: new Set() };
     g.units += l[3]; g.lines++; g.codes.add(l[1]); if(l[4] < g.eta) g.eta = l[4];
   });

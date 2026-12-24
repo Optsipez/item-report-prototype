@@ -117,7 +117,7 @@
   });
 
   /* ---- keep everything in step with the page showing (app.js setView calls this) ---- */
-  const CRUMB_EXTRA = { po: ['navPOData', 'PO'] };
+  const CRUMB_EXTRA = { po: ['navPOData', 'PO'], results: ['navAll', 'Search results'] };
   window.navSync = function(view){
     const btns = pageBtns();
     // groups with nothing switched on for this person drop out

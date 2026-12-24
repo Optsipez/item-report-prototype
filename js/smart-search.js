@@ -139,7 +139,7 @@
   put('sold in|sales in|sale in', { k: 'field', f: 'YTD Sold', verb: true });
   put('received in|arrived|arrived in|came|came in|aaya|aaye|grn|lrcv|lrcv date|received on|stock in|stocked|receipt', { k: 'recv' });
   // words that carry no meaning here
-  put('but|yet|though|whereas|while|however|show|me|give|get|find|list|display|see|view|open|want|need|please|pls|plz|kindly|all|every|any|the|a|an|of|for|with|where|which|that|whose|who|those|these|there|here|is|are|was|were|be|been|has|have|having|had|do|does|did|can|could|would|should|will|i|we|you|my|our|your|us|it|its|in|on|at|than|then|also|too|just|only|item|items|product|thing|things|stuff|one|ones|line|lines|what|how|many|much|number|count|total|quantity|nos|hai|hain|ho|tha|thi|the|ka|ki|ke|ko|wala|wali|wale|jo|jinka|jinki|jinke|jiska|jiski|jiske|unka|unki|sab|sabhi|saare|sare|mujhe|hume|dikhao|dikha|dikhado|batao|bata|do|de|dedo|chahiye|kitne|kitna|kitni|kaun|konse|kaunse|kon|aur|ya|or|mein|me|main|par|pe|wo|ye|yeh|ab|abhi|tell|which ones|whats|what is|list of|show me|give me|let me see|currently|current|right|still|being|each|per|so|far|like|such|as|about|around|approx|approximately|nearly|almost|level|levels|value|values|figure|data|report|wise|vala|vali|wale items|are there|is there|do we have|we have|have we', { k: 'fill' });
+  put('but|yet|though|whereas|while|however|show|me|give|get|find|list|display|see|view|open|want|need|please|pls|plz|kindly|all|every|any|the|a|an|of|for|with|where|which|that|whose|who|those|these|there|here|is|are|was|were|be|been|has|have|having|had|do|does|did|can|could|would|should|will|i|we|you|my|our|your|us|it|its|in|on|at|than|then|also|too|just|only|item|items|product|thing|things|stuff|one|ones|line|lines|what|how|many|much|number|count|total|quantity|nos|hai|hain|ho|tha|thi|the|ka|ki|ke|ko|wala|wali|wale|jo|jinka|jinki|jinke|jiska|jiski|jiske|unka|unki|sab|sabhi|saare|sare|mujhe|hume|dikhao|dikha|dikhado|batao|bata|do|de|dedo|chahiye|kitne|kitna|kitni|kaun|konse|kaunse|kon|aur|ya|or|mein|me|main|par|pe|wo|ye|yeh|ab|abhi|tell|which ones|whats|what is|list of|show me|give me|let me see|currently|current|right|still|being|each|per|so|far|like|such|as|about|around|approx|approximately|nearly|almost|level|levels|value|values|figure|data|report|wise|vala|vali|wale items|are there|sa|wise|is there|do we have|we have|have we', { k: 'fill' });
 
   /* ---------- names from the data (built on first use) ---------- */
   let D = null;
@@ -208,7 +208,7 @@
   const SOFT = new Set(['fill', 'unit']);
   function parse(text){
     data();
-    const Q = { view: null, dims: {}, conds: [], sort: null, top: 0, window: null, dates: null, cons: null, grp: null, items: [], desc: [], noSaleSince: null, read: [], notes: [], skipped: [], fixed: [] };
+    const Q = { text: String(text).trim(), view: null, dims: {}, conds: [], sort: null, top: 0, window: null, dates: null, cons: null, grp: null, items: [], desc: [], noSaleSince: null, read: [], notes: [], skipped: [], fixed: [] };
     const raw = words(text);
     const T = [];
     // 1. words -> tokens, longest phrase first
@@ -254,7 +254,21 @@
     const monDate = t => { let y = t.y; if(y == null){ y = REPORT_MONTH.year; if(t.m > REPORT_MONTH.month) y--; } return { from: new Date(y, t.m, 1), to: new Date(y, t.m + 1, 0) }; };
     const winIdx = (y, m) => MONTH_WINDOW.findIndex(w => w.year === y && w.m === m);
 
-    // 2. pages, groups, consignment, fixed meanings
+    // 2. questions: "how many", "total stock", "which vendor sells most", "vendor wise", "by month"
+    const low = ' ' + raw.join(' ') + ' ';
+    const WHICH = /^(which|kaunsa|konsa|kaun|kon|kaunse|konse|kis|what|top|best)$/;
+    T.forEach((t, j) => {
+      if(t.k !== 'cue' || (t.d === 'item' && !WHICH.test(at(j - 1).raw || ''))) return;
+      const nx = at(j + 1), pv = at(j - 1);
+      if(WHICH.test(pv.raw || '') && !(nx.k === 'vendor' || nx.k === 'num')){ Q.ask = { kind: 'which', dim: t.d }; use(j); }
+      else if(nx.raw === 'wise' || pv.k === 'by' || pv.raw === 'per' || /^(breakdown|split)$/.test(pv.raw || '')){ Q.ask = { kind: 'by', dim: t.d }; use(j); if(nx.raw === 'wise') use(j + 1); if(pv.k === 'by' || pv.raw === 'per') use(j - 1); }
+    });
+    if(!Q.ask && / (by month|monthly|month wise|month on month|monthwise|per month|trend|mahine wise|mahina wise|over time) /.test(low)) Q.ask = { kind: 'month' };
+    if(!Q.ask && / (how many|kitne|kitni|number of|count of|count|no of) /.test(low)) Q.ask = { kind: 'count' };
+    if(!Q.ask && / (how much|total|sum of|sum|kitna|overall|what is|whats|what s|batao|tell me) /.test(low)) Q.ask = { kind: 'total' };
+    if(!Q.ask && /\?\s*$/.test(String(text))) Q.ask = { kind: 'total' };
+    T.forEach((t, j) => { if(t.k === 'fill' && t.raw === 'wise') use(j); });
+    // 3. pages, groups, consignment, fixed meanings
     T.forEach((t, j) => {
       if(t.k === 'page'){ Q.view = Q.view && Q.view !== 'all' && t.v === 'all' ? Q.view : t.v; use(j); }
       else if(t.k === 'grp'){ Q.grp = t.v; use(j); }
@@ -298,6 +312,7 @@
         if(!f && t.k === 'sort' && T[j - 1] && T[j - 1].k === 'field' && !T[j - 1].used){ f = T[j - 1].f; use(j - 1); }
         if(t.k === 'sort' && !n && !f && at(j + 1).k !== 'dim' && at(j + 1).k !== 'word') return;   // "top" alone: leave it
         use(j);
+        if(f) Q.lastField = f;
         f = f || 'YTD Sold';
         Q.sort = [f, dir || 'desc'];
         if(n) Q.top = Math.round(n);
@@ -443,7 +458,7 @@
         if(h){ use(j); h.forEach(v => addDim(cue, v)); keep(j); continue; }
       }
       if(t.k === 'field'){
-        use(j);
+        use(j); Q.lastField = t.f;
         if(neg){ addCond(t.f, { to: 0 }, 'No ' + FLABEL[t.f]); Q.read.push('No ' + FLABEL[t.f]); }
         else if(t.f === 'YTD Sold' && /^(sold|selling|sell|bika|sold in|sales in|sale in)$/.test(t.raw)){ if(!Q.dates) addCond('YTD Sold', { from: 0, fx: true }); }
         else if(t.f === '__totalRcvd' && Q.dates){}   // "received since October": the dates say it
@@ -526,10 +541,10 @@
 
   function run(Q){
     const notes = Q.notes.slice();
-    let view = Q.view || 'all';
+    let view = Q.view || (canSeeAcc('all') ? 'results' : 'all');   // no page named: the results page for the sentence (24-Dec-2026)
     const items = Q.dims.item ? pick('item', Q.dims.item) : [];
-    const onlyItem = items.length === 1 && Object.keys(Q.dims).length === 1 && !Q.conds.length && !Q.dates && !Q.desc.length;
-    if((view === 'lookup' && items.length) || (onlyItem && view === 'all')){
+    const onlyItem = items.length === 1 && Object.keys(Q.dims).length === 1 && !Q.conds.length && !Q.dates && !Q.desc.length && !Q.ask;
+    if((view === 'lookup' && items.length) || (onlyItem && (view === 'all' || view === 'results'))){
       navigate('item=' + encodeURIComponent(items[0]));
       if(items.length > 1) notes.push('Item Lookup shows one item at a time: opened ' + items[0] + '.');
       return done(notes);
@@ -537,6 +552,7 @@
     if((view === 'cpcfix' && !canSeeCpcFix()) || view === 'lookup') view = 'all';
     const accKey = view === 'gallery' ? 'gallery' : view;
     if(typeof canSeeAcc === 'function' && !canSeeAcc(accKey)){ notes.push('That page is switched off for you; showing All Products.'); view = 'all'; }
+    if(view === 'results'){ window.smartSearch.last = { text: Q.text, Q }; try { sessionStorage.setItem('ii.lastSearch', Q.text); } catch(e){} navigate('results'); return done(notes); }
     if(view === 'all' || view === 'gallery') runGrid(Q, notes);
     else runScope(Q, view, notes);
     navigate(HASH[view]);
@@ -630,5 +646,5 @@
     if(left.length) notes.push('This page can’t use: ' + left.join('; ') + '. Leave the page name out to see them on All Products.');
   }
 
-  window.smartSearch = { parse, run, esc };
+  window.smartSearch = { parse, run, esc, apply: runGrid, fieldLabel, condText, dimLabel: d => DIM_LABEL[d], valLabel: (d, v) => (data(), D.label[d + v] || v), dimVal, RAW };
 })();

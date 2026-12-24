@@ -771,7 +771,8 @@ function setView(view){
   navGallery.classList.toggle('active', isGal);
   viewGallery.classList.toggle('active', isGal);
   if(!isGal) document.getElementById('galGrid').textContent = '';   // thousands of cards; drawn again on every visit
-  const isLookup = view === 'lookup', isDash = view === 'dashboard', isAll = view === 'all', isTrip = view === 'trip', isPO = view === 'po', isPOData = view === 'podata', isSim = view === 'simpim', isSales = view === 'sales', isCompare = view === 'compare', isOpt = view === 'options', isCpc = view === 'cpcfix', isSsum = view === 'salessum', isRev = view === 'review', isRanges = view === 'ranges';
+  const isLookup = view === 'lookup', isDash = view === 'dashboard', isAll = view === 'all', isTrip = view === 'trip', isPO = view === 'po', isPOData = view === 'podata', isSim = view === 'simpim', isSales = view === 'sales', isCompare = view === 'compare', isOpt = view === 'options', isCpc = view === 'cpcfix', isSsum = view === 'salessum', isRev = view === 'review', isRanges = view === 'ranges', isRes = view === 'results';
+  document.getElementById('viewResults').classList.toggle('active', isRes);
   document.getElementById('navRanges').classList.toggle('active', isRanges);
   document.getElementById('viewRanges').classList.toggle('active', isRanges);
   document.getElementById('navReview').classList.toggle('active', isRev);
@@ -807,13 +808,13 @@ function setView(view){
   // The dashboard (and Trip Requirement / PO Detail / PO Data, same
   // single-column layout) is full-width: no filter rail, no rail-sized
   // left margin.
-  document.body.classList.toggle('view-dashboard', isDash || isLookup || isTrip || isPO || isPOData || isSim || isSales || isCompare || isOpt || isCpc || isSsum || isRev || isRanges);
+  document.body.classList.toggle('view-dashboard', isDash || isLookup || isTrip || isPO || isPOData || isSim || isSales || isCompare || isOpt || isCpc || isSsum || isRev || isRanges || isRes);
   // .main's left padding is trimmed to 22px (not the usual 32px) specifically
   // for the grid's frozen columns (see the comment on .main in styles.css) —
   // Item Lookup has no such column to align with, so that tight padding just
   // read as its title/text crowding the rail's edge. .flush restores the
   // fuller padding for this view only, leaving the grid's alignment alone.
-  document.querySelector('.main').classList.toggle('flush', isGal || isLookup || isDash || isTrip || isPO || isPOData || isSim || isSales || isCompare || isOpt || isCpc || isSsum || isRev || isRanges);
+  document.querySelector('.main').classList.toggle('flush', isGal || isLookup || isDash || isTrip || isPO || isPOData || isSim || isSales || isCompare || isOpt || isCpc || isSsum || isRev || isRanges || isRes);
   if(isAll || isGal) renderGrid();
   if(isTrip) renderTrip();
   if(typeof syncTopbarWidth === 'function') syncTopbarWidth();
@@ -888,6 +889,7 @@ function routeFromHash(){
   if(h === 'salessum') return { view: 'salessum' };
   if(h === 'review') return { view: 'review' };
   if(h === 'ranges') return { view: 'ranges' };
+  if(h === 'results') return { view: 'results' };
   // No hash = a fresh visit or a just-signed-in user: land on the dashboard.
   if(h === '' || h === 'dashboard') return { view: 'dashboard' };
   return { view: 'all' };
@@ -907,6 +909,10 @@ function applyRoute(route){
   if(route.view === 'ranges'){
     renderRangeNames();
     setView('ranges');
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+  } else if(route.view === 'results'){
+    setView('results');
+    renderSearchResults();
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
   } else if(route.view === 'review'){
     renderProductReview();
