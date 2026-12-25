@@ -129,7 +129,7 @@ def store_sales(D, item_codes, first, ly=None):
     for key, a in lagg.items():
         q, cost, net = xl_round(a[0]), xl_round(a[1], 2), xl_round(a[2], 2)
         if q or cost or net: lyt[key[0]] += [key[1], q, cost, net]
-    return list(stores), out, lyt
+    return sorted(stores, key=stores.get), out, lyt   # by index: dict order is only promised from Python 3.7
 
 def dept_store_months(D, ly=None):
     """Sales per department x store x month, every line on the Sales sheets: the Sales Dashboard's data.
