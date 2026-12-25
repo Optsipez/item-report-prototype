@@ -101,6 +101,36 @@ def sales_files(name, last_month, asof, cons_items, sv, ly_to, sv_ly):
       '   Empty when the latest month is complete. */\n'
       'const SALES_VALUES_LYTD = ' + dump(sv_ly) + ';\n'}
 
+def store_sales(D, item_codes, first, ly=None):
+    """Search results' net sales and margin at a store (25-Dec-2026): per sold item x store x month, from January of
+    `first` (last year: growth and the 13-month window need no more; one year is about 5.7 MB).
+    -> (store codes, item -> flat [store, monthIdx, qty, cost, net, ...], item -> flat [store, qty, cost, net, ...] for
+    last year to the day, see till_day). store = index into the codes; -1 - index for consignment lines. Groups whose
+    sales and returns cancel to nothing are left out."""
+    stores, m0 = {}, (first - 2024) * 12
+    agg, lagg = (collections.defaultdict(lambda: [0.0, 0.0, 0.0]) for _ in range(2))   # qty, cost, net
+    for y in sales_years(D):
+        if int(y) < first: continue
+        ix, rows = sheet(D, 'Sales ' + y)
+        for r in rows:
+            c = s(r[ix['Item No']])
+            if not c or c not in item_codes: continue
+            ym = (int(s(r[ix['Year Name']])) - 2024) * 12 + MON.index(s(r[ix['Month Name']]))
+            if ym < m0: continue
+            k, st = aed(r, ix), stores.setdefault(s(r[ix['Store No']]), len(stores))
+            if s(r[ix['Cons. Status']]).lower() == 'yes': st = -1 - st
+            f = (num(r[ix['Tot Sold Quantity']]), num(r[ix['Tot Sales Cost']]) * k, num(r[ix['Tot NET']]) * k)
+            for a in [agg[(c, st, ym)]] + ([lagg[(c, st)]] if till_day(r, ix, ly) else []):
+                for i, v in enumerate(f): a[i] += v
+    out, lyt = collections.defaultdict(list), collections.defaultdict(list)
+    for key, a in agg.items():
+        q, cost, net = xl_round(a[0]), xl_round(a[1], 2), xl_round(a[2], 2)
+        if q or cost or net: out[key[0]] += [key[1], key[2], q, cost, net]
+    for key, a in lagg.items():
+        q, cost, net = xl_round(a[0]), xl_round(a[1], 2), xl_round(a[2], 2)
+        if q or cost or net: lyt[key[0]] += [key[1], q, cost, net]
+    return list(stores), out, lyt
+
 def dept_store_months(D, ly=None):
     """Sales per department x store x month, every line on the Sales sheets: the Sales Dashboard's data.
     Also -> [dept, store, ...same figures] for last year to the day (see till_day)."""

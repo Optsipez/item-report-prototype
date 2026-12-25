@@ -27,6 +27,7 @@ js/sales-dept.js
 js/sales-only.js
 js/item-attrs.js
 js/img-index.js
+js/store-sales.js
 oc/js/*.js
 !oc/js/keep.js
 refresh-log.json

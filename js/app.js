@@ -890,6 +890,7 @@ function routeFromHash(){
   if(h === 'review') return { view: 'review' };
   if(h === 'ranges') return { view: 'ranges' };
   if(h === 'results') return { view: 'results' };
+  if(h.indexOf('results=') === 0) return { view: 'results', q: h.slice(8) };   // a shared search: the sentence itself
   // No hash = a fresh visit or a just-signed-in user: land on the dashboard.
   if(h === '' || h === 'dashboard') return { view: 'dashboard' };
   return { view: 'all' };
@@ -898,7 +899,7 @@ function routeFromHash(){
 function applyRoute(route){
   // Page Access: a sheet (or the PO page) switched off for this person goes to the first one they may see
   if(typeof canSeeAcc === 'function' && CURRENT_ROLE && CURRENT_ROLE !== 'admin'){
-    const k = route.view === 'po' ? 'podata' : route.view;
+    const k = route.view === 'po' ? 'podata' : route.view === 'results' ? 'all' : route.view;   // the results page is All Products' items
     if(!canSeeAcc(k) || (route.view === 'po' && !canSeeAcc('podata.po'))){
       const to = route.view === 'po' && canSeeAcc('podata') ? 'podata' : accFirstPage();
       if(to){ navigate(to === 'all' ? 'products' : to === 'gallery' ? 'pictures' : to); return; }
@@ -912,7 +913,7 @@ function applyRoute(route){
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
   } else if(route.view === 'results'){
     setView('results');
-    renderSearchResults();
+    if(typeof renderSearchResults === 'function') renderSearchResults(route.q);   // else search-results.js draws it once it loads (a link opened cold)
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
   } else if(route.view === 'review'){
     renderProductReview();
@@ -1364,7 +1365,7 @@ function branchWeeklyItem(item, branchCode){
 
 /* Data files only some pages use (LATER in index.html), fetched the first time they are needed.
    true: it is here. Else it is fetched and done(ok) runs when it lands (only the last done asked for). */
-const LATER_IN = { branch: () => typeof BRANCH_MONTHLY_SOLD_BY_ITEM !== 'undefined', weekly: () => typeof WEEKLY_SOLD_BY_ITEM !== 'undefined', sales: () => typeof SALES_VALUES !== 'undefined' };
+const LATER_IN = { branch: () => typeof BRANCH_MONTHLY_SOLD_BY_ITEM !== 'undefined', weekly: () => typeof WEEKLY_SOLD_BY_ITEM !== 'undefined', sales: () => typeof SALES_VALUES !== 'undefined', store: () => typeof STORE_SALES !== 'undefined' };
 const laterWait = {};
 function needData(k, done){
   if(LATER_IN[k]()) return true;
@@ -1389,7 +1390,7 @@ function salesReady(root, draw){
 }
 // once the page is up and quiet, bring them into the browser's cache, unread, so the first use is quick
 if(!ADMIN_LITE) window.addEventListener('load', () => setTimeout(() => Object.entries(LATER).forEach(([k, f]) => {
-  if(LATER_IN[k]() || laterWait[k]) return;
+  if(LATER_IN[k]() || laterWait[k] || k === 'store') return;   // store sales: only for searches that name a store or ask why
   const l = document.createElement('link'); l.rel = 'prefetch'; l.as = 'script'; l.href = (IS_OC ? 'oc/' : '') + f; document.head.appendChild(l); }), 4000));
 
 let weekModalReturn = null;

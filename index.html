@@ -581,7 +581,7 @@ if(ADMIN_LITE) document.write('<script>var BRANCH_MONTHLY_SOLD_BY_ITEM = {}, WEE
 loadData(['js/data.js?v=202612210922']);
 /* Fetched only when needed (21-Dec-2026, needData in app.js): store sales by month (Item Lookup), weekly sales
    (the weekly pop-up) and the sales history (salesReady in app.js). auto_refresh.py stamps their ?v= here like the others. */
-var LATER = { branch: 'js/branch-monthly.js?v=202612210922', weekly: 'js/sales-weekly.js?v=202612210922', sales: 'js/sales-values.js?v=202612210922' };
+var LATER = { branch: 'js/branch-monthly.js?v=202612210922', weekly: 'js/sales-weekly.js?v=202612210922', sales: 'js/sales-values.js?v=202612210922', store: 'js/store-sales.js?v=202612210922' };
 document.write('<script src="po-data.php' + (IS_OC ? '?biz=oc' : '') + '"><\/script>');   // the admin's last PO upload if newer (po-upload.php)
 </script>
 <script>if(typeof PO_LINES === 'undefined') loadData(['js/po-data.js?v=202612210922']);</script>

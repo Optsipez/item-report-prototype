@@ -238,7 +238,7 @@
   put('export|download|excel|xlsx|xls|in excel|to excel|as excel|excel file|excel sheet', { k: 'export' });
   put('clear|reset|clear all|clear filters|reset filters|remove filters|remove all filters|start over|start again|clear search|reset all', { k: 'clear' });
   // words that carry no meaning here
-  put('but|yet|though|whereas|while|however|show|me|give|get|find|list|display|see|view|open|want|need|please|pls|plz|kindly|all|every|any|the|a|an|of|for|with|where|which|that|whose|who|those|these|there|here|is|are|was|were|be|been|has|have|having|had|do|does|did|can|could|would|should|will|i|we|you|my|our|your|us|it|its|in|on|at|than|then|also|too|just|only|item|items|product|thing|things|stuff|one|ones|line|lines|what|how|many|much|number|count|total|quantity|nos|hai|hain|ho|tha|thi|the|ka|ki|ke|ko|wala|wali|wale|jo|jinka|jinki|jinke|jiska|jiski|jiske|unka|unki|sab|sabhi|saare|sare|mujhe|hume|dikhao|dikha|dikhado|batao|bata|do|de|dedo|chahiye|kitne|kitna|kitni|kaun|konse|kaunse|kon|aur|ya|or|mein|me|main|par|pe|wo|ye|yeh|ab|abhi|tell|which ones|whats|what is|list of|show me|give me|let me see|currently|current|right|still|being|each|per|so|far|like|such|as|about|around|approx|approximately|nearly|almost|level|levels|value|values|figure|data|report|wise|vala|vali|wale items|are there|sa|wise|is there|do we have|we have|have we|when|kab|long|last till|go|going|get|will be|by when|growth|grew|grow|yoy|y o y|year on year|like for like|lfl|monthly|trend|month wise|monthwise|month on month|mahine wise|mahina wise|over time|breakdown|split', { k: 'fill' });   // question words: the questions step reads them from the sentence
+  put('but|yet|though|whereas|while|however|show|me|give|get|find|list|display|see|view|open|want|need|please|pls|plz|kindly|all|every|any|the|a|an|of|for|with|where|which|that|whose|who|those|these|there|here|is|are|was|were|be|been|has|have|having|had|do|does|did|can|could|would|should|will|i|we|you|my|our|your|us|it|its|in|on|at|than|then|also|too|just|only|item|items|product|thing|things|stuff|one|ones|line|lines|what|how|many|much|number|count|total|quantity|nos|hai|hain|ho|tha|thi|the|ka|ki|ke|ko|wala|wali|wale|jo|jinka|jinki|jinke|jiska|jiski|jiske|unka|unki|sab|sabhi|saare|sare|mujhe|hume|dikhao|dikha|dikhado|batao|bata|do|de|dedo|chahiye|kitne|kitna|kitni|kaun|konse|kaunse|kon|aur|ya|or|mein|me|main|par|pe|wo|ye|yeh|ab|abhi|tell|which ones|whats|what is|list of|show me|give me|let me see|currently|current|right|still|being|each|per|so|far|like|such|as|about|around|approx|approximately|nearly|almost|level|levels|value|values|figure|data|report|wise|vala|vali|wale items|are there|sa|wise|is there|do we have|we have|have we|when|kab|long|last till|go|going|get|will be|by when|growth|grew|grow|yoy|y o y|year on year|like for like|lfl|monthly|trend|month wise|monthwise|month on month|mahine wise|mahina wise|over time|breakdown|split|why|kyun|kyon|kyu|reason|reasons|explain|happened|drove|driven|driving|down|up|drop|dropped|fell|fall|falls|fallen|rose|went|increase|increased|decrease|decreased|decline|declined|change|changed|gire|gira|giri|gir|ghati|ghate|badhi|badhe|badha|hui|hua|hue|gaya|gayi|gaye', { k: 'fill' });   // question words: the questions step reads them from the sentence
 
   /* ---------- names from the data (built on first use) ---------- */
   let D = null;
@@ -355,10 +355,15 @@
   /* ---------- parse ---------- */
   const VS_RE = /^(.*?\S)\s+(?:vs\.?|versus|v\/s|compared\s+(?:to|with)|against|muqabla|mukabla|banam)\s+(\S.*)$/i;
   const CMP_RE = /^compare\s+(.+?)\s+(?:with|and|to|against)\s+(.+)$/i;
+  // "why did dalma sell less than barsha", "why did beds sell more in october than september": a why's "than" is a "vs"
+  // ("than last year" and "than 35" stay in the sentence)
+  const WHY_THAN_RE = /^(.*?\S)\s+than\s+(?!(?:the\s+)?(?:last|previous|pichle|pichla)\s+(?:year|saal)\b|ly\b|\d)(\S.*)$/i;
   function parse(text){
     text = String(text == null ? '' : text);
     const s = text.trim(), m = CMP_RE.exec(s) || VS_RE.exec(s);
-    return m && !/^compare(\s+page)?$/i.test(s) ? parseVs(s, m[1], m[2]) : parseOne(text);
+    if(m && !/^compare(\s+page)?$/i.test(s)) return parseVs(s, m[1], m[2]);
+    const w = WHY_THAN_RE.exec(s), a = w && parseOne(w[1]);
+    return a && a.ask && a.ask.kind === 'why' ? parseVs(s, w[1], w[2]) : parseOne(text);
   }
   const RN_RES = [   // Range Name Checker: "is zindy taken", "check range name zindy", "range zindy available"
     /^(?:is|are)\s+(?:the\s+)?(?:range\s+name\s+|range\s+|name\s+)?(.+?)\s+(?:already\s+)?(?:taken|claimed|booked|used|in use)(?:\s+(?:already|or not|yet))?$/,
@@ -459,6 +464,19 @@
     if(!Q.ask && /^ (which|what|whats|kaunsa|konsa) /.test(low) && T.some(t => t.k === 'state' && t.sort) && !T.some(t => t.k === 'cue')) Q.ask = { kind: 'which', dim: 'item' };   // "which sofa is the cheapest"
     if(!Q.ask && / (when|kab|how long|kitne din|kitne mahine|till when|by when) /.test(low) && / (run out|runs out|running out|will last|stock last|it last|they last|lasts|khatam|finish|finishes|will finish|be over) |\blast $/.test(low)) Q.ask = { kind: 'runout' };
     if(!Q.ask && / (run out date|runout date|stock out date) /.test(low)) Q.ask = { kind: 'runout' };
+    // "why are sofa sales down": what the change in net sales is made of (a why with no sales or change word, "why is V1892
+    // out of stock", stays a plain search, as does a change in stock or price: "why is stock low"); "than last year" is
+    // like for like, not 2025's months. The change words are the question's, not filters ("falling", "slow", "less")
+    const CHG = / (down|up|drop|dropped|dropping|fell|fall|falling|rose|rise|rising|grew|grow|growing|growth|decline|declined|declining|increase|increased|decrease|decreased|lower|higher|less|low|high|kam|zyada|slow|slower|weak|weaker|bad|poor|better|worse|change|changed|gire|gira|giri|ghati|ghate|badhi|badhe|badha) /;
+    const saleW = / (sales?|sold|sell|sells|selling|revenue|turnover|business|margin) /.test(low);
+    if(!Q.ask && / (why|kyun|kyon|kyu|reason|reasons|explain|what happened|what drove) /.test(low) && (saleW || CHG.test(low))){
+      if(saleW || !/ (stock|stocks|soh|inventory|qty|quantity|pcs|pieces|order|orders|po|pos|cover|price|prices|cost|costs|fob|discount|discounts|maal) /.test(low)){
+        Q.ask = { kind: 'why' };
+        T.forEach((t, j) => { if(t.k === 'span' && t.rel === 'lasty' && (/(^| )(than|vs|versus|against|on|from|over|to|compared|with)$/.test(at(j - 1).raw || '') || at(j + 1).raw === 'se')){ use(j); if(at(j + 1).raw === 'se') use(j + 1); Q.ask.ly = true; } });
+      }
+      // a why about stock or price stays a plain search, its change words no description words ("why is stock low")
+      T.forEach((t, j) => { if(!t.used && ((t.k === 'op' && !t.post && at(j + 1).k !== 'num') || (Q.ask && t.k === 'state' && (/^(falling|rising)$/.test(t.test || '') || /^Slow sellers/.test(t.read))) || (t.k === 'word' && (CHG.test(' ' + t.raw + ' ') || t.raw === 'more')))) use(j); });
+    }
     if(!Q.ask && / (growth|grew|grow|yoy|y o y|year on year|like for like|lfl|than last year|last year se|vs ly|versus ly) /.test(low)) Q.ask = { kind: 'growth' };
     if(!Q.ask && / (by month|monthly|month wise|month on month|monthwise|per month|trend|mahine wise|mahina wise|over time) /.test(low)) Q.ask = { kind: 'month' };
     if(!Q.ask && / (how many|kitne|kitni|number of|count of|count|no of) /.test(low)) Q.ask = { kind: 'count' };
@@ -738,7 +756,18 @@
     // a total of what sold ("sales of sofas last month") is over every item, returns too: no "sold in it" filter
     // (3 sofas with returns in Nov-26 made it 1,124 against 1,120, 24-Dec-2026)
     if(Q.ask && Q.ask.kind === 'total' && /^(YTD Sold|__ps|__net)$/.test(Q.lastField || '')){ Q.conds = Q.conds.filter(c => !c.auto); if(Q.dates && Q.dates.mode === 'sales' && Q.months) Q.dates = null; }
-    if(Q.ask && Q.ask.kind === 'growth'){ Q.dates = null; delete Q.months; delete Q.weeks; Q.conds = Q.conds.filter(c => !(c.f === '__ps' && c.from === 0 && c.fx && c.to == null)); }
+    // growth and "why" are over every item: an item sold last year and not this year (or held nowhere now) is part of the
+    // change, so a store's own sales say the store, not "in stock or sold there" (25-Dec-2026)
+    if(Q.ask && Q.ask.kind === 'growth'){ Q.dates = null; delete Q.months; delete Q.weeks; Q.conds = Q.conds.filter(c => !(c.f === '__ps' && c.from === 0 && c.fx && c.to == null) && !c.dflt); }
+    if(Q.ask && Q.ask.kind === 'why'){
+      // a period is the sales' ("why are beds down at barsha this year" read as received this year), unless it says received
+      if(Q.dates && !recvCtx){ if(!Q.months) Q.months = monthsBetween(Q.dates.from || new Date(2024, 0, 1), Q.dates.to || new Date()); Q.dates = null; }
+      // "over the last 3 months": the 3 complete months against the 3 before, as the findings' units line; not the stats window
+      if(Q.window && !Q.months){ const n = Q.window === 'all' ? 12 : +Q.window; Q.months = monthsBetween(new Date(REPORT_MONTH.year, REPORT_MONTH.month - n, 1), new Date(REPORT_MONTH.year, REPORT_MONTH.month, 0)); delete Q.window; }
+      if(Q.weeks){ Q.notes.push('Net sales are kept by month: read as this year against the same days last year.'); delete Q.weeks; }
+      Q.conds = Q.conds.filter(c => !c.auto && !c.dflt && !(c.f === 'YTD Sold' && c.from === 0 && c.fx && c.to == null));
+    }
+    if(Q.ask && /^(growth|why)$/.test(Q.ask.kind) && !Q.top && !Q.topPct) Q.sort = null;   // "sales" there is what it is about, not a sort
     Q.recvSaid = recvCtx;
     // names from different levels with no item in common mean either one ("lighting and kids"): say it at the
     // deepest level named, so every page's filters can hold it
@@ -780,6 +809,16 @@
     const per = q => q.dates || q.months || q.weeks, nA = named(A), nB = named(B);
     const isLY = q => !!q.dates && (/^(last year|ly|previous year|pichle saal|pichla saal)$/.test(q.dates.raw) || q.dates.raw === String(REPORT_MONTH.year - 1)) && !nB;
     const isTY = q => !per(q) || (!!q.dates && (/^(this year|is saal|current year)$/.test(q.dates.raw) || q.dates.raw === String(REPORT_MONTH.year)));
+    // "why are sofa sales down vs last year": the why answer, like for like over the months said (else this year).
+    // "why did beds sell more in october than september": those months against the ones said; against nothing named or
+    // dated ("than expected") the why alone; against a name ("than barsha") the side-by-side compare
+    const why = () => { A.text = String(text).trim(); A.notes = A.notes.concat(B.notes); A.skipped = A.skipped.concat(B.skipped); A.useful = true; return A; };
+    if(A.ask && A.ask.kind === 'why' && isLY(B)){ A.ask.ly = true; return why(); }
+    if(A.ask && A.ask.kind === 'why' && !nB){
+      const d = B.dates, mb = B.months || (d && d.from && d.to && monthAligned(d) ? monthsBetween(d.from, d.to) : null);
+      if(A.months && mb) A.ask.vs = mb;
+      if(!per(B) || A.ask.vs) return why();
+    }
     if(!nB && nA){ B.dims = JSON.parse(JSON.stringify(A.dims)); B.desc = A.desc.slice(); B.tests = A.tests.slice(); if(A.stores) B.stores = A.stores.slice(); }
     if(!nA && nB){ A.dims = JSON.parse(JSON.stringify(B.dims)); A.desc = B.desc.slice(); A.tests = B.tests.slice(); if(B.stores) A.stores = B.stores.slice(); }
     ['window', 'cons', 'grp'].forEach(k => { if(A[k] == null) A[k] = B[k]; if(B[k] == null) B[k] = A[k]; });
@@ -801,8 +840,8 @@
     const Q = { text: String(text).trim(), view: A.view || B.view || null, vs: { kind, A, B }, dims: {}, conds: [], tests: [], desc: [], read: [], notes: A.notes.concat(B.notes), skipped: A.skipped.concat(B.skipped), fixed: A.fixed.concat(B.fixed), useful: true };
     if(Q.view === 'compare') Q.view = null;
     if(kind === 'growth'){   // "sofas vs last year", "this year vs last year": the growth answer, like for like
-      const G = A; G.ask = { kind: 'growth' }; G.dates = null; delete G.months; delete G.weeks; G.conds = G.conds.filter(c => c.f !== '__ps'); G.text = Q.text;
-      G.read = G.read.filter(r => !/^(Sold|Received) /.test(r)); G.read.unshift('Growth: this year against the same days last year'); G.notes = Q.notes; G.skipped = Q.skipped; G.useful = true; return G;
+      const G = A, gone = G.conds.filter(c => c.f === '__ps' || c.dflt).map(c => condText(c, G)); G.ask = { kind: 'growth' }; G.dates = null; delete G.months; delete G.weeks; G.conds = G.conds.filter(c => c.f !== '__ps' && !c.dflt); G.text = Q.text;
+      G.read = G.read.filter(r => !/^(Sold|Received) /.test(r) && !gone.includes(r)); if(G.stores && !G.read.some(r => /^Store: /.test(r))) G.read.push('Store: ' + G.stores.map(storeName).join(', ')); G.read.unshift('Growth: this year against the same days last year'); G.notes = Q.notes; G.skipped = Q.skipped; G.useful = true; return G;
     }
     // a period said on one side of two names is both sides' ("sofas vs beds last month" read as beds received in November, 24-Dec-2026)
     const perN = kind === 'names' && (per(A) || per(B));
@@ -846,6 +885,7 @@
     if(sortTag) R.push((Q.topPct ? 'Top ' + Q.topPct + '% by ' : Q.top ? 'Top ' + Q.top + ' by ' : Q.conds.some(bySort) ? '' : 'Sorted by ') + fieldLabel(Q.sort[0], Q) + (Q.sort[0] === 'Lrcv Date' ? (Q.sort[1] === 'desc' ? ', newest first' : ', oldest first') : Q.sort[1] === 'desc' ? ', highest first' : ', lowest first'));
     if(Q.export) R.push('Then export to Excel');
     if(Q.clear && R.length === (Q.export ? 1 : 0)) R.push('Clear all filters');
+    if(!R.length && Q.ask && /^(why|growth)$/.test(Q.ask.kind)) R.push('Every item');   // "why are sales down": else the box offered no row to run
     Q.useful = R.length > 0 || !!Q.who;
   }
   const storeName = c => { data(); const n = D.storeName[c]; return n && n !== c ? c + ' (' + n + ')' : c; };
@@ -872,15 +912,19 @@
   /* ---------- figures worked out per item (not grid columns): All Products filters them as a focus ---------- */
   let cur = null;   // the search being applied: its period, weeks and stores
   const winMonths = () => MONTH_WINDOW.slice(-statsWindowMonthCount());
-  let sKey = '', sCache = new Map(), sIdx = null;
+  let sKey = '', sCache = new Map(), sIdx = null, sSt = null;
+  // a store named: net sales and margin there (store-sales.js, from January last year), when its months are all in it
+  const atStores = q => !!(q && q.stores && typeof STORE_SALES !== 'undefined' && (q.months || winMonths()).every(w => (w.year - 2024) * 12 + w.m >= STORE_SALES_FROM));
+  const storeSet = st => new Set(st.map(s => STORE_SALES_STORES.indexOf(s)));
   function salesOf(it){   // net sales and COGS over the sentence's months, else the stats window (margin leaves consignment out)
-    const ms = cur && cur.months || winMonths(), key = ms.map(w => w.year * 12 + w.m).join(',');
-    if(key !== sKey){ sKey = key; sCache = new Map(); sIdx = new Set(ms.map(w => (w.year - 2024) * 12 + w.m)); }
+    const ms = cur && cur.months || winMonths(), st = atStores(cur) ? cur.stores : null, key = ms.map(w => w.year * 12 + w.m).join(',') + (st ? '@' + st.join(',') : '');
+    if(key !== sKey){ sKey = key; sCache = new Map(); sIdx = new Set(ms.map(w => (w.year - 2024) * 12 + w.m)); sSt = st && storeSet(st); }
     const code = it['Item Code'];
     let s = sCache.get(code);
     if(!s){
       s = { net: 0, cogs: 0, nNc: 0, cNc: 0, qty: 0 };
-      ((typeof SALES_VALUES !== 'undefined' && SALES_VALUES[code]) || []).forEach(r => { if(sIdx.has(r[0])){ s.net += r[6]; s.cogs += r[4]; s.qty += r[3]; if(!r[2]){ s.nNc += r[6]; s.cNc += r[4]; } } });
+      if(st){ const v = STORE_SALES[code] || []; for(let i = 0; i < v.length; i += 5){ const c = v[i] < 0; if(sSt.has(c ? -1 - v[i] : v[i]) && sIdx.has(v[i + 1])){ s.net += v[i + 4]; s.cogs += v[i + 3]; s.qty += v[i + 2]; if(!c){ s.nNc += v[i + 4]; s.cNc += v[i + 3]; } } } }
+      else ((typeof SALES_VALUES !== 'undefined' && SALES_VALUES[code]) || []).forEach(r => { if(sIdx.has(r[0])){ s.net += r[6]; s.cogs += r[4]; s.qty += r[3]; if(!r[2]){ s.nNc += r[6]; s.cNc += r[4]; } } });
       sCache.set(code, s);
     }
     return s;
@@ -953,15 +997,17 @@
     const k = new Set();
     [Q].concat(Q.vs ? [Q.vs.A, Q.vs.B] : []).forEach(q => {
       const fs = (q.conds || []).map(c => c.f).concat(q.sort ? [q.sort[0]] : []);
-      if(fs.some(f => f === '__net' || f === '__mrgpct') || (q.ask && q.ask.kind === 'growth') || q.vs) k.add('sales');
+      if(fs.some(f => f === '__net' || f === '__mrgpct') || (q.ask && /^(growth|why)$/.test(q.ask.kind)) || q.vs) k.add('sales');
       if(q.weeks) k.add('weekly');
       if(q.stores || (q.ask && q.ask.dim === 'store')) k.add('branch');
+      if(q.stores || (q.ask && q.ask.kind === 'why')) k.add('store');   // a why without a store still shows the stores' part
     });
-    return [...k].filter(x => !LATER_IN[x]());
+    return [...k].filter(x => !LATER_IN[x]() && !gone.has(x));
   }
-  function ready(Q, cb){
-    const miss = needs(Q); if(!miss.length) return true;
-    let left = miss.length; miss.forEach(x => needData(x, () => { if(--left === 0) cb(); }));
+  const gone = new Set();   // a file the server doesn't have (store-sales.js before its first refresh): the page goes on without it
+  function ready(Q, cb, more){
+    const miss = [...new Set(needs(Q).concat((more || []).filter(x => !LATER_IN[x]() && !gone.has(x))))]; if(!miss.length) return true;
+    let left = miss.length; miss.forEach(x => needData(x, ok => { if(!ok) gone.add(x); if(--left === 0) cb(); }));
     return false;
   }
   const recentKey = () => 'ii.recentSearch.' + (typeof CURRENT_EMPLOYEE_ID !== 'undefined' && CURRENT_EMPLOYEE_ID || '');
@@ -972,6 +1018,7 @@
     let wait;   // the toast goes once the data is in
     if(!ready(Q, () => { if(wait) wait.remove(); run(Q); })){ wait = uiToast('Loading the data this search needs…'); return []; }
     if(Q.text) remember(Q.text);
+    logMiss(Q);
     const notes = Q.notes.slice();
     if(Q.rangeCheck){ navigate('ranges'); checkRange(Q.rangeCheck); return done(notes); }
     let view = Q.view || (canSeeAcc('all') ? 'results' : 'all');   // no page named: the results page for the sentence (24-Dec-2026)
@@ -987,7 +1034,8 @@
     if((view === 'cpcfix' && !canSeeCpcFix()) || view === 'lookup') view = 'all';
     if(typeof canSeeAcc === 'function' && !canSeeAcc(view === 'results' ? 'all' : view)){ notes.push('That page is switched off for you; showing All Products.'); view = 'all'; }
     if(Q.vs && view !== 'results'){ notes.push('Comparisons open on the search results page.'); view = canSeeAcc('all') ? 'results' : 'all'; }
-    if(view === 'results'){ window.smartSearch.last = { text: Q.text, Q }; try { sessionStorage.setItem('ii.lastSearch', Q.text); } catch(e){} navigate('results'); return done(notes); }
+    // the address is the search itself (#results=...): Copy link, Back and a shared link all open it (25-Dec-2026)
+    if(view === 'results'){ window.smartSearch.last = { text: Q.text, Q }; try { sessionStorage.setItem('ii.lastSearch', Q.text); } catch(e){} navigate('results=' + encodeURIComponent(Q.text)); return done(notes); }
     if(view === 'all' || view === 'gallery') runGrid(Q.vs ? Q.vs.A : Q, notes);
     else runScope(Q, view, notes);
     navigate(HASH[view]);
@@ -995,6 +1043,15 @@
     return done(notes);
   }
   function done(notes){ if(notes.length) uiToast(notes.join(' '), 'bad'); return notes; }
+  // words it didn't understand go to the admin's Activity Log, once per sentence a session, so the word list can grow (best effort)
+  function logMiss(Q){
+    if(!Q.skipped.length || !/^https?:$/.test(location.protocol) || typeof ACCESS_URL === 'undefined' || typeof CURRENT_EMPLOYEE_ID === 'undefined' || !CURRENT_EMPLOYEE_ID) return;
+    const t = Q.text.slice(0, 200), k = 'ii.searchMiss';
+    let seen = []; try { seen = JSON.parse(sessionStorage.getItem(k) || '[]'); } catch(e){}
+    if(seen.includes(t)) return;
+    try { sessionStorage.setItem(k, JSON.stringify(seen.concat(t).slice(-50))); } catch(e){}
+    fetch(ACCESS_URL, { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'searchMiss', id: CURRENT_EMPLOYEE_ID, biz: IS_OC ? 'oc' : '2xl', text: t, words: Q.skipped.slice(0, 12) }) }).catch(() => {});
+  }
   function checkRange(name, tries = 0){   // the Range Name Checker, filled in and checked once its list is in
     const inp = document.getElementById('rnName'), b = document.getElementById('rnCheck');
     if(!inp || !b || b.disabled){ if(tries < 40) setTimeout(() => checkRange(name, tries + 1), 250); return; }
@@ -1128,5 +1185,5 @@
   }
 
   window.smartSearch = { parse, run, esc, apply: runGrid, setCur: q => { cur = q; }, ready, value, TEST, TEST_LABEL, salesOf, stockAt, storeLocs, storeName, fieldLabel: (f, Q) => fieldLabel(f, Q), condText: (c, Q) => condText(c, Q), dateText,
-    dimLabel: d => DIM_LABEL[d], valLabel: (d, v) => (data(), D.label[d + v] || v), dimVal, RAW, CALC, UNIT_OF, suggest, didYouMean, recent, ageMonths, winMonths };
+    dimLabel: d => DIM_LABEL[d], valLabel: (d, v) => (data(), D.label[d + v] || v), dimVal, RAW, CALC, UNIT_OF, suggest, didYouMean, recent, ageMonths, winMonths, atStores, storeSet };
 })();

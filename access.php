@@ -25,6 +25,9 @@
 //   POST {"action": "signedin", "id"}      -> records where this sign-in came from
 //   POST {"action": "signinFailed", "id", "why"} -> the browser reports a failed sign-in it
 //        caught itself (sign-in history; server-checked failures are logged on the server)
+//   POST {"action": "searchMiss", "id", "biz", "text", "words": [..]} -> words the Ctrl+K search didn't understand,
+//        for the Activity Log (js/smart-search.js, once per sentence a session; lengths capped; kept in
+//        search-miss.jsonl, read back with ?activity=N)
 //   GET ?signins=N&token=T -> the newest N sign-in attempts (admin pass needed)
 //   POST {"token", "id", "allowed"}     -> switches one person, admin only
 //   POST {"token", "action": "perm", "id", "key": "vendor"|"export"|"fob"|"lcost"|"cogs", "value"} -> sees vendor
@@ -120,6 +123,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     signin_add($id, isset($data['users'][$id]) ? $data['users'][$id]['name'] : '', false, $why, geo($HOME . '/2xlpurchase-geo', $_SERVER['REMOTE_ADDR']), 'browser');
     done(200, array('ok' => true));
   }
+  if ($action === 'searchMiss') {   // unchecked report from the browser, like signinFailed: short strings only
+    $text = isset($in['text']) ? trim((string)$in['text']) : '';
+    $words = isset($in['words']) && is_array($in['words']) ? array_values(array_filter(array_map(function ($w) { return substr(trim((string)$w), 0, 40); }, array_slice($in['words'], 0, 12)), 'strlen')) : array();
+    if ($id === '' || strlen($id) > 40 || $text === '' || !$words) done(400, array('error' => 'Bad request'));
+    jsonl_add(search_miss_file(), array('at' => gmdate('c'), 'by' => 'Search box', 'ip' => isset($_SERVER['REMOTE_ADDR']) ? $_SERVER['REMOTE_ADDR'] : '', 'action' => 'Search words not understood',
+      'target' => $id, 'before' => null, 'after' => array('business' => isset($in['biz']) && $in['biz'] === 'oc' ? 'OC Home' : '2XL Home', 'words' => implode(', ', $words), 'search' => substr($text, 0, 200))));
+    done(200, array('ok' => true));
+  }
   if ($action === 'signedin') {
     if ($id === '') done(400, array('error' => 'Bad request'));
     $g = geo($HOME . '/2xlpurchase-geo', $_SERVER['REMOTE_ADDR']);
@@ -207,7 +218,10 @@ if (isset($_GET['id'])) { $id = norm($_GET['id']); done(200, array_merge(array('
 if (isset($_GET['activity'])) {   // admin only: the newest entries of the activity log
   $pass = isset($_GET['token']) ? hash('sha256', (string)$_GET['token']) : '';
   if ($pass === '' || !isset($data['adminPasses'][$pass]) || $data['adminPasses'][$pass] < time()) done(401, array('error' => 'Your admin sign-in has expired. Log out and sign in again.'));
-  done(200, array('activity' => activity_read(max(1, min(2000, (int)$_GET['activity'])))));
+  $n = max(1, min(2000, (int)$_GET['activity']));
+  $all = array_merge(activity_read($n), jsonl_read(search_miss_file(), $n));   // the newest N of each file, so misses can't hide admin actions
+  usort($all, function ($a, $b) { return strcmp((string)$b['at'], (string)$a['at']); });
+  done(200, array('activity' => $all));
 }
 if (isset($_GET['signins'])) {   // admin only: the newest sign-in attempts
   $pass = isset($_GET['token']) ? hash('sha256', (string)$_GET['token']) : '';

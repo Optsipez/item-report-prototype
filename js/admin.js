@@ -391,8 +391,8 @@ function adminPageAccess(st){
    access.php ?activity=N (admin pass): every admin action, newest first (activity.php on
    the server). Search, a type filter and 50 per page; Page Access keys read as names. */
 let admActF = { q: '', type: '', page: 0 }, admActData = null;
-const ADM_ACT_TYPES = [['', 'Everything'], ['user', 'Users'], ['access', 'Page Access'], ['upload', 'Uploads'], ['range', 'Range names'], ['admin', 'Admin sign-in, password, refresh']];
-const admActType = a => /^Page Access|^Switch /.test(a) ? 'access' : /^Range name/.test(a) ? 'range' : /upload|CDGSP|PO /.test(a) ? 'upload' : /^User |^Sign in|^Password/.test(a) ? 'user' : 'admin';
+const ADM_ACT_TYPES = [['', 'Everything'], ['user', 'Users'], ['access', 'Page Access'], ['upload', 'Uploads'], ['range', 'Range names'], ['search', 'Search: words not understood'], ['admin', 'Admin sign-in, password, refresh']];
+const admActType = a => /^Page Access|^Switch /.test(a) ? 'access' : /^Range name/.test(a) ? 'range' : /^Search /.test(a) ? 'search' : /upload|CDGSP|PO /.test(a) ? 'upload' : /^User |^Sign in|^Password/.test(a) ? 'user' : 'admin';
 // 'all.c.vendorname' -> 'All Products › Vendor Name'
 function admAccLabel(k){
   const P = ACC_TREE.find(p => k === p.k || k.indexOf(p.k + '.') === 0);
@@ -405,7 +405,7 @@ function admActValue(v){
   if(v == null || v === '') return '';
   if(typeof v !== 'object') return admEsc(String(v));
   return Object.entries(v).filter(([, x]) => x != null && x !== '' && !(Array.isArray(x) && !x.length)).map(([k, x]) =>
-    '<span class="adm-act-kv"><em>' + admEsc(({ lines: 'PO lines', pos: 'POs', qty: 'Units', cost: 'PO cost AED', off: 'Switched off in all', name: 'Name', role: 'Role', title: 'Role name', file: 'File' })[k] || k) + '</em> ' + (Array.isArray(x) ? x.map(y => /^[a-z0-9.]+$/.test(y) && y.indexOf('.') > 0 || ACC_TREE.some(P => P.k === y) ? admEsc(admAccLabel(y)) : admEsc(y)).join(', ') : typeof x === 'number' ? admN(x) : admEsc(String(x))) + '</span>').join('');
+    '<span class="adm-act-kv"><em>' + admEsc(({ lines: 'PO lines', pos: 'POs', qty: 'Units', cost: 'PO cost AED', off: 'Switched off in all', name: 'Name', role: 'Role', title: 'Role name', file: 'File', words: 'Not understood', search: 'Search' })[k] || k) + '</em> ' + (Array.isArray(x) ? x.map(y => /^[a-z0-9.]+$/.test(y) && y.indexOf('.') > 0 || ACC_TREE.some(P => P.k === y) ? admEsc(admAccLabel(y)) : admEsc(y)).join(', ') : typeof x === 'number' ? admN(x) : admEsc(String(x))) + '</span>').join('');
 }
 function adminActivityPage(){
   const page = document.getElementById('admPage');
@@ -422,7 +422,7 @@ function adminActivityPage(){
       (!q || [e.action, e.target, who(e.target), e.by, JSON.stringify(e.before), JSON.stringify(e.after)].some(v => String(v || '').toLowerCase().includes(q))));
     const per = 50, pages = Math.max(1, Math.ceil(rows.length / per)); admActF.page = Math.min(admActF.page, pages - 1);
     const shown = rows.slice(admActF.page * per, admActF.page * per + per);
-    const tone = a => /failed|removed|switched off/i.test(a) ? 'bad' : /undone/i.test(a) ? 'warn' : 'good';
+    const tone = a => /failed|removed|switched off/i.test(a) ? 'bad' : /undone|not understood/i.test(a) ? 'warn' : 'good';
     page.innerHTML = '<div class="adm-card"><div class="adm-act-tools"><input type="search" id="admActQ" class="adm-search" placeholder="Search action, person, file or value…" value="' + admEsc(admActF.q) + '" autocomplete="off">' +
         '<select id="admActType" class="adm-select">' + ADM_ACT_TYPES.map(([v, l]) => '<option value="' + v + '"' + (v === admActF.type ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>' +
         '<span class="adm-act-count">' + admN(rows.length) + ' of ' + admN(mineAll.length) + ' entries</span></div>' +

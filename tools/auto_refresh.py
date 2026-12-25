@@ -39,7 +39,7 @@ WINDOWS = ((7 * 60 + 30, 9 * 60), (13 * 60, 14 * 60))   # minutes of the day, bo
 APPDATA = os.path.expanduser('~/2xlpurchase-data')
 REQUEST = os.path.join(APPDATA, 'refresh-request.json')  # written by access.php
 BEAT = os.path.join(APPDATA, 'refresh-pc.json')          # "last checked in", read by the admin console (old name kept)
-DATA_JS = ('data', 'stock-ledger', 'cpc-fix', 'cdgsp', 'branch-monthly', 'sales-weekly', 'po-data', 'lead-times', 'sales-info', 'sales-values', 'sales-dept', 'sales-only', 'item-attrs', 'img-index')
+DATA_JS = ('data', 'stock-ledger', 'cpc-fix', 'cdgsp', 'branch-monthly', 'sales-weekly', 'po-data', 'lead-times', 'sales-info', 'sales-values', 'sales-dept', 'sales-only', 'item-attrs', 'img-index', 'store-sales')
 JS, OC_JS = os.path.join(O.SITE, 'js'), os.path.join(O.OC_SITE, 'oc', 'js')
 PY = sys.executable
 

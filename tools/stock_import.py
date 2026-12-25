@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from stocklogic import evaluate, actions, t, n, xl_round, vendor_currencies, BIZ, STORES, OMAN_WH, OMAN_STORE
 from derive import derive, MON, sheet, qty_col, sales_years, check_sources
 from pologic import status_map, status_sort, logistics, po_line, iso
-from salesval import sales_values, sales_files, dept_store_months, daily_gp, GP_LEAVE_OUT
+from salesval import sales_values, sales_files, dept_store_months, daily_gp, GP_LEAVE_OUT, store_sales
 
 STOCK_PKL, SHEET, SALES_PKL, SRC, OUT, ASOF, STOCK_NAME, SALES_NAME, SALES_ASOF = sys.argv[1:10]
 PO_ASOF = sys.argv[10] if len(sys.argv) > 10 else None   # needed when the sales cache has PO Data + Logistics Status + SetUp
@@ -387,6 +387,22 @@ w('sales-dept.js', '/* =========================================================
   '   Sales Summary\'s GP% = the average of each day\'s 1 - cost / net, as the sales report does. */\n'
   'const SALES_DAY_GP = ' + dump(daily_gp(SA)) + ';\n')
 for f, text in sales_files(SALES_NAME, last_month, SALES_ASOF, cons_items, sv, LY_TO, sv_ly).items(): w(f, text)
+del sv, sv_ly   # the store figures below hold as many groups again: never both at once
+_first = 2024 + last_month // 12 - 1
+_st, _ss, _sl = store_sales(SA, kept | only_codes, _first, LY)
+w('store-sales.js', '/* ============================================================\n'
+  '   SALES BY STORE -- search results\' net sales and margin at a store. From the Sales\n'
+  '   sheets of "' + SALES_NAME + '", every item that sold, months from STORE_SALES_FROM\n'
+  '   (January last year). STORE_SALES: per item a flat [store, monthIdx, qty, cost, net, ...]\n'
+  '   list; store = index into STORE_SALES_STORES, -1 - index for consignment lines (Cons.\n'
+  '   Status = Yes); cost = Tot Sales Cost (COGS), net = Tot NET, MOMAN in AED.\n'
+  '   STORE_SALES_LYTD: the same month last year up to the same day (SALES_LY_TO), per item\n'
+  '   [store, qty, cost, net, ...]; empty when the latest month is complete.\n'
+  '   Built by tools/stock_import.py.\n'
+  '   ============================================================ */\n'
+  'const STORE_SALES_STORES = ' + dump(_st) + ';\nconst STORE_SALES_FROM = ' + str((_first - 2024) * 12) + ';\n'
+  'const STORE_SALES = ' + dump(_ss) + ';\nconst STORE_SALES_LYTD = ' + dump(_sl) + ';\n')
+del _ss, _sl
 if po_built:
     w('po-data.js', '/* ============================================================\n'
       '   OPEN PURCHASE ORDERS -- from the PO Data + Logistics Status sheets of\n'

@@ -22,6 +22,9 @@ function activity_add($action, $target, $before, $after, $by) {
   jsonl_add(activity_file(), array('at' => gmdate('c'), 'by' => $by, 'ip' => isset($_SERVER['REMOTE_ADDR']) ? $_SERVER['REMOTE_ADDR'] : '', 'action' => $action, 'target' => $target, 'before' => $before, 'after' => $after));
 }
 function activity_read($n) { return jsonl_read(activity_file(), $n); }
+// Words the Ctrl+K search didn't understand (25-Dec-2026): reported by the browser unchecked, so a file of their own --
+// a flood of them can't push admin actions out of the activity log's newest 3000 lines. Read back merged with it.
+function search_miss_file() { return dirname(dirname(__DIR__)) . '/2xlpurchase-data/search-miss.jsonl'; }
 
 // Sign-in history (26-Nov-2026): every attempt, kept in 2xlpurchase-data/signin-log.jsonl.
 // $place: [country, region] from geo(), or null. $src: 'server' when the server checked the

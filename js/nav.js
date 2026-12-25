@@ -113,7 +113,8 @@
     const on = list.querySelector('.on'); if(on) on.scrollIntoView({ block: 'nearest' });
   }
   function openSearch(){ if(!CURRENT_ROLE || CURRENT_ROLE === 'admin') return; ov.hidden = false; inp.value = ''; cur = 0; draw(); inp.focus(); }
-  function closeSearch(){ ov.hidden = true; }
+  let stopVoice = () => {};
+  function closeSearch(){ ov.hidden = true; stopVoice(); }
   const fill = t => { inp.value = t; cur = 0; draw(); inp.focus(); };
   function pick(i){ const b = hits[i]; if(!b) return; if(b.again) return fill(b.again); closeSearch(); drawer(false); if(b.smart) smartSearch.run(b.smart); else b.click(); }
   document.getElementById('navSearchBtn').addEventListener('click', openSearch);
@@ -135,6 +136,43 @@
     if((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k'){ e.preventDefault(); ov.hidden ? openSearch() : closeSearch(); }
     else if(e.key === 'Escape'){ if(!ov.hidden) closeSearch(); else if(!pMenu.hidden){ menu(false); pBtn.focus(); } else if(body.classList.contains('nav-open')) drawer(false); }
   });
+
+  /* ---- voice (25-Dec-2026): speech to text on this computer only (user's choice): the browser's own speech pack
+     does it. A browser that can't keep it on the computer (no processLocally) gets no mic, so the sound is never sent
+     to an outside service. What was heard goes into the box and is read as it is typed; Enter runs it. ---- */
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if(SR && typeof SR.available === 'function' && typeof SR.install === 'function' && 'processLocally' in SR.prototype){
+    const mic = document.createElement('button');
+    mic.type = 'button'; mic.className = 'ps-mic'; mic.title = 'Say it: the sound stays on this computer'; mic.setAttribute('aria-label', 'Search by voice'); mic.setAttribute('aria-pressed', 'false');
+    mic.innerHTML = '<svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+    inp.after(mic);
+    let rec = null;
+    stopVoice = () => { if(rec) rec.abort(); };
+    // the first language whose speech pack is on this computer; else offer the download, once asked
+    async function voiceLang(){
+      const st = [];
+      for(const l of ['en-IN', 'en-US']){ let a = 'unavailable'; try { a = await SR.available({ langs: [l], processLocally: true }); } catch(e){} if(a === 'available') return l; st.push([l, a]); }
+      if(st.some(x => x[1] === 'downloading')){ uiToast('The speech pack is still downloading. Press the mic again in a minute.'); return null; }
+      const dl = st.find(x => x[1] === 'downloadable');
+      if(!dl){ mic.remove(); uiToast('Voice search is not available in this browser on this computer.', 'bad'); return null; }
+      if(!(await uiConfirm('Download the speech pack?', 'Voice search needs a one-time download into this browser (about 60 MB). After that, what you say is turned into text on this computer: the sound is never sent anywhere.', { ok: 'Download' }))) return null;
+      uiToast('Downloading the speech pack. Press the mic again once it is ready.');
+      SR.install({ langs: [dl[0]], processLocally: true }).then(ok => ok ? uiToast('Speech pack ready: press the mic and speak.') : uiToast('The speech pack could not be downloaded.', 'bad'), () => uiToast('The speech pack could not be downloaded.', 'bad'));
+      return null;
+    }
+    mic.addEventListener('click', async () => {
+      if(rec){ rec.stop(); return; }
+      const lang = await voiceLang();
+      if(!lang || ov.hidden){ if(!ov.hidden) inp.focus(); return; }
+      const r = rec = new SR(), before = inp.value.trim();
+      r.lang = lang; r.processLocally = true; r.interimResults = true; r.maxAlternatives = 1;
+      r.onresult = e => { inp.value = (before ? before + ' ' : '') + [...e.results].map(x => x[0].transcript).join(' ').trim(); cur = 0; draw(); };
+      r.onerror = e => uiToast(e.error === 'not-allowed' || e.error === 'service-not-allowed' ? 'The microphone is blocked for this site: allow it from the browser’s address bar.' : e.error === 'no-speech' ? 'Nothing heard. Press the mic and speak.' : e.error === 'aborted' ? '' : 'Voice search stopped (' + e.error + ').', 'bad');
+      r.onend = () => { if(rec === r) rec = null; mic.classList.remove('on'); mic.setAttribute('aria-pressed', 'false'); if(!ov.hidden) inp.focus(); };
+      mic.classList.add('on'); mic.setAttribute('aria-pressed', 'true');
+      try { r.start(); } catch(e){ r.onend(); }
+    });
+  }
 
   /* ---- keep everything in step with the page showing (app.js setView calls this) ---- */
   const CRUMB_EXTRA = { po: ['navPOData', 'PO'], results: ['navAll', 'Search results'] };

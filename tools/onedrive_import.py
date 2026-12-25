@@ -261,6 +261,27 @@ def check(stock, sales, new, old):
         woff = [c for c in kept if abs(wsum.get(c, 0) - rt[c]) > 0.5 * rf[c] + 0.01]
         if woff: err.append('weekly sales differ from the raw sales sheets for %d items (e.g. %s)' % (len(woff), woff[:5]))
         else: note.append('weekly sales add up to the raw sales sheets for all %d items' % len(kept))
+    # sales by store (search results) add back up to the raw lines item by item, and to the Sales Dashboard's
+    # stores month by month (each group is rounded to the fils, so a little slack per group)
+    sf = os.path.join(new, 'store-sales.js')
+    if not os.path.exists(sf): err.append('store-sales.js was not built')
+    else:
+        codes, frm = js_const(sf, 'STORE_SALES_STORES'), js_const(sf, 'STORE_SALES_FROM')
+        sq, sg, mine, mg = collections.Counter(), collections.Counter(), collections.defaultdict(lambda: [0.0, 0.0]), collections.Counter()
+        for c, v in js_const(sf, 'STORE_SALES').items():
+            for i in range(0, len(v), 5):
+                st, m = codes[v[i] if v[i] >= 0 else -1 - v[i]], v[i + 1]
+                sq[(c, m)] += v[i + 2]; sg[(c, m)] += 1; a = mine[(st, m)]; a[0] += v[i + 3]; a[1] += v[i + 4]; mg[(st, m)] += 1
+        uoff = [k for k in set(sq) | {k for k in raw if k[1] >= frm} if abs(raw[k] - sq[k]) > (0.5 * sg[k] if frac[k] else 0.01)]
+        dpt = os.path.join(new, 'sales-dept.js')
+        dst, theirs, tg = js_const(dpt, 'SALES_STORES'), collections.defaultdict(lambda: [0.0, 0.0]), collections.Counter()
+        for r in js_const(dpt, 'SALES_DEPT_ROWS'):
+            if r[2] >= frm: a = theirs[(dst[r[1]], r[2])]; a[0] += r[3]; a[1] += r[5]; tg[(dst[r[1]], r[2])] += 1
+        voff = ['%s %s' % (k[0], mlabel(k[1])) for k in set(mine) | set(theirs) if any(abs(mine[k][i] - theirs[k][i]) > 0.005 * (mg[k] + tg[k]) + 0.01 for i in (0, 1))]
+        if uoff: err.append('sales by store: units differ from the raw sales sheets for %d item-months (e.g. %s)' % (len(uoff), sorted(uoff)[:5]))
+        if voff: err.append('sales by store: cost or net differ from the Sales Dashboard\'s stores for %d store-months (e.g. %s)' % (len(voff), sorted(voff)[:5]))
+        if not uoff and not voff: note.append('sales by store add up to the raw sales sheets item by item and to the Sales Dashboard\'s %d stores month by month, from %s' % (len(codes), mlabel(frm)))
+        del sq, sg, mine
     months = sorted({m for _, m in raw})
     if not off: note.append('sales units reconcile item by item for %d months (%s .. %s), %d units, %d fractional-qty lines rounded'
                 % (len(months), mlabel(months[0]), mlabel(months[-1]), round(sum(raw.values())), sum(frac.values())))
